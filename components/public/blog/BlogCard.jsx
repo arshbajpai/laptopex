@@ -1,0 +1,69 @@
+import Link from "next/link";
+
+function toDateText(value) {
+  if (!value) {
+    return "";
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export default function BlogCard({ blog }) {
+  if (!blog) {
+    return null;
+  }
+
+  const publishedAtText = toDateText(blog.publishedAt);
+
+  return (
+    <article className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+      <Link href={`/blogs/${blog.slug}`} className="block">
+        {blog.featuredImage ? (
+          <img
+            src={blog.featuredImage}
+            alt={blog.title}
+            className="h-52 w-full object-cover"
+            loading="lazy"
+          />
+        ) : (
+          <div className="h-52 w-full bg-slate-100" />
+        )}
+      </Link>
+
+      <div className="p-4">
+        <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+          {blog.category ? (
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+              {blog.category}
+            </span>
+          ) : null}
+          {publishedAtText ? <span>{publishedAtText}</span> : null}
+        </div>
+
+        <Link href={`/blogs/${blog.slug}`} className="block">
+          <h3 className="line-clamp-2 text-lg font-semibold text-slate-900">{blog.title}</h3>
+        </Link>
+
+        {blog.excerpt ? (
+          <p className="mt-2 line-clamp-3 text-sm leading-6 text-slate-600">{blog.excerpt}</p>
+        ) : null}
+
+        <Link
+          href={`/blogs/${blog.slug}`}
+          className="mt-3 inline-flex items-center text-sm font-semibold text-slate-900 hover:text-slate-700"
+        >
+          Read More
+        </Link>
+      </div>
+    </article>
+  );
+}

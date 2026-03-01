@@ -1,0 +1,38 @@
+import { fetchFromApi } from "@/utils/serverApi";
+import GoogleReviewsCarouselClient from "@/components/public/home/GoogleReviewsCarouselClient";
+
+export default async function GoogleReviewsSection() {
+  const payload = await fetchFromApi("/api/google-reviews?limit=8");
+  const reviews = Array.isArray(payload?.reviews) ? payload.reviews : [];
+  const subtitle =
+    payload?.reviewSubtitle ||
+    "Customer reviews are our strength: Discover our legacy of success today.";
+  const writeReviewUrl = payload?.writeReviewUrlOverride || payload?.pageDetails?.writeReviewUrl;
+
+  if (reviews.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="bg-[#f3f3f3] px-4 py-10">
+      <div className="mx-auto max-w-[1200px] rounded-[2px] bg-[#ffbb00] px-6 py-10 md:px-8">
+        <div className="text-center">
+          <img
+            src={payload?.reviewLogoUrl || "https://www.laptopex.com/wp-content/uploads/2024/03/google-review-logo.webp"}
+            alt="Google Reviews"
+            className="mx-auto h-auto w-[210px] object-contain"
+            loading="lazy"
+          />
+          <p className="mt-6 text-center text-[20px] font-normal leading-[1.4] text-white">
+            {subtitle}
+          </p>
+        </div>
+
+        <GoogleReviewsCarouselClient
+          reviews={reviews}
+          writeReviewUrl={writeReviewUrl}
+        />
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,106 @@
+import { NextResponse } from "next/server";
+import connectToDatabase from "@/lib/mongodb";
+import Product from "@/models/Product";
+import ProductDataSet from "@/models/ProductDataSet";
+
+function parseLimit(value) {
+  if (!value) {
+    return undefined;
+  }
+
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    return undefined;
+  }
+
+  return Math.min(parsed, 100);
+}
+
+function buildErrorResponse(error, fallbackMessage) {
+  const isMongoSelectionError =
+    error?.name === "MongooseServerSelectionError" ||
+    /Could not connect to any servers/i.test(String(error?.message || ""));
+
+  if (isMongoSelectionError) {
+    return NextResponse.json(
+      {
+        success: false,
+        message:
+          "Database connection failed. Please whitelist your current IP in MongoDB Atlas Network Access and try again.",
+      },
+      { status: 503 },
+    );
+  }
+
+  return NextResponse.json({ success: false, message: fallbackMessage }, { status: 500 });
+}
+
+export async function GET(request, { params }) {
+  try {
+    const slug = typeof params?.slug === "string" ? params.slug.trim() : "";
+    if (!slug) {
+      return NextResponse.json(
+        { success: false, message: "Invalid product data set slug." },
+        { status: 400 },
+      );
+    }
+
+    await connectToDatabase();
+
+    const dataSet = await ProductDataSet.findOne({
+      slug,
+      isDeleted: false,
+      isActive: { $ne: false },
+    })
+      .select("name slug products")
+      .lean();
+
+    if (!dataSet) {
+      return NextResponse.json(
+        { success: false, message: "Product data set not found." },
+        { status: 404 },
+      );
+    }
+
+    const entries = Array.isArray(dataSet.products) ? dataSet.products : [];
+    const sortedEntries = [...entries].sort((a, b) => a.priority - b.priority);
+    const limit = parseLimit(request.nextUrl.searchParams.get("limit"));
+    const limitedEntries = limit ? sortedEntries.slice(0, limit) : sortedEntries;
+
+    const productIds = limitedEntries.map((item) => item.productId);
+    const products = await Product.find({
+      _id: { $in: productIds },
+      isDeleted: false,
+    })
+      .select(
+        "title slug shortDescription basePrice comparePrice stockStatus images brand attributes featured bestSeller",
+      )
+      .lean();
+
+    const productById = new Map(products.map((product) => [String(product._id), product]));
+    const orderedProducts = limitedEntries
+      .map((entry) => {
+        const product = productById.get(String(entry.productId));
+        if (!product) {
+          return null;
+        }
+        return {
+          ...product,
+          dataSetPriority: entry.priority,
+        };
+      })
+      .filter(Boolean);
+
+    return NextResponse.json({
+      success: true,
+      dataSet: {
+        _id: dataSet._id,
+        name: dataSet.name,
+        slug: dataSet.slug,
+      },
+      products: orderedProducts,
+    });
+  } catch (error) {
+    return buildErrorResponse(error, "Failed to fetch product data set products.");
+  }
+}

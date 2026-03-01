@@ -1,0 +1,98 @@
+import { CITY_TEMPLATE_KEYS, STATIC_CITY_PAGES } from "@/config/city-pages-static";
+
+export const CITY_PAGE_TEMPLATE_IDS = {
+  CITY_1: "city_1",
+  CITY_2: "city_2",
+};
+
+export const CITY_PAGE_TEMPLATE_OPTIONS = [
+  {
+    id: CITY_PAGE_TEMPLATE_IDS.CITY_1,
+    label: "City Template 1 (Gurgaon Style)",
+    sourceSlug: "second-hand-laptop-in-gurgaon",
+    rendererTemplateKey: CITY_TEMPLATE_KEYS.SALES_V1,
+  },
+  {
+    id: CITY_PAGE_TEMPLATE_IDS.CITY_2,
+    label: "City Template 2 (Amravati Style)",
+    sourceSlug: "second-hand-laptop-in-amravati",
+    rendererTemplateKey: CITY_TEMPLATE_KEYS.SALES_V2,
+  },
+];
+
+const TEMPLATE_OPTION_BY_ID = Object.fromEntries(
+  CITY_PAGE_TEMPLATE_OPTIONS.map((option) => [option.id, option]),
+);
+
+function deepClone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function replaceCityTokensInString(value, sourceCityName, targetCityName) {
+  if (typeof value !== "string") {
+    return value;
+  }
+
+  const pairs = [
+    [sourceCityName, targetCityName],
+    [sourceCityName.toUpperCase(), targetCityName.toUpperCase()],
+    [sourceCityName.toLowerCase(), targetCityName.toLowerCase()],
+  ];
+
+  return pairs.reduce((current, [from, to]) => current.split(from).join(to), value);
+}
+
+function deepReplaceCityTokens(value, sourceCityName, targetCityName) {
+  if (Array.isArray(value)) {
+    return value.map((item) => deepReplaceCityTokens(item, sourceCityName, targetCityName));
+  }
+
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        deepReplaceCityTokens(item, sourceCityName, targetCityName),
+      ]),
+    );
+  }
+
+  return replaceCityTokensInString(value, sourceCityName, targetCityName);
+}
+
+export function getCityPageTemplateOptionById(templateId) {
+  return TEMPLATE_OPTION_BY_ID[templateId] || null;
+}
+
+export function getRendererTemplateKeyByTemplateId(templateId) {
+  return TEMPLATE_OPTION_BY_ID[templateId]?.rendererTemplateKey || null;
+}
+
+export function buildCityPageDefaultsByTemplateId(templateId, cityName) {
+  const option = getCityPageTemplateOptionById(templateId);
+  if (!option) {
+    return null;
+  }
+
+  const sourcePage = STATIC_CITY_PAGES[option.sourceSlug];
+  if (!sourcePage) {
+    return null;
+  }
+
+  const sourceCityName = sourcePage.cityName || "City";
+  const targetCityName = cityName || sourceCityName;
+  const cloned = deepClone(sourcePage);
+  const replaced = deepReplaceCityTokens(cloned, sourceCityName, targetCityName);
+
+  return {
+    datasets: replaced.datasets || {},
+    content: replaced.content || {},
+    seo: {
+      metaTitle: replaced.seo?.metaTitle || "",
+      metaDescription: replaced.seo?.metaDescription || "",
+      canonical: "",
+      index: true,
+    },
+    templateKey: option.rendererTemplateKey,
+  };
+}
+

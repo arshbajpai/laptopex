@@ -1,0 +1,147 @@
+import Link from "next/link";
+import { Inter } from "next/font/google";
+import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
+import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
+import ContactFormClient from "@/components/public/contact/ContactFormClient";
+import { resolveCanonicalUrl } from "@/utils/seo";
+import { fetchFromApi } from "@/utils/serverApi";
+
+const inter = Inter({
+  subsets: ["latin"],
+  display: "swap",
+  weight: ["400", "500", "600", "700", "800"],
+});
+
+const OFFICE_BLOCKS = [
+  {
+    title: "Head Office",
+    address:
+      "LaptopEx, Ground Floor, Office No. 1, D-29, Sector 3, Noida, UP 201301",
+  },
+  {
+    title: "Bangalore Office",
+    address:
+      "1st Floor, L63, 15th Cross, HSR Layout 6th Sector, Bengaluru 560102",
+  },
+  {
+    title: "Gurgaon Office",
+    address: "1X29 First Floor ILD Trade Center Gurgaon Sector 47, 122018",
+  },
+];
+
+const CITY_FALLBACK_LINKS = [
+  { cityName: "Delhi", href: "/second-hand-laptop-in-delhi" },
+  { cityName: "Noida", href: "/second-hand-laptop-in-noida" },
+  { cityName: "Gurgaon", href: "/second-hand-laptop-in-gurgaon" },
+  { cityName: "Bangalore", href: "/second-hand-laptop-in-bangalore" },
+  { cityName: "Hyderabad", href: "/second-hand-laptop-in-hyderabad" },
+];
+
+export function generateMetadata() {
+  return {
+    title:
+      "Contact LaptopEx | Refurbished Laptops in India, Corporate & Bulk Enquiry",
+    description:
+      "Contact LaptopEx for refurbished laptops in India, second hand laptops with warranty, and corporate refurbished laptop bulk requirements.",
+    alternates: {
+      canonical: resolveCanonicalUrl({ pathname: "/contact" }),
+    },
+    robots: { index: true, follow: true },
+  };
+}
+
+export default async function ContactPage() {
+  const cityPayload = await fetchFromApi("/api/modules/cities");
+  const cityLinks =
+    Array.isArray(cityPayload?.cities) && cityPayload.cities.length > 0
+      ? cityPayload.cities
+      : CITY_FALLBACK_LINKS;
+
+  return (
+    <>
+      <WebsiteHeader />
+
+      <main className={`${inter.className} bg-[#f6f7f9] pt-[64px] text-slate-900`}>
+        <section className="bg-white px-4 py-16">
+          <div className="mx-auto max-w-[1200px]">
+            <h1 className="text-3xl font-extrabold text-[#0B3C5D] md:text-5xl">Contact Us</h1>
+            <p className="mt-4 max-w-4xl text-[16px] leading-8 text-slate-700">
+              INDIA&apos;S FASTEST GROWING REFURBISHED COMPANY - Laptopex stands as India&apos;s premier
+              online marketplace specializing in refurbished laptops.
+            </p>
+          </div>
+        </section>
+
+        <section className="bg-[#f3f5f7] px-4 py-16">
+          <div className="mx-auto grid max-w-[1200px] gap-6 lg:grid-cols-[1.05fr_0.95fr]">
+            <ContactFormClient />
+
+            <div className="space-y-5">
+              <article className="rounded-xl bg-white p-6 shadow-sm">
+                <h2 className="text-2xl font-bold text-[#0B3C5D]">Contact Details</h2>
+                <div className="mt-4 space-y-3 text-[16px] text-slate-700">
+                  <p>
+                    <span className="font-semibold text-slate-900">Phone</span>
+                    <br />
+                    <a href="tel:+917303134098" className="hover:text-[#0B3C5D]">
+                      +91 73031 34098
+                    </a>
+                  </p>
+                  <p>
+                    <span className="font-semibold text-slate-900">Email</span>
+                    <br />
+                    <a href="mailto:hello@www.laptopex.com" className="hover:text-[#0B3C5D]">
+                      hello@www.laptopex.com
+                    </a>
+                  </p>
+                </div>
+              </article>
+
+              <article className="rounded-xl bg-white p-6 shadow-sm">
+                <h2 className="text-2xl font-bold text-[#0B3C5D]">Our Offices</h2>
+                <div className="mt-4 space-y-4">
+                  {OFFICE_BLOCKS.map((office) => (
+                    <div key={office.title}>
+                      <h3 className="text-[17px] font-semibold text-slate-900">{office.title}</h3>
+                      <p className="mt-1 text-[15px] leading-7 text-slate-700">{office.address}</p>
+                    </div>
+                  ))}
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <section className="bg-white px-4 py-16">
+          <div className="mx-auto max-w-[1200px]">
+            <h2 className="text-center text-[30px] font-bold leading-tight text-[#0B3C5D]">
+              Other City Pages
+            </h2>
+            <p className="mx-auto mt-4 max-w-[980px] text-center text-[16px] leading-[1.75] text-slate-600">
+              Browse refurbished and second hand laptop pages by city, as shown on other pages of
+              the website.
+            </p>
+
+            <div className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+              {cityLinks.map((item, index) => {
+                const href = item?.href || "#";
+                const cityName = item?.cityName || item?.label || `City ${index + 1}`;
+                return (
+                  <Link
+                    key={`${href}-${cityName}-${index + 1}`}
+                    href={href}
+                    className="inline-flex h-10 items-center justify-center rounded bg-black px-2 text-center text-[14px] font-semibold text-white transition hover:bg-[#F5A623] hover:text-black"
+                  >
+                    {cityName}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <WebsiteFooter />
+    </>
+  );
+}

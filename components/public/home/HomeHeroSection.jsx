@@ -1,0 +1,104 @@
+import {
+  CityInlineEditableImage,
+  CityInlineEditableText,
+} from "@/components/public/city/inline/CityInlineEditors";
+
+export default function HomeHeroSection({
+  titlePrefix = "BUY REFURBISHED LAPTOPS WITH",
+  highlightText = "3 YEAR WARRANTY",
+  subtitle = "Get Free Trial Before Buying, No Need To Pay If You are Not Satisfied.",
+  imageUrl = "https://www.laptopex.com/wp-content/uploads/2025/04/second-hand-laptop-mobile.webp",
+  imageAlt = "second hand laptop",
+  inlineEdit = null,
+  inlinePathBase = "",
+}) {
+  const resourceType = inlineEdit?.resourceType || "city-page";
+  const resourceId = inlineEdit?.resourceId || inlineEdit?.cityPageId || "";
+  const inlineScope = inlineEdit?.scope || "content";
+  const inlineEnabled = Boolean(
+    inlineEdit?.enabled &&
+      inlinePathBase &&
+      (resourceType === "home-page" ? true : Boolean(resourceId)),
+  );
+
+  return (
+    <section className="bg-[linear-gradient(to_bottom,#0a5c9e,#002e4d)] px-4 pb-12 pt-[calc(3rem+64px)] font-['Lato',sans-serif] text-white">
+      <div className="mx-auto flex min-h-[60vh] w-full max-w-[1200px] items-center justify-center">
+        <div className="grid w-full items-center gap-8 md:grid-cols-2">
+          <div className="flex items-center justify-center md:order-1">
+            <CityInlineEditableImage
+              src={imageUrl}
+              alt={imageAlt}
+              className="h-auto w-full max-w-[400px] object-contain"
+              cityPageId={resourceId}
+              resourceType={resourceType}
+              resourceId={resourceId}
+              enabled={inlineEnabled}
+              scope={inlineScope}
+              path={`${inlinePathBase}.imageUrl`}
+              modalTitle="Edit hero image"
+            />
+          </div>
+
+          <div className="md:order-2">
+            <h1 className="text-center text-[1.6rem] font-bold uppercase leading-[1.3] md:text-left">
+              <CityInlineEditableText
+                as="span"
+                value={titlePrefix}
+                cityPageId={resourceId}
+                resourceType={resourceType}
+                resourceId={resourceId}
+                enabled={inlineEnabled}
+                scope={inlineScope}
+                path={`${inlinePathBase}.titlePrefix`}
+                modalTitle="Edit hero title prefix"
+                modalMultiline={false}
+              />{" "}
+              <span className="rounded bg-[#ffc107] px-[6px] text-black">
+                <CityInlineEditableText
+                  as="span"
+                  value={highlightText}
+                  cityPageId={resourceId}
+                  resourceType={resourceType}
+                  resourceId={resourceId}
+                  enabled={inlineEnabled}
+                  scope={inlineScope}
+                  path={`${inlinePathBase}.highlightText`}
+                  modalTitle="Edit hero highlighted text"
+                  modalMultiline={false}
+                />
+              </span>
+            </h1>
+            <CityInlineEditableText
+              as="p"
+              value={subtitle}
+              cityPageId={resourceId}
+              resourceType={resourceType}
+              resourceId={resourceId}
+              enabled={inlineEnabled}
+              scope={inlineScope}
+              path={`${inlinePathBase}.subtitle`}
+              modalTitle="Edit hero subtitle"
+              className="mt-4 text-center text-base md:text-left"
+              modalRows={4}
+            />
+            <div className="mt-5 flex flex-wrap justify-center gap-4 md:justify-start">
+              <a
+                href="//web.whatsapp.com/send?phone=918383950510&text=Hi%0A"
+                className="inline-flex rounded-md bg-[#006c3d] px-[18px] py-[10px] text-[15px] font-bold text-white transition hover:brightness-110"
+              >
+                Chat Now
+              </a>
+              <a
+                href="#enquire"
+                className="inline-flex rounded-md bg-slate-100 px-[18px] py-[10px] text-[15px] font-bold text-black transition hover:bg-white"
+              >
+                Enquire Now
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

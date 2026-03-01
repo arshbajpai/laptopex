@@ -1,0 +1,114 @@
+"use client";
+
+import { useState } from "react";
+
+const PAGE_SIZE = 8;
+
+function mergeById(currentItems, newItems) {
+  const seen = new Set(currentItems.map((item) => item.id));
+  const merged = [...currentItems];
+
+  for (const item of newItems) {
+    if (!item?.id || seen.has(item.id)) {
+      continue;
+    }
+    seen.add(item.id);
+    merged.push(item);
+  }
+
+  return merged;
+}
+
+export default function HappyCustomersFeedClient({
+  initialItems = [],
+  initialHasMore = false,
+  profileUrl = "https://www.instagram.com/laptopexprime/",
+}) {
+  const [items, setItems] = useState(initialItems);
+  const [hasMore, setHasMore] = useState(initialHasMore);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleLoadMore() {
+    if (isLoading || !hasMore) {
+      return;
+    }
+
+    setIsLoading(true);
+    setError("");
+
+    try {
+      const response = await fetch(`/api/instagram-feed?limit=${PAGE_SIZE}&offset=${items.length}`, {
+        cache: "no-store",
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to load more Instagram posts.");
+      }
+
+      const payload = await response.json();
+      const nextItems = Array.isArray(payload?.items) ? payload.items : [];
+
+      setItems((currentItems) => mergeById(currentItems, nextItems));
+      setHasMore(Boolean(payload?.hasMore));
+    } catch {
+      setError("Unable to load more posts right now.");
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  return (
+    <>
+      {items.length > 0 ? (
+        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {items.map((item) => (
+            <a
+              key={item.id}
+              href={item.permalink || profileUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="group block overflow-hidden rounded-[4px] bg-white"
+              aria-label="Open Instagram post"
+            >
+              <img
+                src={item.imageUrl}
+                alt={item.caption || "Instagram post"}
+                className="h-[280px] w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                loading="lazy"
+              />
+            </a>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-6 text-center text-[15px] text-slate-600">
+          Instagram feed will appear once the token is active.
+        </p>
+      )}
+
+      {error ? <p className="mt-4 text-center text-[14px] text-rose-600">{error}</p> : null}
+
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        {hasMore ? (
+          <button
+            type="button"
+            onClick={handleLoadMore}
+            disabled={isLoading}
+            className="inline-flex items-center justify-center rounded-md bg-[#ff9800] px-8 py-2 text-[15px] font-semibold text-white transition hover:bg-[#e18900] disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            {isLoading ? "Loading..." : "Load More"}
+          </button>
+        ) : null}
+
+        <a
+          href={profileUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center justify-center rounded-md bg-[#333333] px-6 py-2 text-[15px] font-semibold text-white transition hover:bg-[#222222]"
+        >
+          View More Instagram
+        </a>
+      </div>
+    </>
+  );
+}

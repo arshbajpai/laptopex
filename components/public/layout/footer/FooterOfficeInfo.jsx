@@ -1,0 +1,32 @@
+import Link from "next/link";
+
+export default function FooterOfficeInfo({
+  logoUrl,
+  officeBlocks = [],
+  registeredOfficeLabel = "Reg Office",
+  registeredOfficeText = "",
+}) {
+  return (
+    <div>
+      <Link href="/" className="inline-block">
+        <img src={logoUrl} alt="LaptopEx" className="mb-5 h-[35px] w-auto" />
+      </Link>
+
+      <div className="space-y-4 text-base leading-[1.45] text-[#d1d1d1]">
+        {officeBlocks.map((office) => (
+          <p key={office.title}>
+            <strong className="text-[#ffc107]">{office.title}:</strong>
+            <br />
+            {office.address}
+          </p>
+        ))}
+        {registeredOfficeText ? (
+          <p className="pt-1 text-[13px] text-[rgba(209,209,209,0.8)]">
+            <strong className="text-[#ffc107]">{registeredOfficeLabel}:</strong>{" "}
+            {registeredOfficeText}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
