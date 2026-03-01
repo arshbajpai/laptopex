@@ -10,3 +10,4 @@ export { default as Blog } from "./Blog";
 export { default as Order } from "./Order";
 export { default as Settings } from "./Settings";
 export { default as SeoSettings } from "./SeoSettings";
+export { default as MediaAsset } from "./MediaAsset";

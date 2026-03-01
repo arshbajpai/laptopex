@@ -3,6 +3,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import connectToDatabase from "@/lib/mongodb";
 import Settings from "@/models/Settings";
+import MediaAsset from "@/models/MediaAsset";
 import { toAdminSharedModulesSettings } from "@/utils/sharedModulesPayload";
 import { DEFAULT_SHARED_MODULE_SETTINGS } from "@/config/shared-modules-defaults";
 import { toS3UploadsUrl } from "@/utils/assetUrl";
@@ -160,6 +161,44 @@ async function fetchFromWordPressCache(limit, offset) {
   }
 }
 
+async function fetchFromMediaAssetCache(limit, offset) {
+  try {
+    await connectToDatabase();
+
+    const query = {
+      key: { $regex: /sb-instagram-feed-images\/.*full\.(webp|jpg|jpeg|png)$/i },
+    };
+
+    const [rows, totalCount] = await Promise.all([
+      MediaAsset.find(query)
+        .sort({ createdAt: -1, updatedAt: -1 })
+        .skip(offset)
+        .limit(limit)
+        .lean(),
+      MediaAsset.countDocuments(query),
+    ]);
+
+    const items = (rows || []).map((row) => ({
+      id: row?._id?.toString() || row?.key || row?.url || "",
+      mediaType: "IMAGE",
+      imageUrl: row?.url || "",
+      permalink: "",
+      caption: "",
+      timestamp: row?.createdAt || "",
+    }));
+
+    return {
+      items: items.filter((item) => item.imageUrl),
+      totalCount,
+    };
+  } catch {
+    return {
+      items: [],
+      totalCount: 0,
+    };
+  }
+}
+
 async function getSharedModuleSettings() {
   try {
     await connectToDatabase();
@@ -187,13 +226,18 @@ export async function GET(request) {
       sharedSettings?.instagramProfileUrl || `https://www.instagram.com/${username}/`;
 
     if (!token) {
-      const { items: cachedItems, totalCount } = await fetchFromWordPressCache(limit, offset);
+      let { items: cachedItems, totalCount } = await fetchFromMediaAssetCache(limit, offset);
+      if (cachedItems.length === 0) {
+        const fallbackCache = await fetchFromWordPressCache(limit, offset);
+        cachedItems = fallbackCache.items;
+        totalCount = fallbackCache.totalCount;
+      }
       const hasMore = offset + cachedItems.length < totalCount;
       return NextResponse.json({
         success: cachedItems.length > 0,
         message:
           cachedItems.length > 0
-            ? "Serving WordPress cached Instagram images."
+            ? "Serving cached Instagram images."
             : "Instagram token is not configured.",
         items: cachedItems,
         hasMore,
@@ -206,11 +250,14 @@ export async function GET(request) {
     let { items, hasMore } = await fetchWithToken({ token, limit, offset, userId });
     let message = "";
     if (items.length === 0) {
-      const cacheResult = await fetchFromWordPressCache(limit, offset);
+      let cacheResult = await fetchFromMediaAssetCache(limit, offset);
+      if (cacheResult.items.length === 0) {
+        cacheResult = await fetchFromWordPressCache(limit, offset);
+      }
       items = cacheResult.items;
       hasMore = offset + items.length < cacheResult.totalCount;
       if (cacheResult.items.length > 0) {
-        message = "Instagram token failed. Serving WordPress cached images.";
+        message = "Instagram token failed. Serving cached images.";
       }
     }
 

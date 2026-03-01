@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { extname } from "path";
+import connectToDatabase from "@/lib/mongodb";
+import MediaAsset from "@/models/MediaAsset";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { deleteFromS3, uploadBufferToS3 } from "@/utils/s3Storage";
 
@@ -14,6 +17,8 @@ export async function POST(request) {
     const formData = await request.formData();
     const file = formData.get("file");
     const folder = formData.get("folder") || "images";
+    const width = Number.parseInt(String(formData.get("width") || "0"), 10);
+    const height = Number.parseInt(String(formData.get("height") || "0"), 10);
 
     if (!file || typeof file.arrayBuffer !== "function") {
       return NextResponse.json(
@@ -39,9 +44,36 @@ export async function POST(request) {
       folder: typeof folder === "string" ? folder : "images",
     });
 
+    await connectToDatabase();
+
+    const extension = extname(file.name || "").toLowerCase().replace(/^\./, "");
+    const media = await MediaAsset.findOneAndUpdate(
+      { key: uploaded.key },
+      {
+        $set: {
+          key: uploaded.key,
+          url: uploaded.url,
+          fileName: file.name || "upload.bin",
+          fileExtension: extension,
+          contentType: file.type || "application/octet-stream",
+          sizeBytes: Number(file.size) || 0,
+          width: Number.isFinite(width) && width > 0 ? width : 0,
+          height: Number.isFinite(height) && height > 0 ? height : 0,
+          folder: typeof folder === "string" ? folder.trim() || "images" : "images",
+          uploadedBy: auth.admin?.id || "",
+        },
+      },
+      {
+        new: true,
+        upsert: true,
+        setDefaultsOnInsert: true,
+      },
+    ).lean();
+
     return NextResponse.json({
       success: true,
       file: uploaded,
+      media,
     });
   } catch {
     return NextResponse.json(
@@ -69,6 +101,8 @@ export async function DELETE(request) {
     }
 
     await deleteFromS3(key);
+    await connectToDatabase();
+    await MediaAsset.deleteOne({ key });
 
     return NextResponse.json({
       success: true,

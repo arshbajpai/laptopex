@@ -19,6 +19,7 @@ const NAV_ITEMS = [
       { href: "/admin/modules/common", label: "Common Sections" },
       { href: "/admin/modules/header", label: "Header" },
       { href: "/admin/modules/footer", label: "Footer" },
+      { href: "/admin/media", label: "Media Library" },
     ],
   },
   { href: "/admin/categories", label: "Categories" },
