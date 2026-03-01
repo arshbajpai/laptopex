@@ -5,7 +5,7 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
 const FALLBACK_CONTENT = {
   mission: {
     title: "Our Mission",
-    imageUrl: "https://www.laptopex.com/wp-content/uploads/2025/04/corporate-banner.webp",
+    imageUrl: "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/corporate-banner.webp",
     introParagraphs: [
       "We focus on quality and service to build client trust. We value and respect customer relationships on LaptopEx. We develop strong customer relationships and understand their needs to provide exceptional products and services. We maintain an interaction with customers after the transaction to support them throughout their journey.",
       "Our objective is to meet customers' expectations and help them succeed.",

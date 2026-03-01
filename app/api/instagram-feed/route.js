@@ -5,6 +5,7 @@ import connectToDatabase from "@/lib/mongodb";
 import Settings from "@/models/Settings";
 import { toAdminSharedModulesSettings } from "@/utils/sharedModulesPayload";
 import { DEFAULT_SHARED_MODULE_SETTINGS } from "@/config/shared-modules-defaults";
+import { toS3UploadsUrl } from "@/utils/assetUrl";
 
 const GRAPH_VERSION = "v23.0";
 const DEFAULT_LIMIT = 8;
@@ -108,10 +109,6 @@ async function fetchWithToken({ token, limit, offset, userId }) {
 }
 
 async function fetchFromWordPressCache(limit, offset) {
-  const wordpressBaseUrl = (process.env.WORDPRESS_SITE_URL || "http://localhost/laptopex").replace(
-    /\/+$/,
-    "",
-  );
   const uploadsPath =
     process.env.WORDPRESS_INSTAGRAM_UPLOADS_PATH ||
     path.resolve(process.cwd(), "..", "wp-content", "uploads", "sb-instagram-feed-images");
@@ -140,16 +137,16 @@ async function fetchFromWordPressCache(limit, offset) {
     const slicedFiles = sortedFiles.slice(offset, offset + limit);
 
     const items = slicedFiles.map((item) => {
-        const imageUrl = `${wordpressBaseUrl}/wp-content/uploads/sb-instagram-feed-images/${item.name}`;
-        return {
-          id: item.name,
-          mediaType: "IMAGE",
-          imageUrl,
-          permalink: "",
-          caption: "",
-          timestamp: "",
-        };
-      });
+      const imageUrl = toS3UploadsUrl(`sb-instagram-feed-images/${item.name}`);
+      return {
+        id: item.name,
+        mediaType: "IMAGE",
+        imageUrl,
+        permalink: "",
+        caption: "",
+        timestamp: "",
+      };
+    });
 
     return {
       items,

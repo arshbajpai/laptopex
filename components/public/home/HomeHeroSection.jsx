@@ -7,7 +7,7 @@ export default function HomeHeroSection({
   titlePrefix = "BUY REFURBISHED LAPTOPS WITH",
   highlightText = "3 YEAR WARRANTY",
   subtitle = "Get Free Trial Before Buying, No Need To Pay If You are Not Satisfied.",
-  imageUrl = "https://www.laptopex.com/wp-content/uploads/2025/04/second-hand-laptop-mobile.webp",
+  imageUrl = "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/second-hand-laptop-mobile.webp",
   imageAlt = "second hand laptop",
   inlineEdit = null,
   inlinePathBase = "",

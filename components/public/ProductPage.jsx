@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import sanitizeHtml from "@/utils/sanitizeHtml";
 import { addItemToCart } from "@/utils/cartClient";
+import { resolveImageAssetUrl } from "@/utils/assetUrl";
 
 const PRODUCT_BADGE_IMAGE_BY_FILE = {
   "1-year-warranty.webp": "/images/product-badges/1-year-warranty.webp",
@@ -91,23 +92,24 @@ function resolveImportedAssetUrl(rawUrl) {
   if (!input) {
     return "";
   }
-  if (isExternalHref(input)) {
-    return input;
-  }
-  if (input.startsWith("//")) {
-    return `https:${input}`;
+  const normalizedInput = input.startsWith("//") ? `https:${input}` : input;
+  const mappedUrl = resolveImageAssetUrl(normalizedInput);
+  if (mappedUrl && mappedUrl !== normalizedInput) {
+    return mappedUrl;
   }
 
-  const normalizedPath = input.startsWith("/") ? input : `/${input.replace(/^\/+/, "")}`;
+  if (isExternalHref(normalizedInput)) {
+    return normalizedInput;
+  }
+
+  const normalizedPath = normalizedInput.startsWith("/")
+    ? normalizedInput
+    : `/${normalizedInput.replace(/^\/+/, "")}`;
   const cleanPath = normalizedPath.split("?")[0].split("#")[0];
   const fileName = cleanPath.split("/").pop()?.toLowerCase() || "";
 
   if (PRODUCT_BADGE_IMAGE_BY_FILE[fileName]) {
     return PRODUCT_BADGE_IMAGE_BY_FILE[fileName];
-  }
-
-  if (cleanPath.startsWith("/wp-content/")) {
-    return `https://www.laptopex.com${normalizedPath}`;
   }
 
   return normalizedPath;

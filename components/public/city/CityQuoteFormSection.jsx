@@ -2,7 +2,7 @@ import QuoteLeadForm from "@/components/public/common/QuoteLeadForm";
 import { CityInlineEditableImage } from "@/components/public/city/inline/CityInlineEditors";
 
 export default function CityQuoteFormSection({
-  imageUrl = "https://www.laptopex.com/wp-content/uploads/2025/04/premium-quality-refurbished-laptop.webp",
+  imageUrl = "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/premium-quality-refurbished-laptop.webp",
   imageAlt = "Premium Quality Refurbished Laptop",
   inlineEdit = null,
 }) {

@@ -1,7 +1,7 @@
 import { HEADER_MENU } from "@/config/website-static-content";
 
 export const DEFAULT_HEADER_LOGO_URL =
-  "https://www.laptopex.com/wp-content/uploads/2025/04/laptopex-logo-white.webp";
+  "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/laptopex-logo-white.webp";
 
 export const DEFAULT_HEADER_SETTINGS = {
   logoUrl: DEFAULT_HEADER_LOGO_URL,

@@ -65,7 +65,7 @@ export default function MissionSection({
           </div>
           <div className="mx-auto w-full max-w-[360px]">
             <CityInlineEditableImage
-              src={mission.imageUrl || "https://www.laptopex.com/wp-content/uploads/2025/04/corporate-banner.webp"}
+              src={mission.imageUrl || "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/corporate-banner.webp"}
               alt="Our mission"
               className="h-auto w-full rounded-[8px] object-cover"
               cityPageId={resourceId}

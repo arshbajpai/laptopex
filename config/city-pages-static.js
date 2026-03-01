@@ -154,7 +154,7 @@ export const STATIC_CITY_PAGES = {
         highlightText: "3 YEAR WARRANTY IN GURGAON",
         subtitle: "Get Free Trial Before Buying, No Need To Pay If You are Not Satisfied.",
         imageUrl:
-          "https://www.laptopex.com/wp-content/uploads/2025/04/second-hand-laptop-mobile.webp",
+          "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/second-hand-laptop-mobile.webp",
         imageAlt: "second hand laptop",
       },
       trendingHeading: "Top Trending Second Hand Laptops In Gurgaon",
@@ -175,21 +175,21 @@ export const STATIC_CITY_PAGES = {
           description:
             "Each laptop is guaranteed to be reliable and meet your needs thanks to strict quality checks and repair processes.",
           image:
-            "https://www.laptopex.com/wp-content/uploads/2025/04/warranty.webp",
+            "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/warranty.webp",
         },
         {
           title: "Imported Business Laptop",
           description:
             "LaptopEx offers high-quality imported business laptops with the best deals in Delhi.",
           image:
-            "https://www.laptopex.com/wp-content/uploads/2025/04/imported.webp",
+            "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/imported.webp",
         },
         {
           title: "20 Days Return / Replacement",
           description:
             "LaptopEx offers a 20-day return and replacement policy to ensure peace of mind with your purchase.",
           image:
-            "https://www.laptopex.com/wp-content/uploads/2025/04/20-days-Retrun-Replacement.webp",
+            "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/20-days-Retrun-Replacement.webp",
         },
       ],
       refurbishedIntro:
@@ -202,7 +202,7 @@ export const STATIC_CITY_PAGES = {
           title: "Dell Refurbished Laptops",
           href: "/dell-second-hand-laptop",
           image:
-            "https://www.laptopex.com/wp-content/uploads/2024/03/dell-1-600x600.webp",
+            "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2024/03/dell-1-600x600.webp",
           description:
             "The most dependable, quick, and durable laptops are used Dells, which is why we only sell them at LaptopEx in Gurgaon. People who like laptops from Dell like how long they last, how well they work, and how tech-forward they are. When people in Gurgaon use Dell laptops, they can be as busy and happy as they want to be. These laptops have powerful processors, stylish looks, and great battery lives. You can count on LaptopEx to give you high-quality Dell second hand laptop that will help you do your work better.",
         },
@@ -210,7 +210,7 @@ export const STATIC_CITY_PAGES = {
           title: "HP Refurbished Laptops",
           href: "/hp-second-hand-laptop",
           image:
-            "https://www.laptopex.com/wp-content/uploads/2024/03/HP-1-300x300.webp",
+            "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2024/03/HP-1-300x300.webp",
           description:
             "We specialize in selling HP refurbished laptops in Gurgaon at LaptopEx because they are the most reliable, work the best, and come with the latest technology. Ultra-modern technology, sleek designs, and long-lasting performance make HP laptops famous. HP laptops in Gurgaon will keep our customers happy and productive with features like high-quality screens, powerful processors, and long battery lives. Refurbished high-quality HP laptops from LaptopEx will make your working experience better.",
         },
@@ -218,7 +218,7 @@ export const STATIC_CITY_PAGES = {
           title: "Lenovo Refurbished Laptops",
           href: "/lenovo-second-hand-laptop",
           image:
-            "https://www.laptopex.com/wp-content/uploads/2024/03/lenovo-600x619.webp",
+            "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2024/03/lenovo-600x619.webp",
           description:
             "LaptopEx is dedicated to providing Lenovo used laptops in Gurgaon because they are very reliable, work well, and have new features. Lenovo laptops are known for being strong, having fast processors, and being designed to be comfortable to use. This makes them great for both work and play. Lenovo laptops make it easy to use laptops because they have features like long battery life, high-resolution screens, and great sound quality. You can trust LaptopEx to sell you high-quality used Lenovo laptops that meet all of your needs.",
         },
@@ -274,12 +274,12 @@ export const STATIC_CITY_PAGES = {
         callbackLabel: "Get a Call Back",
         chatHref: "//web.whatsapp.com/send?phone=917983990134&text=Hi%0A",
         chatLabel: "Let's Chat",
-        imageUrl: "https://www.laptopex.com/wp-content/uploads/2024/03/laptopex-banner.webp",
+        imageUrl: "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2024/03/laptopex-banner.webp",
         imageAlt: "Laptop Offer",
       },
       quote: {
         imageUrl:
-          "https://www.laptopex.com/wp-content/uploads/2025/04/premium-quality-refurbished-laptop.webp",
+          "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/premium-quality-refurbished-laptop.webp",
         imageAlt: "Premium Quality Refurbished Laptop",
       },
       trendingHeading: "Top Trending Second Hand Laptops In Amravati",
@@ -296,21 +296,21 @@ export const STATIC_CITY_PAGES = {
           description:
             "Each laptop is guaranteed to be reliable and meet your needs thanks to strict quality checks and repair processes.",
           image:
-            "https://www.laptopex.com/wp-content/uploads/2025/04/warranty.webp",
+            "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/warranty.webp",
         },
         {
           title: "Imported Business Laptop",
           description:
             "LaptopEx offers high-quality imported business laptops with the best deals in Delhi.",
           image:
-            "https://www.laptopex.com/wp-content/uploads/2025/04/imported.webp",
+            "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/imported.webp",
         },
         {
           title: "20 Days Return / Replacement",
           description:
             "LaptopEx offers a 20-day return and replacement policy to ensure peace of mind with your purchase.",
           image:
-            "https://www.laptopex.com/wp-content/uploads/2025/04/20-days-Retrun-Replacement.webp",
+            "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/20-days-Retrun-Replacement.webp",
         },
       ],
       refurbishedIntro:
@@ -323,7 +323,7 @@ export const STATIC_CITY_PAGES = {
           title: "Dell Refurbished Laptops",
           href: "/dell-second-hand-laptop",
           image:
-            "https://www.laptopex.com/wp-content/uploads/2024/03/dell-1-600x600.webp",
+            "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2024/03/dell-1-600x600.webp",
           description:
             "At LaptopEx, we focus on selling Dell refurbished laptops in Amravati because they are so reliable and work so well. Dell laptops are known for being strong, having fast processors, and looking good. This makes them perfect for many jobs. Dell laptops are better for computing because they have features like long-lasting batteries, strong security choices, and advanced connectivity. You can trust LaptopEx to have the best selection of used Dell laptops in Amravati. Every buy from them will be of good value and quality.",
         },
@@ -331,7 +331,7 @@ export const STATIC_CITY_PAGES = {
           title: "HP Refurbished Laptops",
           href: "/hp-second-hand-laptop",
           image:
-            "https://www.laptopex.com/wp-content/uploads/2024/03/HP-1-300x300.webp",
+            "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2024/03/HP-1-300x300.webp",
           description:
             "At LaptopEx, we focus on selling HP 2nd hand laptop in Amravati because they are so reliable and work so well. HP laptops are known for being strong, having fast processors, and looking good. This makes them great for many jobs. HP laptops are easy to use because they have features like long battery life, bright screens, and improved security options. You can trust LaptopEx to have the best selection of used HP laptops in Amravati. They guarantee quality and your happiness with every purchase.",
         },
@@ -339,7 +339,7 @@ export const STATIC_CITY_PAGES = {
           title: "Lenovo Refurbished Laptops",
           href: "/lenovo-second-hand-laptop",
           image:
-            "https://www.laptopex.com/wp-content/uploads/2024/03/lenovo-600x619.webp",
+            "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2024/03/lenovo-600x619.webp",
           description:
             "At LaptopEx, we focus on selling Lenovo refurbished laptops in Amravati because they are super reliable and cool. Lenovo laptops are strong, with features like long-lasting battery and nice keyboards. They look sleek too. So if you want a laptop that's great for school or work, check out Lenovo laptops at LaptopEx.",
         },
@@ -351,7 +351,7 @@ export const STATIC_CITY_PAGES = {
       partnerCta: {
         heading: "We are Looking Channel Partners",
         backgroundImage:
-          "https://www.laptopex.com/wp-content/uploads/2025/04/corporate-banner-11-copy1-copy.webp",
+          "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/corporate-banner-11-copy1-copy.webp",
       },
     },
   },

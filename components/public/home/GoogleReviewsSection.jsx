@@ -18,7 +18,7 @@ export default async function GoogleReviewsSection() {
       <div className="mx-auto max-w-[1200px] rounded-[2px] bg-[#ffbb00] px-6 py-10 md:px-8">
         <div className="text-center">
           <img
-            src={payload?.reviewLogoUrl || "https://www.laptopex.com/wp-content/uploads/2024/03/google-review-logo.webp"}
+            src={payload?.reviewLogoUrl || "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2024/03/google-review-logo.webp"}
             alt="Google Reviews"
             className="mx-auto h-auto w-[210px] object-contain"
             loading="lazy"

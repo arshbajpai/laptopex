@@ -56,7 +56,7 @@ export default async function CitySalesTemplate({ cityPage }) {
         }
         imageUrl={
           heroHome?.imageUrl ||
-          "https://www.laptopex.com/wp-content/uploads/2025/04/second-hand-laptop-mobile.webp"
+          "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/second-hand-laptop-mobile.webp"
         }
         imageAlt={heroHome?.imageAlt || "second hand laptop"}
         inlineEdit={inlineEdit}

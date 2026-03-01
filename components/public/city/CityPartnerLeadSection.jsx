@@ -3,7 +3,7 @@ import { CityInlineEditableText } from "@/components/public/city/inline/CityInli
 
 export default function CityPartnerLeadSection({
   heading = "We are Looking Channel Partners",
-  backgroundImage = "https://www.laptopex.com/wp-content/uploads/2025/04/corporate-banner-11-copy1-copy.webp",
+  backgroundImage = "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/corporate-banner-11-copy1-copy.webp",
   inlineEdit = null,
 }) {
   const inlineEnabled = Boolean(inlineEdit?.enabled && inlineEdit?.cityPageId);

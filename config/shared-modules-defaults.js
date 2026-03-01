@@ -10,7 +10,7 @@ export const DEFAULT_SHARED_MODULE_SETTINGS = {
   shopByPriceTitle: "Shop By Price",
   shopByPriceItems: SHOP_BY_PRICE_ITEMS,
   googleReviewsLogoUrl:
-    "https://www.laptopex.com/wp-content/uploads/2024/03/google-review-logo.webp",
+    "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2024/03/google-review-logo.webp",
   googleReviewsSubtitle:
     "Customer reviews are our strength: Discover our legacy of success today.",
   googleReviewsSourceUrl: "",

@@ -14,7 +14,7 @@ function FeatureIcon({ iconClassName = "", colorClassName = "" }) {
 export default function CityHeroBannerSection({
   title,
   features = [],
-  imageUrl = "https://www.laptopex.com/wp-content/uploads/2024/03/laptopex-banner.webp",
+  imageUrl = "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2024/03/laptopex-banner.webp",
   imageAlt = "Laptop Offer",
   callbackHref = "#callback",
   callbackLabel = "Get a Call Back",
