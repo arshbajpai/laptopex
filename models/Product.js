@@ -2,13 +2,123 @@ import mongoose from "mongoose";
 import slugify from "../utils/slugify";
 import { SEO_FIELDS } from "../config/model-constants";
 
+const DEFAULT_ABOUT_PRODUCT_FEATURES = [
+  { label: "Processor", value: "" },
+  { label: "Memory", value: "" },
+  { label: "Storage", value: "" },
+  { label: "Display", value: "" },
+  { label: "Operating System", value: "" },
+];
+const DEFAULT_PRODUCT_HIGHLIGHT_CARDS = [
+  {
+    title: "3 Year Warranty",
+    image: "/images/product-badges/3-year-warranty.webp",
+    description: "",
+  },
+  {
+    title: "Imported Business Laptop",
+    image: "/images/product-badges/imported-commercial-laptop.webp",
+    description: "",
+  },
+  {
+    title: "20 Days Return / Replacement",
+    image: "/images/product-badges/20-days-return-replacement.webp",
+    description: "",
+  },
+];
+const DEFAULT_DETAILED_DESCRIPTION_BOXES = [
+  {
+    label: "Key Features",
+    fields: [
+      {
+        title: "Processor",
+        value:
+          "The laptop is powered by the Intel Core i7-6300U processor. It has a base speed of 2.40 GHz, which helps with faster processing, even for multiple tasks at once.",
+      },
+      {
+        title: "Memory",
+        value:
+          "With 8 GB of DDR4 RAM, this laptop runs programs quickly and can handle multitasking without lag. DDR4 RAM is faster than the older DDR3, making the laptop feel smooth and responsive.",
+      },
+      {
+        title: "Storage",
+        value:
+          "The 256 GB SSD offers fast startup times and quick access to files. You can save your documents, photos, and videos without worrying about storage space.",
+      },
+      {
+        title: "Display",
+        value:
+          "The 14-inch Full HD screen gives clear and vibrant visuals. Whether you're working on spreadsheets, watching videos, or browsing the internet, the display provides a comfortable view.",
+      },
+      {
+        title: "Graphics",
+        value:
+          "Powered by Intel HD Graphics, this laptop is suitable for office work, light entertainment, and media streaming.",
+      },
+      {
+        title: "Operating System",
+        value:
+          "Windows 10 comes pre-installed for smooth performance and access to productivity tools.",
+      },
+    ],
+  },
+  {
+    label: "Connectivity & Ports",
+    fields: [
+      { title: "Wi-Fi", value: "It has Wi-Fi 802.11ac for fast and stable internet." },
+      { title: "Bluetooth", value: "Connect to devices like wireless headphones with Bluetooth 4.1." },
+      {
+        title: "USB Ports",
+        value:
+          "Multiple USB 3.0 ports for quick data transfer, plus USB Type-C for modern connectivity.",
+      },
+      { title: "HDMI Output", value: "Connect your laptop to TV, projector, or monitor with HDMI port." },
+      { title: "Ethernet", value: "Use the Ethernet port for fast wired network connections." },
+      { title: "Audio", value: "The stereo speakers and audio jack provide clear sound for meetings and media." },
+    ],
+  },
+  {
+    label: "Additional Features",
+    fields: [
+      { title: "Webcam", value: "720p HD webcam for video calls and online meetings." },
+      { title: "Keyboard", value: "The keyboard has soft lighting, making it easy to type in low light." },
+      { title: "Security", value: "Advanced security with optional Smart Card Reader and lock protection." },
+    ],
+  },
+  {
+    label: "Why Choose the Refurbished Dell Latitude E7470?",
+    fields: [
+      {
+        title: "3 Year Warranty",
+        value:
+          "Enjoy 3 years of warranty, so you can be confident that your laptop is protected.",
+      },
+      {
+        title: "20 Days Return Policy",
+        value:
+          "If you're not satisfied, you can return or replacement policy for hassle-free shopping experience.",
+      },
+      {
+        title: "India Wide Service Centers",
+        value:
+          "Get support at any of our service centers across India.",
+      },
+    ],
+  },
+];
+
 const variationSchema = new mongoose.Schema(
   {
     ram: { type: String, trim: true, default: "" },
     storage: { type: String, trim: true, default: "" },
     price: { type: Number, required: true, min: 0 },
     comparePrice: { type: Number, min: 0 },
-    stock: { type: Number, required: true, min: 0 },
+    stock: { type: Number, default: 0, min: 0 },
+    stockStatus: {
+      type: String,
+      enum: ["in_stock", "out_of_stock"],
+      default: "in_stock",
+    },
     sku: { type: String, trim: true, default: "" },
   },
   {
@@ -23,6 +133,104 @@ const productSchema = new mongoose.Schema(
     slug: { type: String, required: true, unique: true, index: true, trim: true },
     shortDescription: { type: String, default: "" },
     description: { type: String, default: "" },
+    usp: {
+      showOnProductPage: { type: Boolean, default: true },
+      title: {
+        type: String,
+        trim: true,
+        default: "Reliable Services, Satisfaction Guaranteed!",
+      },
+      services: {
+        type: [String],
+        default: [
+          "1 Year Warranty",
+          "20 Days Return or Replacement",
+          "Pay After Delivery",
+          "All Over India Service Centers",
+        ],
+      },
+    },
+    otherProductLink: {
+      showOnProductPage: { type: Boolean, default: true },
+      title: {
+        type: String,
+        trim: true,
+        default: "Explore the Other Price Options for",
+      },
+      text: { type: String, trim: true, default: "" },
+      url: { type: String, trim: true, default: "" },
+    },
+    aboutProduct: {
+      showOnProductPage: { type: Boolean, default: true },
+      title: { type: String, trim: true, default: "About This Item" },
+      features: {
+        type: [
+          new mongoose.Schema(
+            {
+              label: { type: String, trim: true, default: "" },
+              value: { type: String, trim: true, default: "" },
+            },
+            { _id: false, strict: true },
+          ),
+        ],
+        default: DEFAULT_ABOUT_PRODUCT_FEATURES,
+      },
+    },
+    productHighlights: {
+      showOnProductPage: { type: Boolean, default: true },
+      title: { type: String, trim: true, default: "Product Highlights" },
+      cards: {
+        type: [
+          new mongoose.Schema(
+            {
+              title: { type: String, trim: true, default: "" },
+              image: { type: String, trim: true, default: "" },
+              description: { type: String, trim: true, default: "" },
+            },
+            { _id: false, strict: true },
+          ),
+        ],
+        default: DEFAULT_PRODUCT_HIGHLIGHT_CARDS,
+      },
+    },
+    detailedDescription: {
+      showOnProductPage: { type: Boolean, default: true },
+      title: { type: String, trim: true, default: "Detailed Description" },
+      introTitle: {
+        type: String,
+        trim: true,
+        default: "Refurbished Dell Latitude E7470 i7 (8 GB DDR4 RAM/256 GB SSD/14\" FHD)",
+      },
+      introDescription: {
+        type: String,
+        trim: true,
+        default:
+          "The Refurbished Dell Latitude E7470 is a powerful laptop designed for everyday work, business tasks, and more. It combines fast performance with a sleek design and offers great value for anyone looking for a reliable laptop. Equipped with an Intel Core i7 processor, 8 GB of DDR4 RAM, and a 256 GB SSD, this laptop can handle your daily tasks with ease.",
+      },
+      boxes: {
+        type: [
+          new mongoose.Schema(
+            {
+              label: { type: String, trim: true, default: "" },
+              fields: {
+                type: [
+                  new mongoose.Schema(
+                    {
+                      title: { type: String, trim: true, default: "" },
+                      value: { type: String, trim: true, default: "" },
+                    },
+                    { _id: false, strict: true },
+                  ),
+                ],
+                default: [],
+              },
+            },
+            { _id: false, strict: true },
+          ),
+        ],
+        default: DEFAULT_DETAILED_DESCRIPTION_BOXES,
+      },
+    },
     categoryId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Category",
@@ -97,12 +305,19 @@ productSchema.pre("validate", async function productPreValidate() {
     return;
   }
 
-  const slugSeed = this.isModified("slug") && this.slug ? this.slug : this.title;
-  const shouldRefreshSlug =
-    this.isNew || this.isModified("title") || this.isModified("slug") || !this.slug;
+  if (this.isNew) {
+    const seed = this.slug || this.title;
+    this.slug = await getUniqueProductSlug(this.constructor, seed, this._id);
+    return;
+  }
 
-  if (shouldRefreshSlug) {
-    this.slug = await getUniqueProductSlug(this.constructor, slugSeed, this._id);
+  if (this.isModified("slug")) {
+    this.slug = await getUniqueProductSlug(this.constructor, this.slug || this.title, this._id);
+    return;
+  }
+
+  if (!this.slug) {
+    this.slug = await getUniqueProductSlug(this.constructor, this.title, this._id);
   }
 });
 

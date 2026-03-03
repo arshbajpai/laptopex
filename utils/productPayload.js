@@ -5,6 +5,17 @@ const SEO_KEYS = ["metaTitle", "metaDescription", "canonical"];
 const VARIATION_TEXT_KEYS = ["ram", "storage", "sku"];
 const STOCK_STATUS_VALUES = ["in_stock", "out_of_stock"];
 const PRODUCT_TYPE_VALUES = ["simple", "variable"];
+const DEFAULT_USP_TITLE = "Reliable Services, Satisfaction Guaranteed!";
+const DEFAULT_USP_SERVICES = [
+  "1 Year Warranty",
+  "20 Days Return or Replacement",
+  "Pay After Delivery",
+  "All Over India Service Centers",
+];
+const DEFAULT_OTHER_PRODUCT_LINK_TITLE = "Explore the Other Price Options for";
+const DEFAULT_ABOUT_PRODUCT_TITLE = "About This Item";
+const DEFAULT_PRODUCT_HIGHLIGHTS_TITLE = "Product Highlights";
+const DEFAULT_DETAILED_DESCRIPTION_TITLE = "Detailed Description";
 
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -89,18 +100,44 @@ function normalizeVariations(variations) {
       return priceResult;
     }
 
-    const stockResult = normalizeNonNegativeNumber(
-      variation.stock,
-      `variations[${index}].stock`,
-    );
-    if (stockResult.error) {
-      return stockResult;
-    }
-
     const normalizedVariation = {
       price: priceResult.value,
-      stock: stockResult.value,
+      stock: 0,
+      stockStatus: "in_stock",
     };
+
+    if (variation.stockStatus !== undefined) {
+      const stockStatusResult = normalizeEnumField(
+        variation.stockStatus,
+        `variations[${index}].stockStatus`,
+        STOCK_STATUS_VALUES,
+      );
+      if (stockStatusResult.error) {
+        return stockStatusResult;
+      }
+      normalizedVariation.stockStatus = stockStatusResult.value;
+    }
+
+    if (variation.stock !== undefined && variation.stock !== null) {
+      const stockResult = normalizeNonNegativeNumber(
+        variation.stock,
+        `variations[${index}].stock`,
+      );
+      if (stockResult.error) {
+        return stockResult;
+      }
+      normalizedVariation.stock = stockResult.value;
+      if (variation.stockStatus === undefined) {
+        normalizedVariation.stockStatus = stockResult.value > 0 ? "in_stock" : "out_of_stock";
+      }
+    } else {
+      normalizedVariation.stock = normalizedVariation.stockStatus === "in_stock" ? 1 : 0;
+    }
+
+    // Status is the source of truth for stock availability.
+    if (variation.stockStatus !== undefined) {
+      normalizedVariation.stock = normalizedVariation.stockStatus === "in_stock" ? 1 : 0;
+    }
 
     if (variation.comparePrice !== undefined && variation.comparePrice !== null) {
       const comparePriceResult = normalizeNonNegativeNumber(
@@ -181,6 +218,369 @@ function normalizeSeo(seo) {
   return { value: normalized };
 }
 
+function normalizeUsp(usp) {
+  if (!isPlainObject(usp)) {
+    return { error: "usp must be an object." };
+  }
+
+  const normalized = {};
+
+  if (usp.showOnProductPage !== undefined) {
+    const showResult = normalizeBooleanField(usp.showOnProductPage, "usp.showOnProductPage");
+    if (showResult.error) {
+      return showResult;
+    }
+    normalized.showOnProductPage = showResult.value;
+  }
+
+  if (usp.title !== undefined) {
+    const titleResult = normalizeStringField(usp.title, "usp.title");
+    if (titleResult.error) {
+      return titleResult;
+    }
+    normalized.title = titleResult.value || DEFAULT_USP_TITLE;
+  }
+
+  if (usp.services !== undefined) {
+    const servicesResult = normalizeStringArray(usp.services, "usp.services");
+    if (servicesResult.error) {
+      return servicesResult;
+    }
+
+    normalized.services =
+      servicesResult.value.length > 0 ? servicesResult.value : [...DEFAULT_USP_SERVICES];
+  }
+
+  return { value: normalized };
+}
+
+function normalizeOtherProductLink(otherProductLink) {
+  if (!isPlainObject(otherProductLink)) {
+    return { error: "otherProductLink must be an object." };
+  }
+
+  const normalized = {};
+
+  if (otherProductLink.showOnProductPage !== undefined) {
+    const showResult = normalizeBooleanField(
+      otherProductLink.showOnProductPage,
+      "otherProductLink.showOnProductPage",
+    );
+    if (showResult.error) {
+      return showResult;
+    }
+    normalized.showOnProductPage = showResult.value;
+  }
+
+  if (otherProductLink.title !== undefined) {
+    const titleResult = normalizeStringField(otherProductLink.title, "otherProductLink.title");
+    if (titleResult.error) {
+      return titleResult;
+    }
+    normalized.title = titleResult.value || DEFAULT_OTHER_PRODUCT_LINK_TITLE;
+  }
+
+  if (otherProductLink.text !== undefined) {
+    const textResult = normalizeStringField(otherProductLink.text, "otherProductLink.text");
+    if (textResult.error) {
+      return textResult;
+    }
+    normalized.text = textResult.value;
+  }
+
+  if (otherProductLink.url !== undefined) {
+    const urlResult = normalizeStringField(otherProductLink.url, "otherProductLink.url");
+    if (urlResult.error) {
+      return urlResult;
+    }
+    normalized.url = urlResult.value;
+  }
+
+  return { value: normalized };
+}
+
+function normalizeAboutProduct(aboutProduct) {
+  if (!isPlainObject(aboutProduct)) {
+    return { error: "aboutProduct must be an object." };
+  }
+
+  const normalized = {};
+
+  if (aboutProduct.showOnProductPage !== undefined) {
+    const showResult = normalizeBooleanField(
+      aboutProduct.showOnProductPage,
+      "aboutProduct.showOnProductPage",
+    );
+    if (showResult.error) {
+      return showResult;
+    }
+    normalized.showOnProductPage = showResult.value;
+  }
+
+  if (aboutProduct.title !== undefined) {
+    const titleResult = normalizeStringField(aboutProduct.title, "aboutProduct.title");
+    if (titleResult.error) {
+      return titleResult;
+    }
+    normalized.title = titleResult.value || DEFAULT_ABOUT_PRODUCT_TITLE;
+  }
+
+  if (aboutProduct.features !== undefined) {
+    if (!Array.isArray(aboutProduct.features)) {
+      return { error: "aboutProduct.features must be an array." };
+    }
+
+    const features = [];
+
+    for (let index = 0; index < aboutProduct.features.length; index += 1) {
+      const feature = aboutProduct.features[index];
+      if (!isPlainObject(feature)) {
+        return { error: `aboutProduct.features[${index}] must be an object.` };
+      }
+
+      const labelResult = normalizeStringField(
+        feature.label !== undefined ? feature.label : "",
+        `aboutProduct.features[${index}].label`,
+      );
+      if (labelResult.error) {
+        return labelResult;
+      }
+
+      const valueResult = normalizeStringField(
+        feature.value !== undefined ? feature.value : "",
+        `aboutProduct.features[${index}].value`,
+      );
+      if (valueResult.error) {
+        return valueResult;
+      }
+
+      if (!labelResult.value && !valueResult.value) {
+        continue;
+      }
+
+      features.push({
+        label: labelResult.value,
+        value: valueResult.value,
+      });
+    }
+
+    normalized.features = features;
+  }
+
+  return { value: normalized };
+}
+
+function normalizeProductHighlights(productHighlights) {
+  if (!isPlainObject(productHighlights)) {
+    return { error: "productHighlights must be an object." };
+  }
+
+  const normalized = {};
+
+  if (productHighlights.showOnProductPage !== undefined) {
+    const showResult = normalizeBooleanField(
+      productHighlights.showOnProductPage,
+      "productHighlights.showOnProductPage",
+    );
+    if (showResult.error) {
+      return showResult;
+    }
+    normalized.showOnProductPage = showResult.value;
+  }
+
+  if (productHighlights.title !== undefined) {
+    const titleResult = normalizeStringField(
+      productHighlights.title,
+      "productHighlights.title",
+    );
+    if (titleResult.error) {
+      return titleResult;
+    }
+    normalized.title = titleResult.value || DEFAULT_PRODUCT_HIGHLIGHTS_TITLE;
+  }
+
+  if (productHighlights.cards !== undefined) {
+    if (!Array.isArray(productHighlights.cards)) {
+      return { error: "productHighlights.cards must be an array." };
+    }
+
+    const cards = [];
+    for (let index = 0; index < productHighlights.cards.length; index += 1) {
+      const card = productHighlights.cards[index];
+      if (!isPlainObject(card)) {
+        return { error: `productHighlights.cards[${index}] must be an object.` };
+      }
+
+      const titleResult = normalizeStringField(
+        card.title !== undefined ? card.title : "",
+        `productHighlights.cards[${index}].title`,
+      );
+      if (titleResult.error) {
+        return titleResult;
+      }
+
+      const imageResult = normalizeStringField(
+        card.image !== undefined ? card.image : "",
+        `productHighlights.cards[${index}].image`,
+      );
+      if (imageResult.error) {
+        return imageResult;
+      }
+
+      const descriptionResult = normalizeStringField(
+        card.description !== undefined ? card.description : "",
+        `productHighlights.cards[${index}].description`,
+      );
+      if (descriptionResult.error) {
+        return descriptionResult;
+      }
+
+      if (!titleResult.value && !imageResult.value && !descriptionResult.value) {
+        continue;
+      }
+
+      cards.push({
+        title: titleResult.value,
+        image: imageResult.value,
+        description: descriptionResult.value,
+      });
+    }
+
+    normalized.cards = cards;
+  }
+
+  return { value: normalized };
+}
+
+function normalizeDetailedDescription(detailedDescription) {
+  if (!isPlainObject(detailedDescription)) {
+    return { error: "detailedDescription must be an object." };
+  }
+
+  const normalized = {};
+
+  if (detailedDescription.showOnProductPage !== undefined) {
+    const showResult = normalizeBooleanField(
+      detailedDescription.showOnProductPage,
+      "detailedDescription.showOnProductPage",
+    );
+    if (showResult.error) {
+      return showResult;
+    }
+    normalized.showOnProductPage = showResult.value;
+  }
+
+  if (detailedDescription.title !== undefined) {
+    const titleResult = normalizeStringField(
+      detailedDescription.title,
+      "detailedDescription.title",
+    );
+    if (titleResult.error) {
+      return titleResult;
+    }
+    normalized.title = titleResult.value || DEFAULT_DETAILED_DESCRIPTION_TITLE;
+  }
+
+  if (detailedDescription.introTitle !== undefined) {
+    const introTitleResult = normalizeStringField(
+      detailedDescription.introTitle,
+      "detailedDescription.introTitle",
+    );
+    if (introTitleResult.error) {
+      return introTitleResult;
+    }
+    normalized.introTitle = introTitleResult.value;
+  }
+
+  if (detailedDescription.introDescription !== undefined) {
+    const introDescriptionResult = normalizeStringField(
+      detailedDescription.introDescription,
+      "detailedDescription.introDescription",
+    );
+    if (introDescriptionResult.error) {
+      return introDescriptionResult;
+    }
+    normalized.introDescription = introDescriptionResult.value;
+  }
+
+  if (detailedDescription.boxes !== undefined) {
+    if (!Array.isArray(detailedDescription.boxes)) {
+      return { error: "detailedDescription.boxes must be an array." };
+    }
+
+    const boxes = [];
+
+    for (let boxIndex = 0; boxIndex < detailedDescription.boxes.length; boxIndex += 1) {
+      const box = detailedDescription.boxes[boxIndex];
+      if (!isPlainObject(box)) {
+        return { error: `detailedDescription.boxes[${boxIndex}] must be an object.` };
+      }
+
+      const labelResult = normalizeStringField(
+        box.label !== undefined ? box.label : "",
+        `detailedDescription.boxes[${boxIndex}].label`,
+      );
+      if (labelResult.error) {
+        return labelResult;
+      }
+
+      if (box.fields !== undefined && !Array.isArray(box.fields)) {
+        return { error: `detailedDescription.boxes[${boxIndex}].fields must be an array.` };
+      }
+
+      const fields = Array.isArray(box.fields) ? box.fields : [];
+      const normalizedFields = [];
+
+      for (let fieldIndex = 0; fieldIndex < fields.length; fieldIndex += 1) {
+        const field = fields[fieldIndex];
+        if (!isPlainObject(field)) {
+          return {
+            error: `detailedDescription.boxes[${boxIndex}].fields[${fieldIndex}] must be an object.`,
+          };
+        }
+
+        const fieldTitleResult = normalizeStringField(
+          field.title !== undefined ? field.title : "",
+          `detailedDescription.boxes[${boxIndex}].fields[${fieldIndex}].title`,
+        );
+        if (fieldTitleResult.error) {
+          return fieldTitleResult;
+        }
+
+        const fieldValueResult = normalizeStringField(
+          field.value !== undefined ? field.value : "",
+          `detailedDescription.boxes[${boxIndex}].fields[${fieldIndex}].value`,
+        );
+        if (fieldValueResult.error) {
+          return fieldValueResult;
+        }
+
+        if (!fieldTitleResult.value && !fieldValueResult.value) {
+          continue;
+        }
+
+        normalizedFields.push({
+          title: fieldTitleResult.value,
+          value: fieldValueResult.value,
+        });
+      }
+
+      if (!labelResult.value && normalizedFields.length === 0) {
+        continue;
+      }
+
+      boxes.push({
+        label: labelResult.value,
+        fields: normalizedFields,
+      });
+    }
+
+    normalized.boxes = boxes;
+  }
+
+  return { value: normalized };
+}
+
 export function isValidObjectId(id) {
   return mongoose.Types.ObjectId.isValid(id);
 }
@@ -200,6 +600,14 @@ export function buildProductPayload(body, { partial = false } = {}) {
     payload.title = result.value;
   } else if (!partial) {
     return { error: "title is required." };
+  }
+
+  if (body.slug !== undefined) {
+    const result = normalizeStringField(body.slug, "slug", false);
+    if (result.error) {
+      return result;
+    }
+    payload.slug = result.value;
   }
 
   if (body.categoryId !== undefined) {
@@ -265,6 +673,46 @@ export function buildProductPayload(body, { partial = false } = {}) {
     payload.description = result.value;
   }
 
+  if (body.usp !== undefined) {
+    const result = normalizeUsp(body.usp);
+    if (result.error) {
+      return result;
+    }
+    payload.usp = result.value;
+  }
+
+  if (body.otherProductLink !== undefined) {
+    const result = normalizeOtherProductLink(body.otherProductLink);
+    if (result.error) {
+      return result;
+    }
+    payload.otherProductLink = result.value;
+  }
+
+  if (body.aboutProduct !== undefined) {
+    const result = normalizeAboutProduct(body.aboutProduct);
+    if (result.error) {
+      return result;
+    }
+    payload.aboutProduct = result.value;
+  }
+
+  if (body.productHighlights !== undefined) {
+    const result = normalizeProductHighlights(body.productHighlights);
+    if (result.error) {
+      return result;
+    }
+    payload.productHighlights = result.value;
+  }
+
+  if (body.detailedDescription !== undefined) {
+    const result = normalizeDetailedDescription(body.detailedDescription);
+    if (result.error) {
+      return result;
+    }
+    payload.detailedDescription = result.value;
+  }
+
   if (body.brand !== undefined) {
     const result = normalizeStringField(body.brand, "brand");
     if (result.error) {
@@ -303,6 +751,13 @@ export function buildProductPayload(body, { partial = false } = {}) {
       return result;
     }
     payload.stockStatus = result.value;
+  }
+
+  // Keep legacy numeric stock and status synchronized, while status remains source of truth.
+  if (payload.stockStatus !== undefined && payload.stock === undefined) {
+    payload.stock = payload.stockStatus === "in_stock" ? 1 : 0;
+  } else if (payload.stock !== undefined && payload.stockStatus === undefined) {
+    payload.stockStatus = payload.stock > 0 ? "in_stock" : "out_of_stock";
   }
 
   if (body.images !== undefined) {

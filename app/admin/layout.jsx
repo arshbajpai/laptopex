@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { DEFAULT_HEADER_LOGO_URL } from "@/config/header-settings-defaults";
 
 const NAV_ITEMS = [
   { href: "/admin", label: "Dashboard" },
@@ -28,6 +30,7 @@ const NAV_ITEMS = [
   { href: "/admin/pages", label: "Pages" },
   { href: "/admin/city-pages", label: "City Pages" },
   { href: "/admin/orders", label: "Orders" },
+  { href: "/admin/reviews", label: "Reviews" },
   { href: "/admin/seo", label: "SEO" },
 ];
 
@@ -41,11 +44,72 @@ function isLinkActive(pathname, href) {
 export default function AdminLayout({ children }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [logoUrl, setLogoUrl] = useState(DEFAULT_HEADER_LOGO_URL);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState({});
 
   const isLoginPage = pathname === "/admin/login";
-  if (isLoginPage) {
-    return children;
-  }
+
+  const navGroupDefaults = useMemo(() => {
+    const defaults = {};
+    NAV_ITEMS.forEach((item) => {
+      if (item.children) {
+        defaults[item.label] = item.children.some((child) => isLinkActive(pathname, child.href));
+      }
+    });
+    return defaults;
+  }, [pathname]);
+
+  useEffect(() => {
+    if (isLoginPage) {
+      return;
+    }
+    setOpenGroups((previous) => {
+      const next = { ...previous };
+      Object.entries(navGroupDefaults).forEach(([key, isActive]) => {
+        if (next[key] === undefined || isActive) {
+          next[key] = isActive;
+        }
+      });
+      return next;
+    });
+  }, [isLoginPage, navGroupDefaults]);
+
+  useEffect(() => {
+    if (isLoginPage) {
+      return;
+    }
+    setMobileSidebarOpen(false);
+  }, [isLoginPage, pathname]);
+
+  useEffect(() => {
+    if (isLoginPage) {
+      return;
+    }
+    let mounted = true;
+    async function loadHeaderLogo() {
+      try {
+        const response = await fetch("/api/settings/header", { cache: "no-store" });
+        if (!response.ok) {
+          return;
+        }
+
+        const payload = await response.json();
+        const candidate = payload?.settings?.logoUrl || payload?.logoUrl;
+        if (mounted && typeof candidate === "string" && candidate.trim()) {
+          setLogoUrl(candidate.trim());
+        }
+      } catch {
+        // Keep default logo if request fails.
+      }
+    }
+
+    loadHeaderLogo();
+    return () => {
+      mounted = false;
+    };
+  }, [isLoginPage]);
 
   async function handleLogout() {
     try {
@@ -56,52 +120,107 @@ export default function AdminLayout({ children }) {
     }
   }
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
-      <div className="mx-auto flex min-h-screen max-w-7xl">
-        <aside className="m-4 mr-0 w-64 rounded-r-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="text-xl font-bold text-slate-900">LaptopEx Admin</div>
-          <div className="mt-5 border-t border-slate-200" />
-          <nav className="space-y-1">
-            {NAV_ITEMS.map((item) => {
-              if (!item.children) {
-                const active = isLinkActive(pathname, item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`mt-2 block rounded-lg px-3 py-2 text-sm transition-all duration-200 ${
-                      active
-                        ? "bg-slate-900 font-medium text-white shadow-sm"
-                        : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              }
+  const isSidebarOpen = mobileSidebarOpen || desktopSidebarOpen;
 
-              const parentActive = item.children.some((child) => isLinkActive(pathname, child.href));
+  if (isLoginPage) {
+    return children;
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-100">
+      <div
+        className="fixed left-0 top-0 z-40 hidden h-screen w-5 lg:block"
+        onMouseEnter={() => setDesktopSidebarOpen(true)}
+      />
+
+      {mobileSidebarOpen ? (
+        <button
+          type="button"
+          aria-label="Close sidebar"
+          onClick={() => setMobileSidebarOpen(false)}
+          className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden"
+        />
+      ) : null}
+
+      <aside
+        onMouseEnter={() => setDesktopSidebarOpen(true)}
+        onMouseLeave={() => setDesktopSidebarOpen(false)}
+        className={`fixed left-0 top-0 z-50 flex h-screen w-[280px] flex-col border-r border-slate-200 bg-white shadow-xl transition-transform duration-300 ${
+          isSidebarOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="border-b border-slate-200 px-5 py-5">
+          <div className="flex items-center gap-3">
+            <img
+              src={logoUrl}
+              alt="LaptopEx"
+              className="h-9 w-auto max-w-[150px] object-contain"
+            />
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Admin</span>
+          </div>
+        </div>
+
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+          {NAV_ITEMS.map((item) => {
+            if (!item.children) {
+              const active = isLinkActive(pathname, item.href);
               return (
-                <div key={item.label} className="mt-2">
-                  <p
-                    className={`px-3 py-1 text-xs font-semibold uppercase tracking-wide ${
-                      parentActive ? "text-slate-900" : "text-slate-500"
-                    }`}
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`block rounded-xl px-3 py-2.5 text-sm transition ${
+                    active
+                      ? "bg-slate-900 font-medium text-white shadow-sm"
+                      : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            }
+
+            const parentActive = item.children.some((child) => isLinkActive(pathname, child.href));
+            const expanded = Boolean(openGroups[item.label]);
+            return (
+              <div key={item.label} className="rounded-xl border border-slate-200/80 bg-slate-50/70">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenGroups((previous) => ({
+                      ...previous,
+                      [item.label]: !previous[item.label],
+                    }))
+                  }
+                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                    parentActive ? "text-slate-900" : "text-slate-700 hover:text-slate-900"
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  <svg
+                    className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : "rotate-0"}`}
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                    aria-hidden="true"
                   >
-                    {item.label}
-                  </p>
-                  <div className="space-y-1">
+                    <path
+                      fillRule="evenodd"
+                      d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.51a.75.75 0 0 1-1.08 0l-4.25-4.51a.75.75 0 0 1 .02-1.06Z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                </button>
+                <div className={`${expanded ? "max-h-[420px] pb-2" : "max-h-0"} overflow-hidden transition-all duration-200`}>
+                  <div className="space-y-1 px-2">
                     {item.children.map((child) => {
                       const childActive = isLinkActive(pathname, child.href);
                       return (
                         <Link
                           key={child.href}
                           href={child.href}
-                          className={`block rounded-lg px-3 py-2 pl-5 text-sm transition-all duration-200 ${
+                          className={`block rounded-lg px-3 py-2 text-sm transition ${
                             childActive
                               ? "bg-slate-900 font-medium text-white shadow-sm"
-                              : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                              : "text-slate-700 hover:bg-white hover:text-slate-900"
                           }`}
                         >
                           {child.label}
@@ -110,24 +229,40 @@ export default function AdminLayout({ children }) {
                     })}
                   </div>
                 </div>
-              );
-            })}
-          </nav>
-        </aside>
+              </div>
+            );
+          })}
+        </nav>
 
-        <div className="flex min-w-0 flex-1 flex-col p-4 pl-6">
-          <header className="flex h-16 items-center justify-end rounded-2xl border border-slate-200 bg-white px-6 shadow-sm">
+        <div className="border-t border-slate-200 p-3">
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-700"
+          >
+            Logout
+          </button>
+        </div>
+      </aside>
+
+      <div className="mx-auto flex min-h-screen w-full max-w-[1440px] flex-col px-3 py-3 sm:px-4">
+        <header className="sticky top-3 z-30 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm lg:hidden">
+          <div className="flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={handleLogout}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-all duration-200 hover:bg-slate-700"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 lg:hidden"
+              aria-label="Open menu"
             >
-              Logout
+              <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
+                <path d="M3 5.75A.75.75 0 0 1 3.75 5h12.5a.75.75 0 0 1 0 1.5H3.75A.75.75 0 0 1 3 5.75Zm0 4.25a.75.75 0 0 1 .75-.75h12.5a.75.75 0 0 1 0 1.5H3.75A.75.75 0 0 1 3 10Zm0 4.25a.75.75 0 0 1 .75-.75h8.5a.75.75 0 0 1 0 1.5h-8.5a.75.75 0 0 1-.75-.75Z" />
+              </svg>
             </button>
-          </header>
+            <span className="text-sm font-medium text-slate-700">Admin Menu</span>
+          </div>
+        </header>
 
-          <main className="flex-1 pt-6">{children}</main>
-        </div>
+        <main className="min-w-0 flex-1 pt-3 sm:pt-5 lg:pt-4">{children}</main>
       </div>
     </div>
   );

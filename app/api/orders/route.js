@@ -196,6 +196,15 @@ function roundCurrency(value) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
+function normalizeStockStatus(product) {
+  const rawStatus =
+    typeof product?.stockStatus === "string" ? product.stockStatus.trim().toLowerCase() : "";
+  if (rawStatus === "in_stock" || rawStatus === "out_of_stock") {
+    return rawStatus;
+  }
+  return Number(product?.stock) > 0 ? "in_stock" : "out_of_stock";
+}
+
 async function createOrderWithUniqueNumber(orderData, maxAttempts = 5) {
   let lastError = null;
 
@@ -262,6 +271,17 @@ export async function POST(request) {
     for (let index = 0; index < productsResult.value.length; index += 1) {
       const item = productsResult.value[index];
       const product = productMap.get(item.productId);
+      const stockStatus = normalizeStockStatus(product);
+
+      if (stockStatus !== "in_stock") {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `${product.title} is currently out of stock.`,
+          },
+          { status: 400 },
+        );
+      }
 
       let unitPrice = Number(product.basePrice);
       let selectedVariation = {};

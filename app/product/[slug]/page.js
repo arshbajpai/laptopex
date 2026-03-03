@@ -39,6 +39,57 @@ function buildMetadataFromProduct(product) {
   };
 }
 
+function buildProductStructuredData(product) {
+  if (!product) {
+    return null;
+  }
+
+  const reviewSummary =
+    product?.reviewSummary && typeof product.reviewSummary === "object"
+      ? product.reviewSummary
+      : null;
+
+  const averageRating = Number(reviewSummary?.averageRating) || 0;
+  const reviewCount = Number(reviewSummary?.totalReviews) || 0;
+
+  const payload = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product?.title || "",
+    image: Array.isArray(product?.images)
+      ? product.images.filter((item) => typeof item === "string" && item.trim()).slice(0, 8)
+      : [],
+    description: product?.shortDescription || product?.description || "",
+    sku: product?.sku || undefined,
+    brand: product?.brand
+      ? {
+          "@type": "Brand",
+          name: product.brand,
+        }
+      : undefined,
+    offers: {
+      "@type": "Offer",
+      priceCurrency: "INR",
+      price: Number(product?.basePrice) || 0,
+      availability:
+        product?.stockStatus === "in_stock"
+          ? "https://schema.org/InStock"
+          : "https://schema.org/OutOfStock",
+      url: resolveCanonicalUrl({ pathname: `/product/${product?.slug || ""}` }),
+    },
+  };
+
+  if (reviewCount > 0 && averageRating > 0) {
+    payload.aggregateRating = {
+      "@type": "AggregateRating",
+      ratingValue: averageRating.toFixed(1),
+      reviewCount: String(reviewCount),
+    };
+  }
+
+  return payload;
+}
+
 export async function generateMetadata({ params }) {
   const resolved = await getProductBySlug(params.slug);
 
@@ -58,9 +109,17 @@ export default async function ProductDetailPage({ params }) {
     notFound();
   }
 
+  const structuredData = buildProductStructuredData(resolved.product);
+
   return (
     <>
       <WebsiteHeader />
+      {structuredData ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        />
+      ) : null}
       <ProductPage product={resolved.product} relatedProducts={resolved.relatedProducts} />
       <WebsiteFooter />
     </>

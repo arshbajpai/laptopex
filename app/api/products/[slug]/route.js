@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import Product from "@/models/Product";
 import Category from "@/models/Category";
+import { getReviewSummaryForProduct } from "@/utils/reviewSummary";
 
 export async function GET(_request, { params }) {
   try {
@@ -44,15 +45,20 @@ export async function GET(_request, { params }) {
       };
     }
 
-    const relatedProducts = await Product.find({
-      _id: { $ne: product._id },
-      categoryId: product.categoryId,
-      isDeleted: false,
-      isActive: true,
-    })
-      .sort({ createdAt: -1 })
-      .limit(4)
-      .lean();
+    const [relatedProducts, reviewSummary] = await Promise.all([
+      Product.find({
+        _id: { $ne: product._id },
+        categoryId: product.categoryId,
+        isDeleted: false,
+        isActive: true,
+      })
+        .sort({ createdAt: -1 })
+        .limit(4)
+        .lean(),
+      getReviewSummaryForProduct(product._id),
+    ]);
+
+    product.reviewSummary = reviewSummary;
 
     return NextResponse.json({
       success: true,

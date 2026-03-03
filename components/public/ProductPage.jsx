@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import sanitizeHtml from "@/utils/sanitizeHtml";
 import { addItemToCart } from "@/utils/cartClient";
 import { resolveImageAssetUrl } from "@/utils/assetUrl";
+import ProductReviewsSection from "@/components/public/ProductReviewsSection";
 
 const PRODUCT_BADGE_IMAGE_BY_FILE = {
   "1-year-warranty.webp": "/images/product-badges/1-year-warranty.webp",
@@ -12,29 +12,116 @@ const PRODUCT_BADGE_IMAGE_BY_FILE = {
   "20-days-return-replacement.webp": "/images/product-badges/20-days-return-replacement.webp",
   "imported-commercial-laptop.webp": "/images/product-badges/imported-commercial-laptop.webp",
 };
-
-function decodeHtmlEntities(value) {
-  if (typeof value !== "string" || !value) {
-    return "";
-  }
-
-  return value
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/&nbsp;/gi, " ");
-}
+const DEFAULT_USP_TITLE = "Reliable Services, Satisfaction Guaranteed!";
+const DEFAULT_OTHER_PRODUCT_LINK_TITLE = "Explore the Other Price Options for";
+const DEFAULT_ABOUT_PRODUCT_TITLE = "About This Item";
+const DEFAULT_PRODUCT_HIGHLIGHTS_TITLE = "Product Highlights";
+const DEFAULT_PRODUCT_HIGHLIGHTS_CARDS = [
+  {
+    title: "3 Year Warranty",
+    image: "/images/product-badges/3-year-warranty.webp",
+    description: "",
+  },
+  {
+    title: "Imported Business Laptop",
+    image: "/images/product-badges/imported-commercial-laptop.webp",
+    description: "",
+  },
+  {
+    title: "20 Days Return / Replacement",
+    image: "/images/product-badges/20-days-return-replacement.webp",
+    description: "",
+  },
+];
+const DEFAULT_DETAILED_DESCRIPTION_TITLE = "Detailed Description";
+const DEFAULT_DETAILED_INTRO_TITLE =
+  "Refurbished Dell Latitude E7470 i7 (8 GB DDR4 RAM/256 GB SSD/14\" FHD)";
+const DEFAULT_DETAILED_INTRO_DESCRIPTION =
+  "The Refurbished Dell Latitude E7470 is a powerful laptop designed for everyday work, business tasks, and more. It combines fast performance with a sleek design and offers great value for anyone looking for a reliable laptop. Equipped with an Intel Core i7 processor, 8 GB of DDR4 RAM, and a 256 GB SSD, this laptop can handle your daily tasks with ease.";
+const DEFAULT_DETAILED_DESCRIPTION_BOXES = [
+  {
+    label: "Key Features",
+    fields: [
+      {
+        title: "Processor",
+        value:
+          "The laptop is powered by the Intel Core i7-6300U processor. It has a base speed of 2.40 GHz, which helps with faster processing, even for multiple tasks at once.",
+      },
+      {
+        title: "Memory",
+        value:
+          "With 8 GB of DDR4 RAM, this laptop runs programs quickly and can handle multitasking without lag. DDR4 RAM is faster than the older DDR3, making the laptop feel smooth and responsive.",
+      },
+      {
+        title: "Storage",
+        value:
+          "The 256 GB SSD offers fast startup times and quick access to files. You can save your documents, photos, and videos without worrying about storage space.",
+      },
+      {
+        title: "Display",
+        value:
+          "The 14-inch Full HD screen gives clear and vibrant visuals. Whether you're working on spreadsheets, watching videos, or browsing the internet, the display provides a comfortable view.",
+      },
+      {
+        title: "Graphics",
+        value:
+          "Powered by Intel HD Graphics, this laptop is suitable for office work, light entertainment, and media streaming.",
+      },
+      {
+        title: "Operating System",
+        value:
+          "Windows 10 comes pre-installed for smooth performance and access to productivity tools.",
+      },
+    ],
+  },
+  {
+    label: "Connectivity & Ports",
+    fields: [
+      { title: "Wi-Fi", value: "It has Wi-Fi 802.11ac for fast and stable internet." },
+      { title: "Bluetooth", value: "Connect to devices like wireless headphones with Bluetooth 4.1." },
+      {
+        title: "USB Ports",
+        value:
+          "Multiple USB 3.0 ports for quick data transfer, plus USB Type-C for modern connectivity.",
+      },
+      { title: "HDMI Output", value: "Connect your laptop to TV, projector, or monitor with HDMI port." },
+      { title: "Ethernet", value: "Use the Ethernet port for fast wired network connections." },
+      { title: "Audio", value: "The stereo speakers and audio jack provide clear sound for meetings and media." },
+    ],
+  },
+  {
+    label: "Additional Features",
+    fields: [
+      { title: "Webcam", value: "720p HD webcam for video calls and online meetings." },
+      { title: "Keyboard", value: "The keyboard has soft lighting, making it easy to type in low light." },
+      { title: "Security", value: "Advanced security with optional Smart Card Reader and lock protection." },
+    ],
+  },
+  {
+    label: "Why Choose the Refurbished Dell Latitude E7470?",
+    fields: [
+      {
+        title: "3 Year Warranty",
+        value:
+          "Enjoy 3 years of warranty, so you can be confident that your laptop is protected.",
+      },
+      {
+        title: "20 Days Return Policy",
+        value:
+          "If you're not satisfied, you can return or replacement policy for hassle-free shopping experience.",
+      },
+      {
+        title: "India Wide Service Centers",
+        value: "Get support at any of our service centers across India.",
+      },
+    ],
+  },
+];
 
 function normalizeWhitespace(value) {
   return String(value || "")
     .replace(/\s+/g, " ")
     .trim();
-}
-
-function stripHtmlTags(value) {
-  return normalizeWhitespace(decodeHtmlEntities(String(value || "").replace(/<[^>]*>/g, " ")));
 }
 
 function isExternalHref(href) {
@@ -115,295 +202,178 @@ function resolveImportedAssetUrl(rawUrl) {
   return normalizedPath;
 }
 
-function cleanImportedHtml(rawHtml) {
-  const decoded = decodeHtmlEntities(rawHtml || "");
-  const sanitized = sanitizeHtml(decoded);
-
-  return sanitized
-    .replace(/\s(?:style|class|id|width|height|loading|decoding)=(".*?"|'.*?')/gi, "")
-    .replace(/\sdata-[\w-]+=(".*?"|'.*?')/gi, "")
-    .replace(/href=(["'])(.*?)\1/gi, (_, quote, href) => `href=${quote}${normalizeProductLink(href)}${quote}`)
-    .replace(/src=(["'])(.*?)\1/gi, (_, quote, src) => `src=${quote}${resolveImportedAssetUrl(src)}${quote}`);
-}
-function htmlToLines(rawHtml) {
-  const normalized = String(rawHtml || "")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|li|h1|h2|h3|h4|h5|h6|tr|section|article)>/gi, "\n")
-    .replace(/<(ul|ol)[^>]*>/gi, "\n")
-    .replace(/<li[^>]*>/gi, "- ")
-    .replace(/<hr[^>]*>/gi, "\n")
-    .replace(/<[^>]*>/g, " ");
-
-  return decodeHtmlEntities(normalized)
-    .split(/\n+/)
-    .map((line) => normalizeWhitespace(line))
-    .filter(Boolean);
-}
-
-function extractAnchors(rawHtml) {
-  const anchors = [];
-  const source = rawHtml || "";
-  const regex = /<a[^>]*href=(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi;
-  let match = regex.exec(source);
-
-  while (match) {
-    const href = normalizeProductLink(match[2]);
-    const label = stripHtmlTags(match[3]);
-    if (href && label) {
-      anchors.push({ href, label });
-    }
-    match = regex.exec(source);
-  }
-
-  return anchors;
-}
-
-function parseKeyValueLine(line) {
-  const normalizedLine = normalizeWhitespace(line).replace(/^-+\s*/, "");
-  const colonMatch = normalizedLine.match(/^([A-Za-z0-9()/%+.\-\s]{2,48}):\s*(.+)$/);
-  if (!colonMatch) {
+function getResolvedUspData(product) {
+  const showOnProductPage =
+    typeof product?.usp?.showOnProductPage === "boolean"
+      ? product.usp.showOnProductPage
+      : true;
+  if (!showOnProductPage) {
     return null;
   }
 
-  const label = normalizeWhitespace(colonMatch[1]);
-  const value = normalizeWhitespace(colonMatch[2]);
-  if (!label || !value) {
-    return null;
-  }
+  const services = Array.isArray(product?.usp?.services)
+    ? product.usp.services
+        .map((item) => normalizeWhitespace(item))
+        .filter(Boolean)
+    : [];
 
-  return { label, value };
-}
-
-function isSpecificationsTitle(value) {
-  const normalized = normalizeWhitespace(value)
-    .toLowerCase()
-    .replace(/[^a-z0-9 ]/g, "");
-  if (!normalized) {
-    return false;
-  }
-  return normalized === "specifications" || normalized.startsWith("specifications ");
-}
-
-function trimLinesAtSpecifications(lines) {
-  const index = lines.findIndex((line) => isSpecificationsTitle(line));
-  if (index === -1) {
-    return lines;
-  }
-  return lines.slice(0, index);
-}
-
-function removeSpecificationsHtmlSections(rawHtml) {
-  if (!rawHtml) {
-    return "";
-  }
-
-  return String(rawHtml)
-    .replace(
-      /<h[1-6][^>]*>\s*specifications?\s*<\/h[1-6]>\s*[\s\S]*?(?=<h[1-6][^>]*>|$)/gi,
-      "",
-    )
-    .replace(/<p[^>]*>\s*<strong[^>]*>\s*specifications?\s*<\/strong>\s*<\/p>/gi, "");
-}
-
-function parseShortDescription(rawHtml) {
-  if (!rawHtml) {
-    return null;
-  }
-
-  const lines = htmlToLines(rawHtml);
-  if (!lines.length) {
-    return null;
-  }
-
-  const lowerLines = lines.map((line) => line.toLowerCase());
-  const trustTitleIndex = lowerLines.findIndex((line) => line.includes("reliable services"));
-  const exploreTitleIndex = lowerLines.findIndex((line) => line.includes("explore the other price options"));
-  const aboutTitleIndex = lowerLines.findIndex((line) => line.includes("about this item"));
-
-  const trustEnd = [exploreTitleIndex, aboutTitleIndex].filter((index) => index >= 0);
-  const trustItems =
-    trustTitleIndex >= 0
-      ? lines
-          .slice(trustTitleIndex + 1, trustEnd.length ? Math.min(...trustEnd) : lines.length)
-          .filter((line) => !line.toLowerCase().includes("explore the other price options"))
-      : [];
-
-  const linkCandidates = extractAnchors(rawHtml).filter((item) =>
-    /warranty|price|second hand|refurbished|laptop|rs|inr|\u20b9/i.test(item.label),
-  );
-
-  const aboutLines =
-    aboutTitleIndex >= 0
-      ? lines.slice(aboutTitleIndex + 1).filter((line) => !line.toLowerCase().includes("select configuration"))
-      : [];
-
-  const aboutSpecs = [];
-  const aboutParagraphs = [];
-  for (const line of aboutLines) {
-    const keyValue = parseKeyValueLine(line);
-    if (keyValue) {
-      aboutSpecs.push(keyValue);
-    } else {
-      aboutParagraphs.push(line.replace(/^-+\s*/, ""));
-    }
-  }
-
-  const hasData = trustItems.length || linkCandidates.length || aboutSpecs.length || aboutParagraphs.length;
-  if (!hasData) {
+  if (services.length === 0) {
     return null;
   }
 
   return {
-    trustTitle: trustTitleIndex >= 0 ? lines[trustTitleIndex] : "Reliable Services, Satisfaction Guaranteed!",
-    trustItems,
-    optionsTitle: exploreTitleIndex >= 0 ? lines[exploreTitleIndex] : "Explore the other price options",
-    optionLinks: linkCandidates,
-    aboutTitle: aboutTitleIndex >= 0 ? lines[aboutTitleIndex] : "About This Item",
-    aboutSpecs,
-    aboutParagraphs,
+    title: normalizeWhitespace(product?.usp?.title) || DEFAULT_USP_TITLE,
+    services,
   };
 }
 
-function extractFeatureCards(rawHtml) {
-  const cards = [];
-  const source = rawHtml || "";
-  const imageRegex = /<img[^>]*src=(["'])(.*?)\1[^>]*>/gi;
-  let imageMatch = imageRegex.exec(source);
+function getResolvedOtherProductLinkData(product) {
+  const hasConfiguredBlock = product?.otherProductLink && typeof product.otherProductLink === "object";
+  const showOnProductPage =
+    typeof product?.otherProductLink?.showOnProductPage === "boolean"
+      ? product.otherProductLink.showOnProductPage
+      : true;
 
-  while (imageMatch) {
-    const imageTag = imageMatch[0];
-    const src = resolveImportedAssetUrl(imageMatch[2] || "");
-    const altMatch = imageTag.match(/alt=(["'])(.*?)\1/i);
-    const altText = altMatch ? stripHtmlTags(altMatch[2]) : "";
-
-    const snippet = source.slice(imageMatch.index, imageMatch.index + 350);
-    const strongMatch = snippet.match(/<strong[^>]*>([\s\S]*?)<\/strong>/i);
-    const title = stripHtmlTags(strongMatch?.[1] || altText || "");
-
-    if (title && /warranty|imported|return|replacement|business/i.test(title)) {
-      cards.push({
-        title,
-        image: src,
-        description: altText && altText.toLowerCase() !== title.toLowerCase() ? altText : "",
-      });
-    }
-
-    imageMatch = imageRegex.exec(source);
+  if (!showOnProductPage && hasConfiguredBlock) {
+    return null;
   }
 
-  const unique = [];
-  const seenTitles = new Set();
-  for (const item of cards) {
-    const key = item.title.toLowerCase();
-    if (seenTitles.has(key)) {
-      continue;
-    }
-    seenTitles.add(key);
-    unique.push(item);
+  const configuredText = normalizeWhitespace(product?.otherProductLink?.text);
+  const configuredUrl = normalizeWhitespace(product?.otherProductLink?.url);
+  const configuredLink =
+    configuredText && configuredUrl
+      ? [{ label: configuredText, href: normalizeProductLink(configuredUrl) }]
+      : [];
+  const links = configuredLink;
+  if (!links.length) {
+    return null;
   }
 
-  return unique.slice(0, 3);
-}
-function mapSectionLines(lines) {
-  const paragraphs = [];
-  const bullets = [];
-  const specs = [];
-
-  for (const rawLine of lines) {
-    const line = normalizeWhitespace(rawLine);
-    if (!line) {
-      continue;
-    }
-
-    const normalizedLine = line.replace(/^-+\s*/, "");
-    const parsedKeyValue = parseKeyValueLine(normalizedLine);
-    if (parsedKeyValue && parsedKeyValue.label.split(" ").length <= 7) {
-      specs.push(parsedKeyValue);
-      continue;
-    }
-
-    if (/^-+\s/.test(line)) {
-      bullets.push(normalizedLine);
-      continue;
-    }
-
-    paragraphs.push(normalizedLine);
-  }
-
-  return { paragraphs, bullets, specs };
+  return {
+    title: normalizeWhitespace(product?.otherProductLink?.title) || DEFAULT_OTHER_PRODUCT_LINK_TITLE,
+    links,
+  };
 }
 
-function parseDescription(rawHtml, featureCards) {
-  if (!rawHtml) {
-    return { sections: [], fallbackHtml: "" };
-  }
-  const htmlWithoutSpecs = removeSpecificationsHtmlSections(rawHtml);
-
-  const headingRegex = /<h([2-6])[^>]*>([\s\S]*?)<\/h\1>/gi;
-  const matches = [];
-  let match = headingRegex.exec(htmlWithoutSpecs);
-  while (match) {
-    matches.push({
-      index: match.index,
-      end: match.index + match[0].length,
-      title: stripHtmlTags(match[2]),
-    });
-    match = headingRegex.exec(htmlWithoutSpecs);
+function getResolvedAboutProductData(product) {
+  const showOnProductPage =
+    typeof product?.aboutProduct?.showOnProductPage === "boolean"
+      ? product.aboutProduct.showOnProductPage
+      : true;
+  if (!showOnProductPage) {
+    return null;
   }
 
-  const sections = [];
-  const ignoredTitles = new Set(featureCards.map((item) => item.title.toLowerCase()));
+  const configuredFeatures = Array.isArray(product?.aboutProduct?.features)
+    ? product.aboutProduct.features
+        .map((item) => ({
+          label: normalizeWhitespace(item?.label),
+          value: normalizeWhitespace(item?.value),
+        }))
+        .filter((item) => item.label && item.value)
+    : [];
 
-  if (matches.length > 0) {
-    const introLines = trimLinesAtSpecifications(
-      htmlToLines(htmlWithoutSpecs.slice(0, matches[0].index)).filter(
-        (line) => !ignoredTitles.has(line.toLowerCase()) && !isSpecificationsTitle(line),
-      ),
-    );
-    if (introLines.length > 0) {
-      sections.push({
-        title: "Product Overview",
-        ...mapSectionLines(introLines),
-      });
-    }
-
-    for (let index = 0; index < matches.length; index += 1) {
-      const current = matches[index];
-      if (isSpecificationsTitle(current.title)) {
-        continue;
-      }
-      const next = matches[index + 1];
-      const bodyHtml = htmlWithoutSpecs.slice(current.end, next ? next.index : htmlWithoutSpecs.length);
-      const lines = trimLinesAtSpecifications(
-        htmlToLines(bodyHtml).filter(
-          (line) => !ignoredTitles.has(line.toLowerCase()) && !isSpecificationsTitle(line),
-        ),
-      );
-
-      if (!current.title && lines.length === 0) {
-        continue;
-      }
-
-      sections.push({
-        title: current.title || `Section ${index + 1}`,
-        ...mapSectionLines(lines),
-      });
-    }
-  } else {
-    const lines = trimLinesAtSpecifications(
-      htmlToLines(htmlWithoutSpecs).filter(
-        (line) => !ignoredTitles.has(line.toLowerCase()) && !isSpecificationsTitle(line),
-      ),
-    );
-    if (lines.length > 0) {
-      sections.push({
-        title: "Product Details",
-        ...mapSectionLines(lines),
-      });
-    }
+  if (configuredFeatures.length > 0) {
+    return {
+      title: normalizeWhitespace(product?.aboutProduct?.title) || DEFAULT_ABOUT_PRODUCT_TITLE,
+      specs: configuredFeatures,
+      paragraphs: [],
+    };
   }
 
-  return { sections, fallbackHtml: htmlWithoutSpecs };
+  return null;
+}
+
+function getResolvedProductHighlightsData(product) {
+  const showOnProductPage =
+    typeof product?.productHighlights?.showOnProductPage === "boolean"
+      ? product.productHighlights.showOnProductPage
+      : true;
+
+  if (!showOnProductPage) {
+    return null;
+  }
+
+  const configuredCards = Array.isArray(product?.productHighlights?.cards)
+    ? product.productHighlights.cards
+        .map((item) => ({
+          title: normalizeWhitespace(item?.title),
+          image: resolveImportedAssetUrl(item?.image),
+          description: normalizeWhitespace(item?.description),
+        }))
+        .filter((item) => item.title || item.image || item.description)
+    : [];
+
+  const cards =
+    configuredCards.length > 0
+      ? configuredCards
+      : DEFAULT_PRODUCT_HIGHLIGHTS_CARDS.map((item) => ({
+          title: item.title,
+          image: item.image,
+          description: item.description,
+        }));
+
+  if (cards.length === 0) {
+    return null;
+  }
+
+  return {
+    title:
+      normalizeWhitespace(product?.productHighlights?.title) || DEFAULT_PRODUCT_HIGHLIGHTS_TITLE,
+    cards,
+  };
+}
+
+function getResolvedDetailedDescriptionData(product) {
+  const showOnProductPage =
+    typeof product?.detailedDescription?.showOnProductPage === "boolean"
+      ? product.detailedDescription.showOnProductPage
+      : true;
+  if (!showOnProductPage) {
+    return null;
+  }
+
+  const configuredBoxes = Array.isArray(product?.detailedDescription?.boxes)
+    ? product.detailedDescription.boxes
+        .map((box) => ({
+          label: normalizeWhitespace(box?.label),
+          fields: Array.isArray(box?.fields)
+            ? box.fields
+                .map((field) => ({
+                  title: normalizeWhitespace(field?.title),
+                  value: normalizeWhitespace(field?.value),
+                }))
+                .filter((field) => field.title || field.value)
+            : [],
+        }))
+        .filter((box) => box.label || box.fields.length > 0)
+    : [];
+
+  const boxes =
+    configuredBoxes.length > 0
+      ? configuredBoxes
+      : DEFAULT_DETAILED_DESCRIPTION_BOXES.map((box) => ({
+          label: box.label,
+          fields: box.fields.map((field) => ({ ...field })),
+        }));
+
+  const introTitle =
+    normalizeWhitespace(product?.detailedDescription?.introTitle) || DEFAULT_DETAILED_INTRO_TITLE;
+  const introDescription =
+    normalizeWhitespace(product?.detailedDescription?.introDescription) ||
+    DEFAULT_DETAILED_INTRO_DESCRIPTION;
+
+  if (!introTitle && !introDescription && boxes.length === 0) {
+    return null;
+  }
+
+  return {
+    title:
+      normalizeWhitespace(product?.detailedDescription?.title) || DEFAULT_DETAILED_DESCRIPTION_TITLE,
+    introTitle,
+    introDescription,
+    boxes,
+  };
 }
 
 function formatCurrency(value) {
@@ -421,7 +391,10 @@ function normalizeVariation(variation, index) {
   const sku = typeof variation?.sku === "string" ? variation.sku.trim() : "";
   const price = Number(variation?.price) || 0;
   const comparePrice = Number(variation?.comparePrice) || 0;
-  const stock = Math.max(0, Number(variation?.stock) || 0);
+  const stockStatus = normalizeStockStatus({
+    stockStatus: variation?.stockStatus,
+    stock: variation?.stock,
+  });
 
   const labelParts = [ram, storage].filter(Boolean);
   const label = labelParts.length > 0 ? labelParts.join(" / ") : sku || `Variant ${index + 1}`;
@@ -433,7 +406,7 @@ function normalizeVariation(variation, index) {
     sku,
     price,
     comparePrice,
-    stock,
+    stockStatus,
     label,
   };
 }
@@ -456,12 +429,28 @@ function getVariationBadgeText(variation) {
   return pieces.join(" | ");
 }
 
-function getStockState(stock) {
-  if (stock > 5) {
-    return { label: "In Stock", className: "text-emerald-700" };
+function getNormalizedReviewSummary(product) {
+  const summary = product?.reviewSummary && typeof product.reviewSummary === "object" ? product.reviewSummary : {};
+  const averageRating = Number(summary?.averageRating) || 0;
+  const totalReviews = Number(summary?.totalReviews) || 0;
+  return {
+    averageRating,
+    totalReviews,
+    label: totalReviews > 0 ? `${averageRating.toFixed(1)} (${totalReviews} Reviews)` : "0.0 (0 Reviews)",
+  };
+}
+
+function normalizeStockStatus(product) {
+  const rawStatus = typeof product?.stockStatus === "string" ? product.stockStatus.trim().toLowerCase() : "";
+  if (rawStatus === "in_stock" || rawStatus === "out_of_stock") {
+    return rawStatus;
   }
-  if (stock > 0) {
-    return { label: `Only ${stock} left`, className: "text-amber-700" };
+  return Number(product?.stock) > 0 ? "in_stock" : "out_of_stock";
+}
+
+function getStockState(stockStatus) {
+  if (stockStatus === "in_stock") {
+    return { label: "In Stock", className: "text-emerald-700" };
   }
   return { label: "Out of Stock", className: "text-rose-700" };
 }
@@ -476,25 +465,25 @@ export default function ProductPage({ product, relatedProducts = [] }) {
         : [],
     [product?.images],
   );
-  const cleanedDescriptionHtml = useMemo(
-    () => cleanImportedHtml(product?.description || ""),
-    [product?.description],
+  const resolvedUspData = useMemo(
+    () => getResolvedUspData(product),
+    [product],
   );
-  const cleanedShortDescriptionHtml = useMemo(
-    () => cleanImportedHtml(product?.shortDescription || ""),
-    [product?.shortDescription],
+  const resolvedOtherProductLinkData = useMemo(
+    () => getResolvedOtherProductLinkData(product),
+    [product],
   );
-  const parsedShortDescription = useMemo(
-    () => parseShortDescription(cleanedShortDescriptionHtml),
-    [cleanedShortDescriptionHtml],
+  const resolvedAboutProductData = useMemo(
+    () => getResolvedAboutProductData(product),
+    [product],
   );
-  const featureCards = useMemo(
-    () => extractFeatureCards(cleanedDescriptionHtml),
-    [cleanedDescriptionHtml],
+  const resolvedProductHighlightsData = useMemo(
+    () => getResolvedProductHighlightsData(product),
+    [product],
   );
-  const parsedDescription = useMemo(
-    () => parseDescription(cleanedDescriptionHtml, featureCards),
-    [cleanedDescriptionHtml, featureCards],
+  const resolvedDetailedDescriptionData = useMemo(
+    () => getResolvedDetailedDescriptionData(product),
+    [product],
   );
   const variations = useMemo(() => {
     if (!Array.isArray(product?.variations)) {
@@ -521,7 +510,7 @@ export default function ProductPage({ product, relatedProducts = [] }) {
       return;
     }
 
-    const firstAvailable = variations.findIndex((item) => item.stock > 0);
+    const firstAvailable = variations.findIndex((item) => item.stockStatus === "in_stock");
     setSelectedVariationIndex(firstAvailable >= 0 ? firstAvailable : 0);
   }, [variations]);
 
@@ -562,13 +551,14 @@ export default function ProductPage({ product, relatedProducts = [] }) {
   const currentComparePrice = selectedVariation
     ? selectedVariation.comparePrice
     : Number(product?.comparePrice) || 0;
-  const availableStock = selectedVariation
-    ? selectedVariation.stock
-    : Math.max(0, Number(product?.stock) || 0);
-
-  const stockState = getStockState(availableStock);
-  const canAddToCart = Boolean(product?._id) && availableStock > 0;
-  const maxAllowedQuantity = availableStock > 0 ? availableStock : 1;
+  const resolvedStockStatus =
+    variations.length > 0
+      ? selectedVariation?.stockStatus || "out_of_stock"
+      : normalizeStockStatus(product);
+  const stockState = getStockState(resolvedStockStatus);
+  const canAddToCart = Boolean(product?._id) && resolvedStockStatus === "in_stock";
+  const maxAllowedQuantity = 99;
+  const reviewSummary = useMemo(() => getNormalizedReviewSummary(product), [product]);
 
   function updateQuantity(nextValue) {
     const parsed = Number.parseInt(String(nextValue), 10);
@@ -615,7 +605,6 @@ export default function ProductPage({ product, relatedProducts = [] }) {
       quantity,
       price: currentPrice,
       comparePrice: currentComparePrice,
-      maxStock: availableStock,
       selectedVariation: buildSelectedVariationPayload(),
     });
 
@@ -636,6 +625,17 @@ export default function ProductPage({ product, relatedProducts = [] }) {
       return;
     }
     router.push("/cart");
+  }
+
+  function scrollToReviews() {
+    if (typeof document === "undefined") {
+      return;
+    }
+    const section = document.getElementById("product-reviews");
+    if (!section) {
+      return;
+    }
+    section.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   const categoryLabel = product?.category?.name || "Store";
@@ -714,14 +714,24 @@ export default function ProductPage({ product, relatedProducts = [] }) {
             </div>
 
             <p className={`text-sm font-semibold ${stockState.className}`}>{stockState.label}</p>
+            <div className="flex items-center gap-2">
+              <p className="text-sm font-semibold text-slate-800">★ {reviewSummary.label}</p>
+              <button
+                type="button"
+                onClick={scrollToReviews}
+                className="text-xs font-medium text-[#0B3C5D] underline-offset-2 transition hover:underline"
+              >
+                See all reviews
+              </button>
+            </div>
 
-            {parsedShortDescription ? (
+            {resolvedUspData || resolvedOtherProductLinkData || resolvedAboutProductData ? (
               <section className="space-y-3">
-                {parsedShortDescription.trustItems.length > 0 ? (
+                {resolvedUspData?.services?.length > 0 ? (
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
-                    <h2 className="text-base font-semibold text-slate-900">{parsedShortDescription.trustTitle}</h2>
+                    <h2 className="text-base font-semibold text-slate-900">{resolvedUspData.title}</h2>
                     <ul className="mt-3 grid gap-2 text-sm text-slate-700">
-                      {parsedShortDescription.trustItems.map((item, index) => (
+                      {resolvedUspData.services.map((item, index) => (
                         <li
                           key={`trust-${index}`}
                           className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-medium"
@@ -733,13 +743,13 @@ export default function ProductPage({ product, relatedProducts = [] }) {
                   </div>
                 ) : null}
 
-                {parsedShortDescription.optionLinks.length > 0 ? (
+                {resolvedOtherProductLinkData?.links?.length > 0 ? (
                   <div className="rounded-xl border border-[#0B3C5D]/20 bg-[#0B3C5D]/5 p-3 sm:p-4">
                     <h2 className="text-sm font-semibold uppercase tracking-wide text-[#0B3C5D]">
-                      {parsedShortDescription.optionsTitle}
+                      {resolvedOtherProductLinkData.title}
                     </h2>
                     <div className="mt-2 space-y-2">
-                      {parsedShortDescription.optionLinks.map((item, index) =>
+                      {resolvedOtherProductLinkData.links.map((item, index) =>
                         isExternalHref(item.href) ? (
                           <a
                             key={`option-${index}`}
@@ -764,12 +774,12 @@ export default function ProductPage({ product, relatedProducts = [] }) {
                   </div>
                 ) : null}
 
-                {parsedShortDescription.aboutSpecs.length > 0 || parsedShortDescription.aboutParagraphs.length > 0 ? (
+                {resolvedAboutProductData ? (
                   <div className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
-                    <h2 className="text-base font-semibold text-slate-900">{parsedShortDescription.aboutTitle}</h2>
-                    {parsedShortDescription.aboutSpecs.length > 0 ? (
+                    <h2 className="text-base font-semibold text-slate-900">{resolvedAboutProductData.title}</h2>
+                    {resolvedAboutProductData.specs.length > 0 ? (
                       <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-                        {parsedShortDescription.aboutSpecs.map((item, index) => (
+                        {resolvedAboutProductData.specs.map((item, index) => (
                           <div key={`about-spec-${index}`} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
                             <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">{item.label}</dt>
                             <dd className="mt-1 text-sm font-medium text-slate-800">{item.value}</dd>
@@ -777,9 +787,9 @@ export default function ProductPage({ product, relatedProducts = [] }) {
                         ))}
                       </dl>
                     ) : null}
-                    {parsedShortDescription.aboutParagraphs.length > 0 ? (
+                    {resolvedAboutProductData.paragraphs.length > 0 ? (
                       <div className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
-                        {parsedShortDescription.aboutParagraphs.map((line, index) => (
+                        {resolvedAboutProductData.paragraphs.map((line, index) => (
                           <p key={`about-line-${index}`}>{line}</p>
                         ))}
                       </div>
@@ -787,11 +797,6 @@ export default function ProductPage({ product, relatedProducts = [] }) {
                   </div>
                 ) : null}
               </section>
-            ) : cleanedShortDescriptionHtml ? (
-              <div
-                className="prose prose-slate max-w-none rounded-xl border border-slate-200 bg-slate-50 p-4 text-[15px]"
-                dangerouslySetInnerHTML={{ __html: cleanedShortDescriptionHtml }}
-              />
             ) : null}
 
             {variations.length > 0 ? (
@@ -802,7 +807,7 @@ export default function ProductPage({ product, relatedProducts = [] }) {
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {variations.map((variation, index) => {
                     const checked = selectedVariationIndex === index;
-                    const optionStock = getStockState(variation.stock);
+                    const optionStock = getStockState(variation.stockStatus);
                     return (
                       <label
                         key={variation.key}
@@ -810,7 +815,7 @@ export default function ProductPage({ product, relatedProducts = [] }) {
                           checked
                             ? "border-[#0B3C5D] ring-2 ring-[#0B3C5D]/20"
                             : "border-slate-200 hover:border-slate-400"
-                        } ${variation.stock <= 0 ? "cursor-not-allowed opacity-55" : ""}`}
+                        } ${variation.stockStatus === "out_of_stock" ? "cursor-not-allowed opacity-55" : ""}`}
                       >
                         <input
                           type="radio"
@@ -818,7 +823,7 @@ export default function ProductPage({ product, relatedProducts = [] }) {
                           className="sr-only"
                           value={variation.key}
                           checked={checked}
-                          disabled={variation.stock <= 0}
+                          disabled={variation.stockStatus === "out_of_stock"}
                           onChange={() => setSelectedVariationIndex(index)}
                         />
                         <p className="text-sm font-semibold text-slate-900">{variation.label}</p>
@@ -895,11 +900,13 @@ export default function ProductPage({ product, relatedProducts = [] }) {
         </div>
       </section>
 
-      {featureCards.length > 0 ? (
+      {resolvedProductHighlightsData?.cards?.length > 0 ? (
         <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:rounded-2xl md:p-8">
-          <h2 className="text-xl font-semibold text-slate-900 sm:text-2xl">Product Highlights</h2>
+          <h2 className="text-xl font-semibold text-slate-900 sm:text-2xl">
+            {resolvedProductHighlightsData.title}
+          </h2>
           <div className="mt-5 grid gap-4 md:grid-cols-3">
-            {featureCards.map((item, index) => (
+            {resolvedProductHighlightsData.cards.map((item, index) => (
               <article
                 key={`${item.title}-${index}`}
                 className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center"
@@ -922,60 +929,70 @@ export default function ProductPage({ product, relatedProducts = [] }) {
         </section>
       ) : null}
 
-      {parsedDescription.sections.length > 0 ? (
+      {resolvedDetailedDescriptionData ? (
         <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:rounded-2xl md:p-8">
-          <h2 className="text-xl font-semibold text-slate-900 sm:text-2xl">Detailed Description</h2>
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            {parsedDescription.sections.map((section, index) => (
-              <article
-                key={`${section.title}-${index}`}
-                className={`rounded-xl border border-slate-200 bg-slate-50 p-5 ${
-                  index === 0 ? "md:col-span-2" : ""
-                }`}
-              >
-                <h3 className="text-lg font-semibold text-slate-900 sm:text-xl">{section.title}</h3>
+          <h2 className="text-xl font-semibold text-slate-900 sm:text-2xl">
+            {resolvedDetailedDescriptionData.title}
+          </h2>
 
-                {section.specs.length > 0 ? (
-                  <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-                    {section.specs.map((item, specIndex) => (
-                      <div key={`${item.label}-${specIndex}`} className="rounded-lg border border-slate-200 bg-white p-3">
-                        <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">{item.label}</dt>
-                        <dd className="mt-1 text-sm text-slate-800">{item.value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                ) : null}
+          {resolvedDetailedDescriptionData.introTitle || resolvedDetailedDescriptionData.introDescription ? (
+            <article className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+              {resolvedDetailedDescriptionData.introTitle ? (
+                <h3 className="text-base font-semibold text-slate-900 sm:text-lg">
+                  {resolvedDetailedDescriptionData.introTitle}
+                </h3>
+              ) : null}
+              {resolvedDetailedDescriptionData.introDescription ? (
+                <p className="mt-3 text-sm leading-7 text-slate-700">
+                  {resolvedDetailedDescriptionData.introDescription}
+                </p>
+              ) : null}
+            </article>
+          ) : null}
 
-                {section.paragraphs.length > 0 ? (
-                  <div className="mt-4 space-y-3 text-sm leading-7 text-slate-700">
-                    {section.paragraphs.map((line, paragraphIndex) => (
-                      <p key={`${section.title}-paragraph-${paragraphIndex}`}>{line}</p>
-                    ))}
-                  </div>
-                ) : null}
-
-                {section.bullets.length > 0 ? (
-                  <ul className="mt-4 space-y-2 text-sm leading-7 text-slate-700">
-                    {section.bullets.map((item, bulletIndex) => (
-                      <li key={`${section.title}-bullet-${bulletIndex}`} className="rounded-lg bg-white px-3 py-2">
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </article>
-            ))}
-          </div>
-        </section>
-      ) : parsedDescription.fallbackHtml ? (
-        <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:rounded-2xl md:p-8">
-          <h2 className="text-xl font-semibold text-slate-900 sm:text-2xl">Product Details</h2>
-          <div
-            className="prose prose-slate mt-4 max-w-none text-[15px] leading-7"
-            dangerouslySetInnerHTML={{ __html: parsedDescription.fallbackHtml }}
-          />
+          {resolvedDetailedDescriptionData.boxes.length > 0 ? (
+            <div className="mt-5 grid gap-4 md:grid-cols-2">
+              {resolvedDetailedDescriptionData.boxes.map((box, index) => (
+                <article
+                  key={`${box.label || "detailed-box"}-${index}`}
+                  className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5"
+                >
+                  {box.label ? (
+                    <h3 className="text-lg font-semibold text-slate-900">{box.label}</h3>
+                  ) : null}
+                  {box.fields.length > 0 ? (
+                    <div className={`mt-3 grid gap-3 ${box.fields.length > 1 ? "sm:grid-cols-2" : ""}`}>
+                      {box.fields.map((field, fieldIndex) => (
+                        <div
+                          key={`${field.title || "field"}-${fieldIndex}`}
+                          className="rounded-lg border border-slate-200 bg-white p-3"
+                        >
+                          {field.title ? (
+                            <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                              {field.title}
+                            </h4>
+                          ) : null}
+                          {field.value ? (
+                            <p className={`text-sm leading-6 text-slate-700 ${field.title ? "mt-1" : ""}`}>
+                              {field.value}
+                            </p>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </article>
+              ))}
+            </div>
+          ) : null}
         </section>
       ) : null}
+
+      <ProductReviewsSection
+        productId={String(product?._id || "")}
+        productTitle={product?.title || "Product"}
+        initialSummary={product?.reviewSummary}
+      />
 
       {relatedProducts.length > 0 ? (
         <section className="mt-10">
