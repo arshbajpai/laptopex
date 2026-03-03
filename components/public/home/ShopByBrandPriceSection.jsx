@@ -17,7 +17,7 @@ export default async function ShopByBrandPriceSection() {
       : SHOP_BY_PRICE_ITEMS;
 
   return (
-    <section className="bg-[#f3f3f3] px-4 py-10">
+    <section className="bg-white px-4 py-10">
       <div className="mx-auto max-w-[1200px]">
         <h3 className="text-center text-[26px] font-bold leading-tight text-black md:text-[30px]">
           {brandTitle}
@@ -28,14 +28,16 @@ export default async function ShopByBrandPriceSection() {
             <Link
               key={`${item.href}-${item.title}`}
               href={item.href}
-              className="group rounded-[12px] border border-[#d5d5d5] bg-[#f4f4f4] p-6 text-center shadow-[0_2px_8px_rgba(0,0,0,0.05)] transition hover:-translate-y-[2px] hover:shadow-[0_12px_24px_rgba(0,0,0,0.08)]"
+              className="group rounded-[12px] border border-[#e3e6eb] bg-white p-6 text-center shadow-[0_2px_8px_rgba(0,0,0,0.05)] transition hover:-translate-y-[2px] hover:shadow-[0_12px_24px_rgba(0,0,0,0.08)]"
             >
-              <img
-                src={item.image}
-                alt={item.alt}
-                className="mx-auto h-[170px] w-auto object-contain"
-                loading="lazy"
-              />
+              <div className="mx-auto flex h-[170px] w-full items-center justify-center rounded-[8px] bg-white">
+                <img
+                  src={item.image}
+                  alt={item.alt}
+                  className="h-[170px] w-auto object-contain"
+                  loading="lazy"
+                />
+              </div>
               <p className="mt-4 text-[18px] font-normal text-[#333333]">{item.title}</p>
             </Link>
           ))}

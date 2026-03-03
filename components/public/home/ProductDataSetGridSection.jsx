@@ -89,7 +89,7 @@ export default async function ProductDataSetGridSection({
   }
 
   return (
-    <section className="bg-[#f3f3f3] px-4 py-10 font-['Lato',sans-serif]">
+    <section className="bg-white px-4 py-10 font-['Lato',sans-serif]">
       <div className="mx-auto max-w-[1200px]">
         {inlineEnabled && (dataSetInline?.path || limitInline?.path) ? (
           <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
@@ -202,11 +202,11 @@ export default async function ProductDataSetGridSection({
               return (
                 <article
                   key={product._id}
-                  className="group rounded-[10px] border border-[#d3d3d3] bg-[#f4f4f4] p-5 text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_10px_24px_rgba(0,0,0,0.12)]"
+                  className="group rounded-[10px] border border-[#e3e6eb] bg-white p-5 text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_10px_24px_rgba(0,0,0,0.10)]"
                 >
                   <Link href={`/product/${product.slug}`} className="block">
                     {primaryImage ? (
-                      <div className="relative mx-auto h-[180px] w-full max-w-[230px] overflow-hidden">
+                      <div className="relative mx-auto h-[180px] w-full max-w-[230px] overflow-hidden rounded-[6px] bg-white">
                         <img
                           src={primaryImage}
                           alt={product.title}
@@ -225,7 +225,7 @@ export default async function ProductDataSetGridSection({
                         ) : null}
                       </div>
                     ) : (
-                      <div className="mx-auto h-[180px] w-full max-w-[230px] rounded bg-white" />
+                      <div className="mx-auto h-[180px] w-full max-w-[230px] rounded bg-slate-100" />
                     )}
                   </Link>
 
