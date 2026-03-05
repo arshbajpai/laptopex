@@ -37,6 +37,9 @@ export async function GET(_request, { params }) {
         subtotal: order.subtotal,
         tax: order.tax,
         totalAmount: order.totalAmount,
+        payableNow: order.payableNow || 0,
+        codConfirmationFee: order.codConfirmationFee || 0,
+        paymentMethod: order.paymentMethod || "",
         paymentStatus: order.paymentStatus,
         orderStatus: order.orderStatus,
         customerDetails: {

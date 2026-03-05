@@ -19,6 +19,7 @@ const NAV_ITEMS = [
     children: [
       { href: "/admin/modules/city", label: "City" },
       { href: "/admin/modules/common", label: "Common Sections" },
+      { href: "/admin/modules/checkout", label: "Checkout & Payments" },
       { href: "/admin/modules/header", label: "Header" },
       { href: "/admin/modules/footer", label: "Footer" },
       { href: "/admin/media", label: "Media Library" },

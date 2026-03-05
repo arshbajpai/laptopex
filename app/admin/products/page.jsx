@@ -3,7 +3,7 @@ import ProductsTable from "@/components/admin/ProductsTable";
 import { fetchAdminApi } from "@/utils/adminServerFetch";
 
 export default async function AdminProductsPage() {
-  const data = await fetchAdminApi("/api/admin/products?limit=50");
+  const data = await fetchAdminApi("/api/admin/products?limit=500");
   const products = Array.isArray(data?.products) ? data.products : [];
 
   return (

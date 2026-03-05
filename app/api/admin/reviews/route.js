@@ -64,11 +64,22 @@ function mapReviewForAdmin(review) {
       delivery: Number(review?.ratingDelivery) || 0,
       support: Number(review?.ratingSupport) || 0,
     },
+    customFeedback: {
+      condition: Number(review?.ratingCondition) || 0,
+      performance: Number(review?.ratingPerformance) || 0,
+      battery: Number(review?.ratingBattery) || 0,
+      experience: normalizeMultilineText(review?.experienceText),
+      valueForMoney: normalizeMultilineText(review?.valueForMoneyText),
+    },
     averageRating: Number(review?.averageRating) || 0,
     comment: normalizeMultilineText(review?.comment),
     images: normalizeReviewMedia(review?.images),
     videos: normalizeReviewMedia(review?.videos),
     createdAt: review?.createdAt || null,
+    source: {
+      platform: normalizeText(review?.source?.platform),
+      wpCommentId: Number(review?.source?.wpCommentId) || 0,
+    },
   };
 }
 

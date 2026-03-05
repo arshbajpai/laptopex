@@ -79,6 +79,11 @@ function parseRating(value) {
   return rounded;
 }
 
+function parseOptionalRating(value) {
+  const parsed = parseRating(value);
+  return parsed || null;
+}
+
 function toObjectId(value) {
   if (!mongoose.Types.ObjectId.isValid(String(value || ""))) {
     return null;
@@ -197,6 +202,13 @@ function mapReviewForPublic(review) {
       service: Number(review?.ratingService) || 0,
       delivery: Number(review?.ratingDelivery) || 0,
       support: Number(review?.ratingSupport) || 0,
+    },
+    customFeedback: {
+      condition: Number(review?.ratingCondition) || 0,
+      performance: Number(review?.ratingPerformance) || 0,
+      battery: Number(review?.ratingBattery) || 0,
+      experience: normalizeMultilineText(review?.experienceText),
+      valueForMoney: normalizeMultilineText(review?.valueForMoneyText),
     },
     averageRating: Number(review?.averageRating) || 0,
     comment: normalizeMultilineText(review?.comment),
@@ -326,6 +338,8 @@ export async function POST(request) {
     const name = normalizeText(formData.get("name"));
     const email = normalizeText(formData.get("email")).toLowerCase();
     const comment = normalizeMultilineText(formData.get("comment")).slice(0, MAX_COMMENT_LENGTH);
+    const experienceText = normalizeMultilineText(formData.get("experienceText")).slice(0, 1000);
+    const valueForMoneyText = normalizeMultilineText(formData.get("valueForMoneyText")).slice(0, 1000);
     const consentRaw = normalizeText(formData.get("consent")).toLowerCase();
     const consent = ["true", "1", "yes", "on"].includes(consentRaw);
 
@@ -333,6 +347,9 @@ export async function POST(request) {
     const ratingService = parseRating(formData.get("ratingService"));
     const ratingDelivery = parseRating(formData.get("ratingDelivery"));
     const ratingSupport = parseRating(formData.get("ratingSupport"));
+    const ratingCondition = parseOptionalRating(formData.get("ratingCondition"));
+    const ratingPerformance = parseOptionalRating(formData.get("ratingPerformance"));
+    const ratingBattery = parseOptionalRating(formData.get("ratingBattery"));
 
     const objectId = toObjectId(productId);
     if (!objectId) {
@@ -448,12 +465,20 @@ export async function POST(request) {
       ratingService,
       ratingDelivery,
       ratingSupport,
+      ratingCondition: ratingCondition || ratingProductQuality,
+      ratingPerformance: ratingPerformance || ratingService,
+      ratingBattery: ratingBattery || ratingDelivery,
+      experienceText,
+      valueForMoneyText,
       comment,
       images,
       videos,
       status: "pending",
       consent,
       verifiedPurchase: false,
+      source: {
+        platform: "manual",
+      },
     });
 
     notifyAdminsForNewReview({ product, review: created }).catch(() => {

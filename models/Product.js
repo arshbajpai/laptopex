@@ -130,7 +130,7 @@ const variationSchema = new mongoose.Schema(
 const productSchema = new mongoose.Schema(
   {
     title: { type: String, required: true, trim: true },
-    slug: { type: String, required: true, unique: true, index: true, trim: true },
+    slug: { type: String, required: true, trim: true },
     shortDescription: { type: String, default: "" },
     description: { type: String, default: "" },
     usp: {
@@ -270,7 +270,7 @@ const productSchema = new mongoose.Schema(
     tags: { type: [String], default: [], index: true },
     source: {
       platform: { type: String, trim: true, default: "manual" },
-      wpProductId: { type: Number, index: true },
+      wpProductId: { type: Number },
       wpParentProductId: { type: Number },
       wpType: { type: String, trim: true, default: "" },
     },

@@ -6,7 +6,7 @@ import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { buildProductPayload, isValidObjectId } from "@/utils/productPayload";
 
 const DEFAULT_LIMIT = 10;
-const MAX_LIMIT = 100;
+const MAX_LIMIT = 500;
 
 function parseBooleanParam(value) {
   if (value === null) {

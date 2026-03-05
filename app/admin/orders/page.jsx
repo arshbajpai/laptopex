@@ -87,6 +87,19 @@ function capitalize(value) {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
+function formatPaymentMethod(value) {
+  if (value === "phonepe") {
+    return "PhonePe";
+  }
+  if (value === "cod") {
+    return "COD";
+  }
+  if (value === "pay_after_delivery") {
+    return "Pay After Delivery";
+  }
+  return value || "-";
+}
+
 function getPaymentBadgeClass(status) {
   if (status === "pending") {
     return "border-amber-200 bg-amber-100 text-amber-700";
@@ -260,6 +273,9 @@ export default async function AdminOrdersPage({ searchParams }) {
                 Total
               </th>
               <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Payment Method
+              </th>
+              <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Payment Status
               </th>
               <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -273,7 +289,7 @@ export default async function AdminOrdersPage({ searchParams }) {
           <tbody className="divide-y divide-slate-100">
             {orders.length === 0 ? (
               <tr>
-                <td className="px-4 py-6 text-slate-500" colSpan={6}>
+                <td className="px-4 py-6 text-slate-500" colSpan={7}>
                   No orders found.
                 </td>
               </tr>
@@ -283,6 +299,9 @@ export default async function AdminOrdersPage({ searchParams }) {
                   <td className="px-4 py-3 font-medium text-slate-900">{order.orderNumber}</td>
                   <td className="px-4 py-3 text-slate-600">{order.customerDetails?.name || "-"}</td>
                   <td className="px-4 py-3 text-slate-600">INR {order.totalAmount}</td>
+                  <td className="px-4 py-3 text-slate-600">
+                    {formatPaymentMethod(order.paymentMethod)}
+                  </td>
                   <td className="px-4 py-3">
                     <span
                       className={`rounded-full border px-2 py-1 text-xs font-medium ${getPaymentBadgeClass(

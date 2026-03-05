@@ -587,7 +587,7 @@ export default function ProductPage({ product, relatedProducts = [] }) {
     return payload;
   }
 
-  function addToCart() {
+  function addToCart({ redirectToCheckout = false } = {}) {
     setFeedback("");
 
     if (!canAddToCart) {
@@ -614,17 +614,17 @@ export default function ProductPage({ product, relatedProducts = [] }) {
       return false;
     }
 
-    setFeedbackTone("success");
-    setFeedback("Added to cart successfully.");
+    if (redirectToCheckout) {
+      router.push("/checkout");
+    } else {
+      setFeedbackTone("success");
+      setFeedback("Added to cart successfully.");
+    }
     return true;
   }
 
   function buyNow() {
-    const ok = addToCart();
-    if (!ok) {
-      return;
-    }
-    router.push("/cart");
+    addToCart({ redirectToCheckout: true });
   }
 
   function scrollToReviews() {
@@ -865,7 +865,7 @@ export default function ProductPage({ product, relatedProducts = [] }) {
 
               <button
                 type="button"
-                onClick={addToCart}
+                onClick={() => addToCart({ redirectToCheckout: true })}
                 disabled={!canAddToCart}
                 className="inline-flex w-full justify-center rounded-lg bg-[#0B3C5D] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#082d45] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >

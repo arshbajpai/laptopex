@@ -82,7 +82,7 @@ export default function ProductsTable({ initialProducts = [] }) {
 
   function buildProductsQuery(nextFilters = appliedFilters) {
     const searchParams = new URLSearchParams();
-    searchParams.set("limit", "50");
+    searchParams.set("limit", "500");
 
     if (nextFilters.search.trim()) {
       searchParams.set("search", nextFilters.search.trim());

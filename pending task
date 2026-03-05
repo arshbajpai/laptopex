@@ -1,0 +1,11 @@
+1. After Add to Cart Use Single page Checkout
+2. There is three payment gatewat COD and Phonepay Payment Gateway, Pat After Delivery 
+3. for Phone pay pament gateway key or what ever is required can get from local wordpress website currently it is using so get the all details from there which is required 
+4. While user is placing the order if he is aggre create that user account with random password which can be send on email 
+5. if user input pin code is not in delhi ncr, Banglore then Show COD option
+6. If User input pin code is in Delhi NCR and Banglore then SHow Pay After Delivery Option 
+7. If User select COD then Show message 100 rup has to be pay for Order confirmation, our Excutive will call you for order confirmation before order placement. 
+8. in admin provide option where user can add pincode for Pay after Delivery(By default add Delhi NCR Banglore Pin codes)
+9. When user select Pay After Delivery 
+Show message - Place the order Our technical person will visit your place you can have to pay only if you are satiffied. After that you have 20 Days Return and Replacement.
+At Least Your Satifection is important for Us.

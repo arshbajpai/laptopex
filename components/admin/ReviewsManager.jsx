@@ -156,6 +156,9 @@ export default function ReviewsManager() {
                       {review.productTitle || "View Product"}
                     </Link>
                   </p>
+                  {review?.source?.platform === "wordpress" && review?.source?.wpCommentId ? (
+                    <p className="mt-1 text-xs text-slate-500">Source: WordPress #{review.source.wpCommentId}</p>
+                  ) : null}
                 </div>
 
                 <div className="text-right">
@@ -165,6 +168,19 @@ export default function ReviewsManager() {
               </div>
 
               {review.comment ? <p className="mt-3 whitespace-pre-line rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{review.comment}</p> : null}
+              {(review?.customFeedback?.condition ||
+                review?.customFeedback?.performance ||
+                review?.customFeedback?.battery ||
+                review?.customFeedback?.experience ||
+                review?.customFeedback?.valueForMoney) ? (
+                <div className="mt-3 grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 sm:grid-cols-2">
+                  {review?.customFeedback?.condition ? <p>Condition: <span className="font-semibold">{review.customFeedback.condition}/5</span></p> : null}
+                  {review?.customFeedback?.performance ? <p>Performance: <span className="font-semibold">{review.customFeedback.performance}/5</span></p> : null}
+                  {review?.customFeedback?.battery ? <p>Battery: <span className="font-semibold">{review.customFeedback.battery}/5</span></p> : null}
+                  {review?.customFeedback?.experience ? <p>Experiance: <span className="font-semibold">{review.customFeedback.experience}</span></p> : null}
+                  {review?.customFeedback?.valueForMoney ? <p>Value for money: <span className="font-semibold">{review.customFeedback.valueForMoney}</span></p> : null}
+                </div>
+              ) : null}
 
               {Array.isArray(review.images) && review.images.length > 0 ? (
                 <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">

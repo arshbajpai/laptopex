@@ -10,7 +10,9 @@
     "import:wp:categories": "node scripts/import-wp-categories.cjs",
     "import:wp:attributes": "node scripts/import-wp-attributes.cjs",
     "import:wp:products": "node scripts/import-wp-products.cjs",
+    "sync:wp:product-slugs": "node scripts/sync-wp-product-slugs.cjs",
     "import:wp:blogs": "node scripts/import-wp-blogs.cjs",
+    "import:wp:reviews": "node scripts/import-wp-reviews.cjs",
     "migrate:images:s3": "node scripts/migrate-laptopex-images-to-s3.cjs",
     "backfill:media": "node scripts/backfill-media-assets.cjs"
   },

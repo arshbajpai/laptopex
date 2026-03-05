@@ -30,6 +30,11 @@ const reviewSchema = new mongoose.Schema(
     ratingService: { type: Number, required: true, min: 1, max: 5 },
     ratingDelivery: { type: Number, required: true, min: 1, max: 5 },
     ratingSupport: { type: Number, required: true, min: 1, max: 5 },
+    ratingCondition: { type: Number, min: 1, max: 5, default: null },
+    ratingPerformance: { type: Number, min: 1, max: 5, default: null },
+    ratingBattery: { type: Number, min: 1, max: 5, default: null },
+    experienceText: { type: String, trim: true, default: "", maxlength: 1000 },
+    valueForMoneyText: { type: String, trim: true, default: "", maxlength: 1000 },
     averageRating: { type: Number, required: true, min: 1, max: 5, index: true },
     comment: { type: String, trim: true, default: "", maxlength: 5000 },
     images: { type: [reviewMediaSchema], default: [] },
@@ -42,6 +47,10 @@ const reviewSchema = new mongoose.Schema(
       default: "pending",
       index: true,
     },
+    source: {
+      platform: { type: String, trim: true, default: "manual" },
+      wpCommentId: { type: Number, index: true, sparse: true },
+    },
   },
   {
     strict: true,
@@ -52,6 +61,7 @@ const reviewSchema = new mongoose.Schema(
 reviewSchema.index({ productId: 1, status: 1, createdAt: -1 });
 reviewSchema.index({ productId: 1, email: 1 }, { unique: true });
 reviewSchema.index({ createdAt: -1 });
+reviewSchema.index({ "source.wpCommentId": 1 }, { unique: true, sparse: true });
 
 reviewSchema.pre("validate", function reviewPreValidate(next) {
   const values = [

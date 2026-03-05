@@ -109,6 +109,19 @@ function buildAddress(details) {
   return [address, city, pincode].filter(Boolean).join(", ") || "-";
 }
 
+function formatPaymentMethod(value) {
+  if (value === "phonepe") {
+    return "PhonePe";
+  }
+  if (value === "cod") {
+    return "COD";
+  }
+  if (value === "pay_after_delivery") {
+    return "Pay After Delivery";
+  }
+  return value || "-";
+}
+
 function OrderStatusTimeline({ status }) {
   const currentIndex = ORDER_TIMELINE_STEPS.indexOf(status);
   const progressPercent =
@@ -338,6 +351,12 @@ export default function AdminOrderDetailPage({ params }) {
                 <p className="mt-1 text-sm font-medium text-slate-900">{formatDate(order.createdAt)}</p>
               </div>
               <div>
+                <p className="text-xs uppercase tracking-wide text-slate-500">Payment Method</p>
+                <p className="mt-1 text-sm font-medium text-slate-900">
+                  {formatPaymentMethod(order.paymentMethod)}
+                </p>
+              </div>
+              <div>
                 <p className="text-xs uppercase tracking-wide text-slate-500">Payment Status</p>
                 <span
                   className={`mt-1 inline-flex rounded-full border px-2 py-1 text-xs font-medium capitalize ${getPaymentBadgeClass(order.paymentStatus)}`}
@@ -452,6 +471,18 @@ export default function AdminOrderDetailPage({ params }) {
               <div className="flex items-center justify-between">
                 <dt className="text-slate-600">Shipping</dt>
                 <dd className="font-medium text-slate-900">{formatCurrency(shippingAmount)}</dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-slate-600">COD Confirmation Fee</dt>
+                <dd className="font-medium text-slate-900">
+                  {formatCurrency(order.codConfirmationFee || 0)}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-slate-600">Payable Now</dt>
+                <dd className="font-medium text-slate-900">
+                  {formatCurrency(order.payableNow || 0)}
+                </dd>
               </div>
               <div className="border-t border-slate-200 pt-3">
                 <div className="flex items-center justify-between">

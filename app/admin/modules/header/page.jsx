@@ -42,7 +42,7 @@ function toPayloadMenu(menu) {
 
 const INITIAL_FORM = {
   logoUrl: "",
-  cartHref: "/cart",
+  cartHref: "/checkout",
   accountHref: "/my-account",
   menu: [],
 };
@@ -76,7 +76,7 @@ export default function AdminHeaderModulePage() {
       const settings = data?.settings || {};
       setForm({
         logoUrl: settings.logoUrl || "",
-        cartHref: settings.cartHref || "/cart",
+        cartHref: settings.cartHref || "/checkout",
         accountHref: settings.accountHref || "/my-account",
         menu: toEditableMenu(settings.menu),
       });
@@ -335,7 +335,7 @@ export default function AdminHeaderModulePage() {
                   setForm((previous) => ({ ...previous, cartHref: event.target.value }))
                 }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-                placeholder="/cart"
+                placeholder="/checkout"
               />
             </div>
             <div>

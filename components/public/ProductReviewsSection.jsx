@@ -117,6 +117,13 @@ function normalizeReview(item) {
       delivery: toNumber(item?.ratings?.delivery),
       support: toNumber(item?.ratings?.support),
     },
+    customFeedback: {
+      condition: toNumber(item?.customFeedback?.condition),
+      performance: toNumber(item?.customFeedback?.performance),
+      battery: toNumber(item?.customFeedback?.battery),
+      experience: String(item?.customFeedback?.experience || "").trim(),
+      valueForMoney: String(item?.customFeedback?.valueForMoney || "").trim(),
+    },
     comment: String(item?.comment || "").trim(),
     media: [...images, ...videos],
   };
@@ -245,6 +252,8 @@ export default function ProductReviewsSection({ productId, productTitle, initial
     ratingService: 0,
     ratingDelivery: 0,
     ratingSupport: 0,
+    experienceText: "",
+    valueForMoneyText: "",
   });
   const [imageFiles, setImageFiles] = useState([]);
   const [videoFile, setVideoFile] = useState(null);
@@ -406,6 +415,11 @@ export default function ProductReviewsSection({ productId, productTitle, initial
       payload.set("ratingService", String(form.ratingService));
       payload.set("ratingDelivery", String(form.ratingDelivery));
       payload.set("ratingSupport", String(form.ratingSupport));
+      payload.set("ratingCondition", String(form.ratingProductQuality));
+      payload.set("ratingPerformance", String(form.ratingService));
+      payload.set("ratingBattery", String(form.ratingDelivery));
+      payload.set("experienceText", form.experienceText.trim());
+      payload.set("valueForMoneyText", form.valueForMoneyText.trim());
 
       imageFiles.forEach((file) => payload.append("images", file));
       if (videoFile) {
@@ -428,6 +442,8 @@ export default function ProductReviewsSection({ productId, productTitle, initial
         ratingService: 0,
         ratingDelivery: 0,
         ratingSupport: 0,
+        experienceText: "",
+        valueForMoneyText: "",
       });
       setImageFiles([]);
       setVideoFile(null);
@@ -537,6 +553,17 @@ export default function ProductReviewsSection({ productId, productTitle, initial
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">Experience (optional)</label>
+                <input type="text" value={form.experienceText} onChange={(event) => setFormField("experienceText", event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0B3C5D] focus:ring-2 focus:ring-[#0B3C5D]/20" placeholder="Very smooth" />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">Value for Money (optional)</label>
+                <input type="text" value={form.valueForMoneyText} onChange={(event) => setFormField("valueForMoneyText", event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0B3C5D] focus:ring-2 focus:ring-[#0B3C5D]/20" placeholder="Yes" />
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
                 <label className="mb-1 block text-sm font-medium text-slate-700">Images (max 5)</label>
                 <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={onSelectImages} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900" />
               </div>
@@ -604,6 +631,11 @@ export default function ProductReviewsSection({ productId, productTitle, initial
                     <p>LaptopEx Service: <span className="font-semibold text-slate-800">{review.ratings.service}/5</span></p>
                     <p>Delivery Experience: <span className="font-semibold text-slate-800">{review.ratings.delivery}/5</span></p>
                     <p>After Sales Support: <span className="font-semibold text-slate-800">{review.ratings.support}/5</span></p>
+                    {review.customFeedback.condition > 0 ? <p>Condition: <span className="font-semibold text-slate-800">{review.customFeedback.condition}/5</span></p> : null}
+                    {review.customFeedback.performance > 0 ? <p>Performance: <span className="font-semibold text-slate-800">{review.customFeedback.performance}/5</span></p> : null}
+                    {review.customFeedback.battery > 0 ? <p>Battery: <span className="font-semibold text-slate-800">{review.customFeedback.battery}/5</span></p> : null}
+                    {review.customFeedback.experience ? <p>Experiance: <span className="font-semibold text-slate-800">{review.customFeedback.experience}</span></p> : null}
+                    {review.customFeedback.valueForMoney ? <p>Value for money: <span className="font-semibold text-slate-800">{review.customFeedback.valueForMoney}</span></p> : null}
                   </div>
                   {review.comment ? <p className="mt-3 whitespace-pre-line text-sm leading-6 text-slate-700">{review.comment}</p> : null}
                   {review.media.length > 0 ? <div className="mt-3 grid grid-cols-2 gap-2">{review.media.map((media, mediaIndex) => <button type="button" key={`${media.url}-${mediaIndex}`} onClick={() => openMediaModal(review.media, mediaIndex, `Review by ${review.name}`)} className="group relative overflow-hidden rounded-lg border border-slate-200 bg-white">{media.type === "video" ? <video src={media.url} className="h-28 w-full object-cover" muted /> : <img src={media.url} alt={media.fileName || "Review media"} className="h-28 w-full object-cover" loading="lazy" />}<span className="absolute inset-0 bg-slate-900/0 transition group-hover:bg-slate-900/15" /></button>)}</div> : null}

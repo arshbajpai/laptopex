@@ -6,6 +6,6 @@ export const DEFAULT_HEADER_LOGO_URL =
 export const DEFAULT_HEADER_SETTINGS = {
   logoUrl: DEFAULT_HEADER_LOGO_URL,
   menu: HEADER_MENU,
-  cartHref: "/cart",
+  cartHref: "/checkout",
   accountHref: "/my-account",
 };

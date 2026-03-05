@@ -28,6 +28,8 @@ const orderSchema = new mongoose.Schema(
     subtotal: { type: Number, min: 0, required: true },
     tax: { type: Number, min: 0, required: true },
     totalAmount: { type: Number, min: 0, required: true },
+    payableNow: { type: Number, min: 0, default: 0 },
+    codConfirmationFee: { type: Number, min: 0, default: 0 },
     paymentMethod: { type: String, trim: true, default: "" },
     paymentStatus: {
       type: String,
@@ -35,6 +37,8 @@ const orderSchema = new mongoose.Schema(
       default: "pending",
       index: true,
     },
+    phonePeMerchantTransactionId: { type: String, trim: true, default: "" },
+    phonePeTransactionId: { type: String, trim: true, default: "" },
     orderStatus: {
       type: String,
       enum: ORDER_STATUS,
@@ -52,6 +56,8 @@ const orderSchema = new mongoose.Schema(
       city: { type: String, trim: true, default: "" },
       pincode: { type: String, trim: true, default: "" },
     },
+    accountCreatedOnCheckout: { type: Boolean, default: false },
+    customerUserId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   },
   {
     strict: true,

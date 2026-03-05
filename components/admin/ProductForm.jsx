@@ -339,6 +339,7 @@ export default function ProductForm({ mode = "create", productId = null }) {
   const [formData, setFormData] = useState(DEFAULT_FORM_STATE);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState("");
+  const [formSuccess, setFormSuccess] = useState("");
   const [loading, setLoading] = useState(isEditMode);
   const [saving, setSaving] = useState(false);
   const [seoOpen, setSeoOpen] = useState(false);
@@ -804,6 +805,7 @@ export default function ProductForm({ mode = "create", productId = null }) {
   async function handleSubmit(event) {
     event.preventDefault();
     setFormError("");
+    setFormSuccess("");
 
     if (!validateForm()) {
       return;
@@ -922,6 +924,16 @@ export default function ProductForm({ mode = "create", productId = null }) {
         return;
       }
 
+      if (isEditMode) {
+        setFormSuccess("Product Data Has been updated Successfully.");
+        if (data?.product?.slug) {
+          setFormData((previous) => ({ ...previous, slug: data.product.slug }));
+          setOriginalSlug(data.product.slug);
+        }
+        return;
+      }
+
+      setFormSuccess("Product created successfully.");
       router.push("/admin/products");
       router.refresh();
     } catch {
@@ -949,6 +961,11 @@ export default function ProductForm({ mode = "create", productId = null }) {
       {formError ? (
         <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
           {formError}
+        </p>
+      ) : null}
+      {formSuccess ? (
+        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+          {formSuccess}
         </p>
       ) : null}
       {wouldChangeSlug ? (

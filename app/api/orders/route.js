@@ -2,10 +2,16 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import Order from "@/models/Order";
 import Product from "@/models/Product";
+import Settings from "@/models/Settings";
 import { isValidObjectId } from "@/utils/productPayload";
 import { generateOrderNumber } from "@/utils/orderNumber";
+import { toServerCheckoutSettings } from "@/utils/checkoutSettingsPayload";
+import { isAllowedPaymentMethod, normalizePincode } from "@/utils/checkoutRules";
+import { initiatePhonePePayment } from "@/utils/phonepe";
+import { createCustomerAccountIfNeeded } from "@/utils/customerAccount";
 
 const VARIATION_KEYS = ["sku", "ram", "storage"];
+const PAYMENT_METHODS = ["phonepe", "cod", "pay_after_delivery"];
 
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -159,6 +165,11 @@ function normalizeCustomerDetails(customerDetails) {
     return pincodeResult;
   }
 
+  const normalizedPincode = normalizePincode(pincodeResult.value);
+  if (!normalizedPincode) {
+    return { error: "customerDetails.pincode must be a valid 6 digit pincode." };
+  }
+
   return {
     value: {
       name: nameResult.value,
@@ -166,7 +177,7 @@ function normalizeCustomerDetails(customerDetails) {
       phone: phoneResult.value,
       address: addressResult.value,
       city: cityResult.value,
-      pincode: pincodeResult.value,
+      pincode: normalizedPincode,
     },
   };
 }
@@ -205,6 +216,24 @@ function normalizeStockStatus(product) {
   return Number(product?.stock) > 0 ? "in_stock" : "out_of_stock";
 }
 
+function normalizePaymentMethod(value) {
+  const method = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (!PAYMENT_METHODS.includes(method)) {
+    return { error: `paymentMethod must be one of: ${PAYMENT_METHODS.join(", ")}.` };
+  }
+  return { value: method };
+}
+
+function normalizeCreateAccountFlag(value) {
+  if (typeof value === "boolean") {
+    return value;
+  }
+  if (typeof value === "string") {
+    return value.trim().toLowerCase() === "true";
+  }
+  return false;
+}
+
 async function createOrderWithUniqueNumber(orderData, maxAttempts = 5) {
   let lastError = null;
 
@@ -228,6 +257,73 @@ async function createOrderWithUniqueNumber(orderData, maxAttempts = 5) {
   throw lastError || new Error("Could not generate unique order number.");
 }
 
+function createMerchantTransactionId(orderNumber) {
+  const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)
+    .toString()
+    .padStart(3, "0")}`;
+  return `${orderNumber}-${suffix}`.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 70);
+}
+
+async function attachCheckoutAccount({ order, customerDetails, shouldCreateAccount }) {
+  if (!shouldCreateAccount) {
+    return {
+      requested: false,
+      created: false,
+      alreadyExists: false,
+      emailSent: false,
+      message: "",
+    };
+  }
+
+  try {
+    const accountResult = await createCustomerAccountIfNeeded({
+      name: customerDetails.name,
+      email: customerDetails.email,
+      phone: customerDetails.phone,
+    });
+
+    await Order.findByIdAndUpdate(
+      order._id,
+      {
+        $set: {
+          accountCreatedOnCheckout: Boolean(
+            accountResult.created || accountResult.alreadyExists,
+          ),
+          customerUserId: accountResult.userId || null,
+        },
+      },
+      { new: false },
+    );
+
+    let message = "";
+    if (accountResult.created && accountResult.emailSent) {
+      message = "Account created. Password has been sent to email.";
+    } else if (accountResult.created && !accountResult.emailSent) {
+      message = "Account created but email delivery failed.";
+    } else if (accountResult.alreadyExists) {
+      message = "Account already exists with this email.";
+    }
+
+    return {
+      requested: true,
+      created: Boolean(accountResult.created),
+      alreadyExists: Boolean(accountResult.alreadyExists),
+      emailSent: Boolean(accountResult.emailSent),
+      message,
+      emailError: accountResult.emailError || "",
+    };
+  } catch {
+    return {
+      requested: true,
+      created: false,
+      alreadyExists: false,
+      emailSent: false,
+      message: "Order placed, but account could not be created.",
+      emailError: "",
+    };
+  }
+}
+
 export async function POST(request) {
   try {
     const body = await request.json();
@@ -247,7 +343,40 @@ export async function POST(request) {
       );
     }
 
+    const paymentMethodResult = normalizePaymentMethod(body?.paymentMethod);
+    if (paymentMethodResult.error) {
+      return NextResponse.json(
+        { success: false, message: paymentMethodResult.error },
+        { status: 400 },
+      );
+    }
+
+    const shouldCreateAccount = normalizeCreateAccountFlag(body?.createAccount);
+
     await connectToDatabase();
+
+    const settingsDoc = await Settings.findOne({}).sort({ updatedAt: -1 }).lean();
+    const checkoutSettings = toServerCheckoutSettings(settingsDoc);
+    const paymentMethod = paymentMethodResult.value;
+    const customerDetails = customerDetailsResult.value;
+
+    const isAllowedMethod = isAllowedPaymentMethod({
+      paymentMethod,
+      pincode: customerDetails.pincode,
+      payAfterDeliveryPincodes: checkoutSettings.payAfterDeliveryPincodes,
+      phonePeEnabled: checkoutSettings.phonePe.enabled,
+    });
+
+    if (!isAllowedMethod) {
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "Selected payment method is not available for the entered pincode.",
+        },
+        { status: 400 },
+      );
+    }
 
     const uniqueProductIds = [...new Set(productsResult.value.map((item) => item.productId))];
     const dbProducts = await Product.find({
@@ -302,6 +431,17 @@ export async function POST(request) {
           );
         }
 
+        const variationStockStatus = normalizeStockStatus(matchedVariation);
+        if (variationStockStatus !== "in_stock") {
+          return NextResponse.json(
+            {
+              success: false,
+              message: `Selected variation is out of stock for ${product.title}.`,
+            },
+            { status: 400 },
+          );
+        }
+
         unitPrice = Number(matchedVariation.price);
         selectedVariation = {
           sku: matchedVariation.sku || "",
@@ -334,22 +474,112 @@ export async function POST(request) {
 
     const tax = 0;
     const totalAmount = roundCurrency(subtotal + tax);
+    const codConfirmationFee =
+      paymentMethod === "cod" ? roundCurrency(checkoutSettings.codConfirmationFee) : 0;
+    const payableNow =
+      paymentMethod === "phonepe"
+        ? totalAmount
+        : paymentMethod === "cod"
+          ? codConfirmationFee
+          : 0;
 
     const order = await createOrderWithUniqueNumber({
       products: orderItems,
       subtotal,
       tax,
       totalAmount,
+      payableNow,
+      codConfirmationFee,
+      paymentMethod,
       paymentStatus: "pending",
-      orderStatus: "processing",
-      customerDetails: customerDetailsResult.value,
+      orderStatus: "pending",
+      customerDetails,
     });
+
+    const accountInfo = await attachCheckoutAccount({
+      order,
+      customerDetails,
+      shouldCreateAccount,
+    });
+
+    if (paymentMethod === "phonepe") {
+      const phonePeConfig = checkoutSettings.phonePe;
+      if (
+        !phonePeConfig.enabled ||
+        !phonePeConfig.merchantId ||
+        !phonePeConfig.saltKey ||
+        !phonePeConfig.saltIndex
+      ) {
+        await Order.findByIdAndDelete(order._id);
+        return NextResponse.json(
+          {
+            success: false,
+            message:
+              "PhonePe gateway is not configured. Please contact admin or choose another payment option.",
+          },
+          { status: 400 },
+        );
+      }
+
+      const requestOrigin =
+        request.nextUrl?.origin ||
+        process.env.NEXT_PUBLIC_SITE_URL ||
+        "http://localhost:3000";
+      const merchantTransactionId = createMerchantTransactionId(order.orderNumber);
+      const redirectUrl = `${requestOrigin}/checkout/phonepe-return?merchantTransactionId=${encodeURIComponent(merchantTransactionId)}&orderNumber=${encodeURIComponent(order.orderNumber)}`;
+      const callbackUrl = `${requestOrigin}/api/payments/phonepe/callback`;
+
+      const phonePeInit = await initiatePhonePePayment({
+        merchantId: phonePeConfig.merchantId,
+        saltKey: phonePeConfig.saltKey,
+        saltIndex: phonePeConfig.saltIndex,
+        environment: phonePeConfig.environment,
+        merchantTransactionId,
+        merchantUserId: customerDetails.email,
+        amountInPaise: Math.round(totalAmount * 100),
+        redirectUrl,
+        callbackUrl,
+      });
+
+      if (!phonePeInit.success) {
+        await Order.findByIdAndDelete(order._id);
+        return NextResponse.json(
+          {
+            success: false,
+            message:
+              phonePeInit.message || "Unable to initiate PhonePe payment at the moment.",
+          },
+          { status: 502 },
+        );
+      }
+
+      await Order.findByIdAndUpdate(order._id, {
+        $set: { phonePeMerchantTransactionId: merchantTransactionId },
+      });
+
+      return NextResponse.json(
+        {
+          success: true,
+          requiresRedirect: true,
+          paymentMethod,
+          orderNumber: order.orderNumber,
+          totalAmount: order.totalAmount,
+          payableNow,
+          phonePeRedirectUrl: phonePeInit.redirectUrl,
+          account: accountInfo,
+        },
+        { status: 201 },
+      );
+    }
 
     return NextResponse.json(
       {
         success: true,
+        paymentMethod,
         orderNumber: order.orderNumber,
         totalAmount: order.totalAmount,
+        payableNow,
+        account: accountInfo,
       },
       { status: 201 },
     );

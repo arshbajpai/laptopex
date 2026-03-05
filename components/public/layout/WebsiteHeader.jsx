@@ -61,7 +61,7 @@ function normalizeHeaderSettings(payload) {
 
   return {
     logoUrl,
-    cartHref: cartHref === "/store" ? "/cart" : cartHref,
+    cartHref: cartHref === "/store" || cartHref === "/cart" ? "/checkout" : cartHref,
     accountHref,
     menu: menu.length > 0 ? menu : DEFAULT_HEADER_SETTINGS.menu,
   };
