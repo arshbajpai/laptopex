@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import SectionHeading from "@/components/public/common/SectionHeading";
 import { fetchFromApi } from "@/utils/serverApi";
+import { getProductWarrantyLabel } from "@/utils/productWarranty";
 import {
   CityInlineEditableSelect,
   CityInlineEditableText,
@@ -24,7 +25,6 @@ export default async function ProductDataSetGridSection({
   title,
   description = "",
   limit = 8,
-  warrantyLabel = "1 Year Warranty",
   inlineEdit = null,
   titleInline = null,
   descriptionInline = null,
@@ -199,6 +199,7 @@ export default async function ProductDataSetGridSection({
               const primaryImage = product.images?.[0] || "";
               const secondaryImage = product.images?.[1] || primaryImage;
               const hasHoverImage = Boolean(secondaryImage && secondaryImage !== primaryImage);
+              const resolvedWarrantyLabel = getProductWarrantyLabel(product, "3 Year Warranty");
 
               return (
                 <article
@@ -236,7 +237,7 @@ export default async function ProductDataSetGridSection({
 
                   <div className="mt-4 inline-flex items-center justify-center rounded-md border border-[#ff8b2b] px-3 py-1 text-[14px] font-semibold text-[#ff7f00] md:text-[15px]">
                     <span className="mr-2 text-[13px] text-[#4aa3ff]">&#128737;</span>
-                    {warrantyLabel}
+                    {resolvedWarrantyLabel}
                   </div>
 
                   <Link

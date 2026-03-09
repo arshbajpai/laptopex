@@ -10,7 +10,7 @@ const PRODUCT_ATTRIBUTE_KEYS = [
   "custom",
 ];
 const ATTRIBUTE_TYPES = ["product", "variant", "specification"];
-const ATTRIBUTE_INPUT_TYPES = ["dropdown", "text", "number"];
+const ATTRIBUTE_INPUT_TYPES = ["dropdown", "multiselect", "text", "number"];
 const ATTRIBUTE_STATUS = ["active", "inactive"];
 
 const attributeTermSchema = new mongoose.Schema(
@@ -53,7 +53,6 @@ const attributeSchema = new mongoose.Schema(
     source: {
       platform: { type: String, trim: true, default: "legacy-import" },
       wpAttributeId: { type: Number },
-      wpTaxonomy: { type: String, trim: true, default: "" },
     },
     terms: { type: [attributeTermSchema], default: [] },
     sortOrder: { type: Number, default: 0 },
@@ -114,10 +113,6 @@ attributeSchema.pre("validate", async function attributePreValidate() {
   // Schema usage is now always enabled for all active catalog attributes.
   this.useInSchema = true;
 
-  if (this.source?.wpTaxonomy) {
-    this.source.wpTaxonomy = this.source.wpTaxonomy.trim().toLowerCase();
-  }
-
   const slugSeed = this.isModified("slug") ? this.slug : this.name;
   const shouldRefreshSlug =
     this.isNew || this.isModified("name") || this.isModified("slug") || !this.slug;
@@ -163,7 +158,6 @@ attributeSchema.pre("validate", async function attributePreValidate() {
 });
 
 attributeSchema.index({ slug: 1 }, { unique: true });
-attributeSchema.index({ "source.wpTaxonomy": 1 }, { unique: true, sparse: true });
 attributeSchema.index({ code: 1 }, { unique: true, sparse: true });
 attributeSchema.index({ isDeleted: 1, createdAt: -1 });
 attributeSchema.index({ isActive: 1, isDeleted: 1 });

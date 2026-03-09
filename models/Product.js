@@ -300,7 +300,6 @@ const productSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
-    brand: { type: String, trim: true, default: "", index: true },
     attributes: {
       processor: { type: String, trim: true, default: "" },
       ram: { type: String, trim: true, default: "" },
@@ -504,9 +503,7 @@ productSchema.index({ slug: 1 }, { unique: true });
 productSchema.index({ "source.wpProductId": 1 }, { unique: true, sparse: true });
 productSchema.index({ isDeleted: 1, createdAt: -1 });
 productSchema.index({ categoryId: 1, featured: 1 });
-productSchema.index({ categoryId: 1, brand: 1 });
 productSchema.index({ categoryIds: 1, featured: 1 });
-productSchema.index({ categoryIds: 1, brand: 1 });
 productSchema.index({ "filterAttributeIndex.code": 1, "filterAttributeIndex.values": 1 });
 
 export default mongoose.models.Product || mongoose.model("Product", productSchema);

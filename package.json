@@ -22,6 +22,7 @@
     "cleanup:unused-media": "node scripts/cleanup-unused-media-assets.cjs",
     "seed:business:attributes": "node scripts/seed-business-attributes.cjs",
     "cleanup:legacy:attributes": "node scripts/cleanup-legacy-attributes.cjs",
+    "cleanup:legacy:attribute-taxonomy": "node scripts/cleanup-legacy-attribute-taxonomy.cjs",
     "sync:social-cache": "node scripts/sync-social-cache.cjs",
     "import:happy-customers:cache": "node scripts/import-happy-customers-from-cache.cjs"
   },

@@ -144,9 +144,41 @@ const LEGACY_PRODUCT_ATTRIBUTE_CODE_MAP = {
   pa_standing_screen_display_size: "display_size",
   generation: "generation",
 };
+const MULTI_VALUE_DELIMITER = " | ";
 
 function normalizeText(value) {
   return String(value || "").trim();
+}
+
+function parseMultiValue(value) {
+  if (Array.isArray(value)) {
+    return Array.from(
+      new Set(
+        value
+          .map((item) => normalizeText(item))
+          .filter(Boolean),
+      ),
+    );
+  }
+
+  const normalized = normalizeText(value);
+  if (!normalized) {
+    return [];
+  }
+
+  return Array.from(
+    new Set(
+      normalized
+        .split(/\s*\|\s*|\s*,\s*/g)
+        .map((item) => normalizeText(item))
+        .filter(Boolean),
+    ),
+  );
+}
+
+function formatMultiValue(values) {
+  const parsed = parseMultiValue(values);
+  return parsed.join(MULTI_VALUE_DELIMITER);
 }
 
 function normalizeCategoryIds(value) {
@@ -566,7 +598,6 @@ function normalizeProductForForm(product) {
       const fromSingle = normalizeText(product?.categoryId);
       return fromSingle ? [fromSingle] : [];
     })(),
-    brand: product?.brand || "",
     attributes: {
       processor: normalizeText(attributes.processor),
       ram: normalizeText(attributes.ram),
@@ -1086,12 +1117,44 @@ export default function ProductForm({ mode = "create", productId = null }) {
     }));
   }
 
+  function updateProductAttributeMultiValue(code, term, checked) {
+    setFormData((previous) => ({
+      ...previous,
+      productAttributes: (previous.productAttributes || []).map((item) => {
+        if (item.code !== code) {
+          return item;
+        }
+        const current = parseMultiValue(item.value);
+        const next = checked
+          ? Array.from(new Set([...current, term]))
+          : current.filter((entry) => entry !== term);
+        return { ...item, value: formatMultiValue(next) };
+      }),
+    }));
+  }
+
   function updateSpecificationAttributeValue(code, value) {
     setFormData((previous) => ({
       ...previous,
       specificationAttributes: (previous.specificationAttributes || []).map((item) =>
         item.code === code ? { ...item, value } : item,
       ),
+    }));
+  }
+
+  function updateSpecificationAttributeMultiValue(code, term, checked) {
+    setFormData((previous) => ({
+      ...previous,
+      specificationAttributes: (previous.specificationAttributes || []).map((item) => {
+        if (item.code !== code) {
+          return item;
+        }
+        const current = parseMultiValue(item.value);
+        const next = checked
+          ? Array.from(new Set([...current, term]))
+          : current.filter((entry) => entry !== term);
+        return { ...item, value: formatMultiValue(next) };
+      }),
     }));
   }
 
@@ -1536,10 +1599,15 @@ export default function ProductForm({ mode = "create", productId = null }) {
       .filter((item) => item.code && item.value && productDefinitionMap.has(item.code))
       .map((item) => {
         const definition = productDefinitionMap.get(item.code);
+        const normalizedValue =
+          definition?.inputType === "multiselect"
+            ? formatMultiValue(item.value)
+            : normalizeText(item.value);
         return {
           ...item,
           attributeId: item.attributeId || definition?.id || undefined,
           name: definition?.name || item.name,
+          value: normalizedValue,
         };
       });
 
@@ -1553,10 +1621,15 @@ export default function ProductForm({ mode = "create", productId = null }) {
       .filter((item) => item.code && item.value && specificationDefinitionMap.has(item.code))
       .map((item) => {
         const definition = specificationDefinitionMap.get(item.code);
+        const normalizedValue =
+          definition?.inputType === "multiselect"
+            ? formatMultiValue(item.value)
+            : normalizeText(item.value);
         return {
           ...item,
           attributeId: item.attributeId || definition?.id || undefined,
           name: definition?.name || item.name,
+          value: normalizedValue,
         };
       });
 
@@ -1590,10 +1663,14 @@ export default function ProductForm({ mode = "create", productId = null }) {
     productAttributesPayload.forEach((item) => {
       const definition = attributeDefinitionMap.get(item.code);
       if (definition?.useInFilter) {
+        const filterValues =
+          definition?.inputType === "multiselect"
+            ? parseMultiValue(item.value)
+            : [item.value];
         filterIndexMap.set(item.code, {
           code: item.code,
           name: item.name,
-          values: [item.value],
+          values: filterValues,
         });
       }
       schemaIndex.push({
@@ -1693,7 +1770,6 @@ export default function ProductForm({ mode = "create", productId = null }) {
       attributeSetId: normalizeText(formData.attributeSetId) || null,
       categoryIds: normalizedCategoryIds,
       categoryId: normalizedCategoryIds[0] || "",
-      brand: formData.brand.trim(),
       attributes: {
         processor:
           legacyAttributeMap.processor ||
@@ -1864,16 +1940,6 @@ export default function ProductForm({ mode = "create", productId = null }) {
               {errors.categoryIds ? (
                 <p className="mt-1 text-xs text-rose-600">{errors.categoryIds}</p>
               ) : null}
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Brand</label>
-              <input
-                type="text"
-                value={formData.brand}
-                onChange={(event) => setField("brand", event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-              />
             </div>
 
             <div>
@@ -2376,6 +2442,7 @@ export default function ProductForm({ mode = "create", productId = null }) {
                   productAttributeDefinitions.find((entry) => entry.code === item.code) || null;
                 const terms = Array.isArray(definition?.terms) ? definition.terms : [];
                 const inputType = definition?.inputType || "dropdown";
+                const selectedValues = new Set(parseMultiValue(item.value));
 
                 if (inputType === "dropdown" && terms.length > 0) {
                   return (
@@ -2393,6 +2460,39 @@ export default function ProductForm({ mode = "create", productId = null }) {
                           </option>
                         ))}
                       </select>
+                    </div>
+                  );
+                }
+
+                if (inputType === "multiselect" && terms.length > 0) {
+                  return (
+                    <div key={`product-attribute-${item.code}`} className="rounded-xl border border-slate-200 p-3">
+                      <label className="mb-2 block text-sm font-medium text-slate-700">{item.name}</label>
+                      <div className="flex flex-wrap gap-2">
+                        {terms.map((term) => {
+                          const checked = selectedValues.has(term);
+                          return (
+                            <label
+                              key={`${item.code}-${term}`}
+                              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs ${
+                                checked
+                                  ? "border-slate-900 bg-slate-900 text-white"
+                                  : "border-slate-300 text-slate-700"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(event) =>
+                                  updateProductAttributeMultiValue(item.code, term, event.target.checked)
+                                }
+                                className="hidden"
+                              />
+                              {term}
+                            </label>
+                          );
+                        })}
+                      </div>
                     </div>
                   );
                 }
@@ -2576,6 +2676,7 @@ export default function ProductForm({ mode = "create", productId = null }) {
                   specificationAttributeDefinitions.find((entry) => entry.code === item.code) || null;
                 const terms = Array.isArray(definition?.terms) ? definition.terms : [];
                 const inputType = definition?.inputType || "dropdown";
+                const selectedValues = new Set(parseMultiValue(item.value));
 
                 if (inputType === "dropdown" && terms.length > 0) {
                   return (
@@ -2593,6 +2694,39 @@ export default function ProductForm({ mode = "create", productId = null }) {
                           </option>
                         ))}
                       </select>
+                    </div>
+                  );
+                }
+
+                if (inputType === "multiselect" && terms.length > 0) {
+                  return (
+                    <div key={`spec-attribute-${item.code}`} className="rounded-xl border border-slate-200 p-3">
+                      <label className="mb-2 block text-sm font-medium text-slate-700">{item.name}</label>
+                      <div className="flex flex-wrap gap-2">
+                        {terms.map((term) => {
+                          const checked = selectedValues.has(term);
+                          return (
+                            <label
+                              key={`${item.code}-${term}`}
+                              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs ${
+                                checked
+                                  ? "border-slate-900 bg-slate-900 text-white"
+                                  : "border-slate-300 text-slate-700"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(event) =>
+                                  updateSpecificationAttributeMultiValue(item.code, term, event.target.checked)
+                                }
+                                className="hidden"
+                              />
+                              {term}
+                            </label>
+                          );
+                        })}
+                      </div>
                     </div>
                   );
                 }

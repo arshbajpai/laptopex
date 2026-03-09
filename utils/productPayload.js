@@ -1196,14 +1196,6 @@ export function buildProductPayload(body, { partial = false } = {}) {
     payload.detailedDescription = result.value;
   }
 
-  if (body.brand !== undefined) {
-    const result = normalizeStringField(body.brand, "brand");
-    if (result.error) {
-      return result;
-    }
-    payload.brand = result.value;
-  }
-
   if (body.attributes !== undefined) {
     const result = normalizeAttributes(body.attributes);
     if (result.error) {

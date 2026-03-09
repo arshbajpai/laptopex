@@ -14,6 +14,22 @@ function normalizeText(value) {
   return String(value || "").trim();
 }
 
+function parseMultiValue(value) {
+  const normalized = normalizeText(value);
+  if (!normalized) {
+    return [];
+  }
+
+  return Array.from(
+    new Set(
+      normalized
+        .split(/\s*\|\s*|\s*,\s*/g)
+        .map((item) => normalizeText(item))
+        .filter(Boolean),
+    ),
+  );
+}
+
 function normalizeAttributeCode(value) {
   return normalizeText(value)
     .toLowerCase()
@@ -57,6 +73,7 @@ function buildDefinitionMap(definitions = [], { allowedAttributeCodes = null } =
       code,
       name: normalizeText(item?.name) || code.replaceAll("_", " "),
       attributeType: normalizeText(item?.attributeType).toLowerCase(),
+      inputType: normalizeText(item?.inputType).toLowerCase() || "dropdown",
       useInFilter: Boolean(item?.useInFilter),
       useInSchema: Boolean(item?.useInSchema),
     });
@@ -193,10 +210,12 @@ function buildFilterAndSchemaIndex({
       return;
     }
     if (definition.useInFilter) {
+      const values =
+        definition.inputType === "multiselect" ? parseMultiValue(item.value) : [item.value];
       filterMap.set(item.code, {
         code: definition.code,
         name: definition.name,
-        values: [item.value],
+        values,
       });
     }
     schemaMap.set(item.code, {

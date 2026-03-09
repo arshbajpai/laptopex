@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 import slugify from "./slugify";
 
 export const ATTRIBUTE_TYPES = ["product", "variant", "specification"];
-export const ATTRIBUTE_INPUT_TYPES = ["dropdown", "text", "number"];
+export const ATTRIBUTE_INPUT_TYPES = ["dropdown", "multiselect", "text", "number"];
 export const ATTRIBUTE_STATUS = ["active", "inactive"];
 
 const LEGACY_PRODUCT_ATTRIBUTE_KEYS = [
@@ -157,14 +157,6 @@ function normalizeSource(value) {
       return platformResult;
     }
     source.platform = platformResult.value || "legacy-import";
-  }
-
-  if (value.wpTaxonomy !== undefined) {
-    const taxonomyResult = normalizeString(value.wpTaxonomy, "source.wpTaxonomy");
-    if (taxonomyResult.error) {
-      return taxonomyResult;
-    }
-    source.wpTaxonomy = taxonomyResult.value.toLowerCase();
   }
 
   if (value.wpAttributeId !== undefined && value.wpAttributeId !== null) {

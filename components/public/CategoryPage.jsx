@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { fetchFromApi } from "@/utils/serverApi";
+import { getProductWarrantyLabel } from "@/utils/productWarranty";
 
 const PAGE_SIZE = 12;
 
@@ -446,6 +447,7 @@ export default async function CategoryPage({
                 const secondaryImage = product.images?.[1] || primaryImage;
                 const hasHoverImage = Boolean(secondaryImage && secondaryImage !== primaryImage);
                 const productHref = `/product/${product.slug}`;
+                const resolvedWarrantyLabel = getProductWarrantyLabel(product, "3 Year Warranty");
 
                 return (
                   <article
@@ -483,7 +485,7 @@ export default async function CategoryPage({
 
                     <div className="mt-4 inline-flex items-center justify-center rounded-md border border-[#ff8b2b] px-3 py-1 text-[14px] font-semibold text-[#ff7f00] md:text-[15px]">
                       <span className="mr-2 text-[13px] text-[#4aa3ff]">&#128737;</span>
-                      1 Year Warranty
+                      {resolvedWarrantyLabel}
                     </div>
 
                     <Link

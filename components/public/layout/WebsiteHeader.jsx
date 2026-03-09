@@ -3,6 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import SearchInputPanel from "@/components/public/search/SearchInputPanel";
+import { DEFAULT_TRENDING_SEARCHES } from "@/config/search-defaults";
 import {
   DEFAULT_HEADER_SETTINGS,
   DEFAULT_HEADER_LOGO_URL,
@@ -129,6 +131,7 @@ function firstName(value) {
 export default function WebsiteHeader() {
   const [visible, setVisible] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState({});
   const [headerSettings, setHeaderSettings] = useState(DEFAULT_HEADER_SETTINGS);
   const [cartCount, setCartCount] = useState(0);
@@ -186,7 +189,7 @@ export default function WebsiteHeader() {
   }, []);
 
   useEffect(() => {
-    if (!mobileOpen) {
+    if (!mobileOpen && !mobileSearchOpen) {
       document.body.style.overflow = "";
       return;
     }
@@ -195,7 +198,7 @@ export default function WebsiteHeader() {
     return () => {
       document.body.style.overflow = "";
     };
-  }, [mobileOpen]);
+  }, [mobileOpen, mobileSearchOpen]);
 
   useEffect(() => {
     let isMounted = true;
@@ -383,6 +386,10 @@ export default function WebsiteHeader() {
     setAccountDropdownOpen(false);
   }
 
+  function closeMobileSearch() {
+    setMobileSearchOpen(false);
+  }
+
   return (
     <>
       <header
@@ -416,9 +423,26 @@ export default function WebsiteHeader() {
             {headerSettings.menu.map((menu, index) => (
               <MenuDropdown key={`${menu.label}-${index}`} menu={menu} />
             ))}
+            <Link
+              href="/search"
+              aria-label="Search"
+              title="Search"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/30 text-[16px] text-white transition hover:bg-white hover:text-black"
+            >
+              <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
+            </Link>
           </nav>
 
           <div className="flex items-center gap-4 text-white">
+            <button
+              type="button"
+              onClick={() => setMobileSearchOpen(true)}
+              aria-label="Search"
+              title="Search"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/30 text-[16px] text-white transition hover:bg-white hover:text-black lg:hidden"
+            >
+              <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
+            </button>
             <Link
               href={headerSettings.cartHref || DEFAULT_HEADER_SETTINGS.cartHref}
               aria-label="Cart"
@@ -649,6 +673,37 @@ export default function WebsiteHeader() {
             )}
           </div>
         </aside>
+      </div>
+
+      <div
+        aria-hidden={!mobileSearchOpen}
+        className={`fixed inset-0 z-[70] bg-white transition-transform duration-300 lg:hidden ${
+          mobileSearchOpen ? "translate-y-0" : "translate-y-full"
+        }`}
+      >
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+          <p className="text-base font-semibold text-slate-900">Search LaptopEx</p>
+          <button
+            type="button"
+            onClick={closeMobileSearch}
+            className="rounded-md border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700"
+          >
+            Close
+          </button>
+        </div>
+
+        <div className="space-y-4 px-4 py-4">
+          <SearchInputPanel
+            initialQuery=""
+            autoFocus={mobileSearchOpen}
+            mode="overlay"
+            trendingSearches={DEFAULT_TRENDING_SEARCHES}
+            onSubmitted={() => {
+              closeMobileSearch();
+              closeMobileMenu();
+            }}
+          />
+        </div>
       </div>
 
       <AuthModal

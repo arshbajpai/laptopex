@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import Attribute from "@/models/Attribute";
+import AttributeSet from "@/models/AttributeSet";
+import Product from "@/models/Product";
+import mongoose from "mongoose";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { buildAttributePayload, isValidObjectId } from "@/utils/attributePayload";
 
@@ -84,6 +87,12 @@ export async function PUT(request, { params }) {
       );
     }
 
+    // Cleanup legacy WP taxonomy field before save to avoid stale unique index conflicts.
+    await Attribute.collection.updateOne(
+      { _id: new mongoose.Types.ObjectId(id) },
+      { $unset: { "source.wpTaxonomy": "" } },
+    );
+
     Object.assign(attribute, payloadResult.value);
     await attribute.save();
 
@@ -107,9 +116,7 @@ export async function PUT(request, { params }) {
           ? "Attribute slug already exists."
           : duplicateField === "code"
             ? "Attribute code already exists."
-            : duplicateField === "source.wpTaxonomy"
-              ? "Attribute taxonomy already exists."
-              : "Duplicate key conflict. Please retry.";
+            : "Duplicate key conflict. Please retry.";
       return NextResponse.json(
         { success: false, message },
         { status: 409 },
@@ -146,6 +153,7 @@ export async function DELETE(request, { params }) {
     }
 
     await connectToDatabase();
+    const permanent = request.nextUrl.searchParams.get("permanent") === "true";
 
     const attribute = await Attribute.findById(id);
     if (!attribute) {
@@ -153,6 +161,37 @@ export async function DELETE(request, { params }) {
         { success: false, message: "Attribute not found." },
         { status: 404 },
       );
+    }
+
+    if (permanent) {
+      const objectId = new mongoose.Types.ObjectId(id);
+      await Promise.all([
+        Attribute.deleteOne({ _id: id }),
+        AttributeSet.updateMany(
+          {},
+          {
+            $pull: {
+              attributes: { attributeId: objectId },
+            },
+          },
+        ),
+        Product.updateMany(
+          {},
+          {
+            $pull: {
+              productAttributes: { attributeId: objectId },
+              specificationAttributes: { attributeId: objectId },
+              variantAttributes: { attributeId: objectId },
+              schemaAttributeIndex: { attributeId: objectId },
+            },
+          },
+        ),
+      ]);
+
+      return NextResponse.json({
+        success: true,
+        message: "Attribute permanently deleted successfully.",
+      });
     }
 
     if (attribute.isDeleted) {
@@ -163,6 +202,8 @@ export async function DELETE(request, { params }) {
     }
 
     attribute.isDeleted = true;
+    attribute.status = "inactive";
+    attribute.isActive = false;
     await attribute.save();
 
     return NextResponse.json({

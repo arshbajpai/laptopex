@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -63,7 +63,6 @@ export default function ProductsTable({ initialProducts = [] }) {
   const [filters, setFilters] = useState({
     search: "",
     categoryId: "",
-    brand: "",
     featured: "",
     isActive: "",
     stockStatus: "",
@@ -71,7 +70,6 @@ export default function ProductsTable({ initialProducts = [] }) {
   const [appliedFilters, setAppliedFilters] = useState({
     search: "",
     categoryId: "",
-    brand: "",
     featured: "",
     isActive: "",
     stockStatus: "",
@@ -84,6 +82,7 @@ export default function ProductsTable({ initialProducts = [] }) {
   const [deletingId, setDeletingId] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const searchDebounceRef = useRef(null);
 
   const allSelected = products.length > 0 && selectedIds.length === products.length;
   const categoryNameMap = useMemo(() => {
@@ -107,9 +106,6 @@ export default function ProductsTable({ initialProducts = [] }) {
     }
     if (nextFilters.categoryId) {
       searchParams.set("categoryId", nextFilters.categoryId);
-    }
-    if (nextFilters.brand.trim()) {
-      searchParams.set("brand", nextFilters.brand.trim());
     }
     if (nextFilters.featured) {
       searchParams.set("featured", nextFilters.featured);
@@ -146,6 +142,15 @@ export default function ProductsTable({ initialProducts = [] }) {
     loadCategories();
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (searchDebounceRef.current) {
+        clearTimeout(searchDebounceRef.current);
+        searchDebounceRef.current = null;
+      }
+    };
+  }, []);
+
   function toggleSelectProduct(productId) {
     setSelectedIds((previous) =>
       previous.includes(productId)
@@ -176,6 +181,39 @@ export default function ProductsTable({ initialProducts = [] }) {
         stockStatus: normalizeStockStatus(product.stockStatus),
       })),
     );
+  }
+
+  function handleSearchTyping(nextSearchValue) {
+    updateFilterField("search", nextSearchValue);
+
+    if (searchDebounceRef.current) {
+      clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+
+    searchDebounceRef.current = setTimeout(async () => {
+      if (bulkLoading || Boolean(updatingKey) || Boolean(duplicatingId) || Boolean(deletingId)) {
+        return;
+      }
+
+      const nextFilters = {
+        ...appliedFilters,
+        search: normalizeText(nextSearchValue),
+      };
+
+      setLoading(true);
+      setError("");
+      setSuccess("");
+      try {
+        await refreshProducts(nextFilters);
+        setAppliedFilters(nextFilters);
+        setSelectedIds([]);
+      } catch (refreshError) {
+        setError(refreshError.message || "Failed to search products.");
+      } finally {
+        setLoading(false);
+      }
+    }, 350);
   }
 
   async function updateProductField(product, field, nextValue) {
@@ -388,6 +426,11 @@ export default function ProductsTable({ initialProducts = [] }) {
       return;
     }
 
+    if (searchDebounceRef.current) {
+      clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+
     setLoading(true);
     setError("");
     setSuccess("");
@@ -403,10 +446,14 @@ export default function ProductsTable({ initialProducts = [] }) {
   }
 
   async function resetFilters() {
+    if (searchDebounceRef.current) {
+      clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+
     const emptyFilters = {
       search: "",
       categoryId: "",
-      brand: "",
       featured: "",
       isActive: "",
       stockStatus: "",
@@ -429,12 +476,12 @@ export default function ProductsTable({ initialProducts = [] }) {
 
   return (
     <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="grid gap-3 border-b border-slate-200 bg-white px-4 py-3 md:grid-cols-2 xl:grid-cols-6">
+      <div className="grid gap-3 border-b border-slate-200 bg-white px-4 py-3 md:grid-cols-2 xl:grid-cols-5">
         <input
           type="text"
           value={filters.search}
-          onChange={(event) => updateFilterField("search", event.target.value)}
-          placeholder="Search title, slug, brand"
+          onChange={(event) => handleSearchTyping(event.target.value)}
+          placeholder="Search title, slug"
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
         />
 
@@ -450,14 +497,6 @@ export default function ProductsTable({ initialProducts = [] }) {
             </option>
           ))}
         </select>
-
-        <input
-          type="text"
-          value={filters.brand}
-          onChange={(event) => updateFilterField("brand", event.target.value)}
-          placeholder="Brand"
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-        />
 
         <select
           value={filters.featured}

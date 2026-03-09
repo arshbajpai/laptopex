@@ -6,6 +6,7 @@ import LeadCapturePopup from "@/components/public/popup/LeadCapturePopup";
 import FloatingLeadActions from "@/components/public/layout/FloatingLeadActions";
 import WhatsAppLeadClient from "@/components/public/whatsapp/WhatsAppLeadClient";
 import VisitorTrackingClient from "@/components/public/tracking/VisitorTrackingClient";
+import { getSiteUrl } from "@/utils/seo";
 
 const lato = localFont({
   src: [
@@ -39,12 +40,29 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const siteUrl = getSiteUrl();
+  const websiteSearchSchema = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "LaptopEx",
+    url: siteUrl,
+    potentialAction: {
+      "@type": "SearchAction",
+      target: `${siteUrl}/search?q={search_term_string}`,
+      "query-input": "required name=search_term_string",
+    },
+  };
+
   return (
     <html lang="en">
       <head>
         <link
           rel="stylesheet"
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSearchSchema) }}
         />
       </head>
       <body className={`${lato.variable} antialiased`}>

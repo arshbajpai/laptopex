@@ -207,7 +207,7 @@ export async function GET(request) {
     const search = searchParams.get("search")?.trim();
     if (search) {
       const regex = new RegExp(escapeRegex(search), "i");
-      filter.$or = [{ title: regex }, { slug: regex }, { brand: regex }];
+      filter.$or = [{ title: regex }, { slug: regex }];
     }
 
     const categoryId = searchParams.get("categoryId")?.trim();
@@ -230,11 +230,6 @@ export async function GET(request) {
       } else {
         filter.$or = categoryCondition.$or;
       }
-    }
-
-    const brand = searchParams.get("brand")?.trim();
-    if (brand) {
-      filter.brand = brand;
     }
 
     const featured = parseBooleanParam(searchParams.get("featured"));

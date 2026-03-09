@@ -12,6 +12,7 @@ const ATTRIBUTE_TYPES = [
 
 const INPUT_TYPES = [
   { value: "dropdown", label: "Dropdown" },
+  { value: "multiselect", label: "Multi Select" },
   { value: "text", label: "Text" },
   { value: "number", label: "Number" },
 ];
@@ -26,7 +27,6 @@ const INITIAL_FORM = {
   useInFilter: false,
   sortOrder: 0,
   status: "active",
-  wpTaxonomy: "",
   terms: [],
 };
 
@@ -45,7 +45,6 @@ function createFormFromAttribute(attribute) {
     useInFilter: Boolean(attribute?.useInFilter),
     sortOrder: Number(attribute?.sortOrder) || 0,
     status: attribute?.status || (attribute?.isActive === false ? "inactive" : "active"),
-    wpTaxonomy: attribute?.source?.wpTaxonomy || "",
     terms: Array.isArray(attribute?.terms)
       ? attribute.terms
           .map((item) => ({
@@ -77,6 +76,10 @@ function statusLabel(attribute) {
 
 export default function AdminAttributesPage() {
   const [attributes, setAttributes] = useState([]);
+  const [listSearch, setListSearch] = useState("");
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkAction, setBulkAction] = useState("");
+  const [bulkLoading, setBulkLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [rowLoadingId, setRowLoadingId] = useState("");
@@ -90,6 +93,31 @@ export default function AdminAttributesPage() {
   const [successMessage, setSuccessMessage] = useState("");
 
   const isEditMode = Boolean(editingId);
+  const filteredAttributes = useMemo(() => {
+    const query = normalizeText(listSearch).toLowerCase();
+    if (!query) {
+      return attributes;
+    }
+
+    return attributes.filter((attribute) => {
+      const status = statusLabel(attribute);
+      const haystack = [
+        attribute?.name,
+        attribute?.code,
+        attribute?.slug,
+        attribute?.attributeType,
+        attribute?.inputType,
+        status,
+      ]
+        .map((value) => normalizeText(value).toLowerCase())
+        .filter(Boolean);
+
+      return haystack.some((value) => value.includes(query));
+    });
+  }, [attributes, listSearch]);
+  const allSelected =
+    filteredAttributes.length > 0 &&
+    filteredAttributes.every((item) => selectedIds.includes(item?._id));
   const submitLabel = useMemo(
     () => (isEditMode ? "Update Attribute" : "Create Attribute"),
     [isEditMode],
@@ -110,7 +138,12 @@ export default function AdminAttributesPage() {
         setListError(data?.message || "Unable to load attributes.");
         return;
       }
-      setAttributes(Array.isArray(data?.attributes) ? data.attributes : []);
+      const nextAttributes = Array.isArray(data?.attributes) ? data.attributes : [];
+      setAttributes(nextAttributes);
+      setSelectedIds((previous) => {
+        const nextIdSet = new Set(nextAttributes.map((item) => item?._id).filter(Boolean));
+        return previous.filter((id) => nextIdSet.has(id));
+      });
     } catch {
       setListError("Unable to load attributes.");
     } finally {
@@ -216,8 +249,8 @@ export default function AdminAttributesPage() {
     if (!normalizeText(form.slug || form.name)) {
       nextErrors.slug = "Slug is required.";
     }
-    if (form.inputType === "dropdown" && form.terms.length === 0) {
-      nextErrors.terms = "At least one value is required for dropdown type.";
+    if ((form.inputType === "dropdown" || form.inputType === "multiselect") && form.terms.length === 0) {
+      nextErrors.terms = "At least one value is required for dropdown or multi select type.";
     }
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
@@ -242,18 +275,11 @@ export default function AdminAttributesPage() {
       useInFilter: Boolean(form.useInFilter),
       sortOrder: Number(form.sortOrder) || 0,
       status: form.status === "inactive" ? "inactive" : "active",
-      source: {
-        wpTaxonomy: normalizeText(form.wpTaxonomy).toLowerCase(),
-      },
       terms:
-        form.inputType === "dropdown"
+        form.inputType === "dropdown" || form.inputType === "multiselect"
           ? form.terms.map((item) => ({ name: item.name, slug: item.slug }))
           : [],
     };
-
-    if (!payload.source.wpTaxonomy) {
-      delete payload.source;
-    }
 
     setSaving(true);
     const endpoint = isEditMode ? `/api/admin/attributes/${editingId}` : "/api/admin/attributes";
@@ -342,6 +368,106 @@ export default function AdminAttributesPage() {
     }
   }
 
+  async function handlePermanentDelete(attribute) {
+    if (
+      !window.confirm(
+        "Permanently delete this attribute?\n\nThis action cannot be undone and will remove attribute references from sets/products.",
+      )
+    ) {
+      return;
+    }
+
+    setRowLoadingId(attribute._id);
+    setListError("");
+    setSuccessMessage("");
+    try {
+      const response = await fetch(`/api/admin/attributes/${attribute._id}?permanent=true`, {
+        method: "DELETE",
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setListError(data?.message || "Failed to permanently delete attribute.");
+        return;
+      }
+      if (editingId === attribute._id) {
+        resetForm();
+      }
+      setSelectedIds((previous) => previous.filter((id) => id !== attribute._id));
+      setSuccessMessage("Attribute permanently deleted.");
+      await loadAttributes(false);
+    } catch {
+      setListError("Failed to permanently delete attribute.");
+    } finally {
+      setRowLoadingId("");
+    }
+  }
+
+  function toggleSelectAll(checked) {
+    const visibleIds = filteredAttributes.map((item) => item?._id).filter(Boolean);
+    const visibleIdSet = new Set(visibleIds);
+    if (checked) {
+      setSelectedIds((previous) => Array.from(new Set([...previous, ...visibleIds])));
+      return;
+    }
+    setSelectedIds((previous) => previous.filter((id) => !visibleIdSet.has(id)));
+  }
+
+  function toggleSelectRow(attributeId, checked) {
+    setSelectedIds((previous) => {
+      if (checked) {
+        return Array.from(new Set([...previous, attributeId]));
+      }
+      return previous.filter((id) => id !== attributeId);
+    });
+  }
+
+  async function applyBulkAction() {
+    if (!bulkAction || selectedIds.length === 0 || bulkLoading || rowLoadingId) {
+      return;
+    }
+
+    if (bulkAction === "permanent_delete") {
+      const confirmed = window.confirm(
+        "Permanently delete selected attributes?\n\nThis action cannot be undone.",
+      );
+      if (!confirmed) {
+        return;
+      }
+    }
+
+    setBulkLoading(true);
+    setListError("");
+    setSuccessMessage("");
+
+    try {
+      const response = await fetch("/api/admin/attributes/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: bulkAction,
+          attributeIds: selectedIds,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setListError(data?.message || "Failed to apply bulk action.");
+        return;
+      }
+
+      setSuccessMessage(data?.message || "Bulk action applied successfully.");
+      setSelectedIds([]);
+      setBulkAction("");
+      if (editingId && selectedIds.includes(editingId) && bulkAction === "permanent_delete") {
+        resetForm();
+      }
+      await loadAttributes(false);
+    } catch {
+      setListError("Failed to apply bulk action.");
+    } finally {
+      setBulkLoading(false);
+    }
+  }
+
   return (
     <section className="space-y-5">
       <div className="flex items-center justify-between gap-3">
@@ -368,7 +494,7 @@ export default function AdminAttributesPage() {
         </p>
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[420px_1fr]">
+      <div className="space-y-6">
         <form
           onSubmit={handleSubmit}
           className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
@@ -449,7 +575,7 @@ export default function AdminAttributesPage() {
               </div>
             </div>
 
-            {form.inputType === "dropdown" ? (
+            {form.inputType === "dropdown" || form.inputType === "multiselect" ? (
               <div className="rounded-xl border border-slate-200 p-4">
                 <label className="mb-2 block text-sm font-medium text-slate-700">Attribute Values</label>
                 <div className="flex gap-2">
@@ -516,17 +642,6 @@ export default function AdminAttributesPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">WordPress Taxonomy (Optional)</label>
-              <input
-                type="text"
-                value={form.wpTaxonomy}
-                onChange={(event) => setFormField("wpTaxonomy", event.target.value)}
-                placeholder="pa_processor"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              />
-            </div>
-
-            <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">Description</label>
               <textarea
                 rows={3}
@@ -572,10 +687,53 @@ export default function AdminAttributesPage() {
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
           {loading ? <p className="p-6 text-sm text-slate-600">Loading attributes...</p> : null}
           {!loading ? (
-            <div className="overflow-x-auto">
+            <div>
+              <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 px-4 py-3">
+                <input
+                  type="text"
+                  value={listSearch}
+                  onChange={(event) => setListSearch(event.target.value)}
+                  placeholder="Search by name, code, type..."
+                  className="min-w-[240px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                />
+                <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={(event) => toggleSelectAll(event.target.checked)}
+                    disabled={attributes.length === 0}
+                  />
+                  Select All
+                </label>
+                <select
+                  value={bulkAction}
+                  onChange={(event) => setBulkAction(event.target.value)}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  disabled={attributes.length === 0}
+                >
+                  <option value="">Bulk Action</option>
+                  <option value="delete">Delete</option>
+                  <option value="restore">Restore</option>
+                  <option value="permanent_delete">Permanent Delete</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={applyBulkAction}
+                  disabled={!bulkAction || selectedIds.length === 0 || bulkLoading || Boolean(rowLoadingId)}
+                  className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {bulkLoading ? "Applying..." : "Apply"}
+                </button>
+                <span className="text-sm text-slate-500">{selectedIds.length} selected</span>
+              </div>
+
+              <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200 text-sm">
                 <thead className="bg-slate-50">
                   <tr>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Select
+                    </th>
                     <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Name</th>
                     <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Code</th>
                     <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Type</th>
@@ -587,15 +745,22 @@ export default function AdminAttributesPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {attributes.length === 0 ? (
+                  {filteredAttributes.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="px-4 py-6 text-sm text-slate-500">
+                      <td colSpan={9} className="px-4 py-6 text-sm text-slate-500">
                         No attributes found.
                       </td>
                     </tr>
                   ) : (
-                    attributes.map((attribute) => (
+                    filteredAttributes.map((attribute) => (
                       <tr key={attribute._id} className="transition-colors hover:bg-slate-50">
+                        <td className="px-4 py-3">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(attribute._id)}
+                            onChange={(event) => toggleSelectRow(attribute._id, event.target.checked)}
+                          />
+                        </td>
                         <td className="px-4 py-3 font-medium text-slate-900">{attribute.name}</td>
                         <td className="px-4 py-3 text-slate-600">{attribute.code || "-"}</td>
                         <td className="px-4 py-3 text-slate-600">{attribute.attributeType || "product"}</td>
@@ -616,20 +781,30 @@ export default function AdminAttributesPage() {
                               <button
                                 type="button"
                                 onClick={() => handleDelete(attribute)}
-                                disabled={rowLoadingId === attribute._id}
+                                disabled={rowLoadingId === attribute._id || bulkLoading}
                                 className="text-xs font-semibold text-rose-700 hover:underline disabled:opacity-60"
                               >
                                 {rowLoadingId === attribute._id ? "Deleting..." : "Delete"}
                               </button>
                             ) : (
-                              <button
-                                type="button"
-                                onClick={() => handleRestore(attribute)}
-                                disabled={rowLoadingId === attribute._id}
-                                className="text-xs font-semibold text-emerald-700 hover:underline disabled:opacity-60"
-                              >
-                                {rowLoadingId === attribute._id ? "Restoring..." : "Restore"}
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRestore(attribute)}
+                                  disabled={rowLoadingId === attribute._id || bulkLoading}
+                                  className="text-xs font-semibold text-emerald-700 hover:underline disabled:opacity-60"
+                                >
+                                  {rowLoadingId === attribute._id ? "Restoring..." : "Restore"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handlePermanentDelete(attribute)}
+                                  disabled={rowLoadingId === attribute._id || bulkLoading}
+                                  className="text-xs font-semibold text-rose-800 hover:underline disabled:opacity-60"
+                                >
+                                  {rowLoadingId === attribute._id ? "Deleting..." : "Permanent Delete"}
+                                </button>
+                              </>
                             )}
                           </div>
                         </td>
@@ -638,6 +813,7 @@ export default function AdminAttributesPage() {
                   )}
                 </tbody>
               </table>
+            </div>
             </div>
           ) : null}
         </div>

@@ -65,9 +65,7 @@ export async function POST(request) {
           ? "Attribute slug already exists."
           : duplicateField === "code"
             ? "Attribute code already exists."
-            : duplicateField === "source.wpTaxonomy"
-              ? "Attribute taxonomy already exists."
-              : "Duplicate key conflict. Please retry.";
+            : "Duplicate key conflict. Please retry.";
       return NextResponse.json(
         { success: false, message },
         { status: 409 },
@@ -134,7 +132,6 @@ export async function GET(request) {
         { name: regex },
         { slug: regex },
         { code: regex },
-        { "source.wpTaxonomy": regex },
       ];
     }
 
