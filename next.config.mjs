@@ -7,6 +7,10 @@ const nextConfig = {
         protocol: "https",
         hostname: "in-maa-1.linodeobjects.com",
       },
+      {
+        protocol: "https",
+        hostname: "cdn.laptopex.com",
+      },
     ],
   },
 };

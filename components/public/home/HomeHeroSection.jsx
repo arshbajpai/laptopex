@@ -23,13 +23,13 @@ export default function HomeHeroSection({
 
   return (
     <section className="bg-[linear-gradient(to_bottom,#0a5c9e,#002e4d)] px-4 pb-12 pt-[calc(3rem+64px)] font-['Lato',sans-serif] text-white">
-      <div className="mx-auto flex min-h-[60vh] w-full max-w-[1200px] items-center justify-center">
-        <div className="grid w-full items-center gap-8 md:grid-cols-2">
-          <div className="flex items-center justify-center md:order-1">
+      <div className="mx-auto flex min-h-[60vh] w-full max-w-[1280px] items-center justify-center">
+        <div className="grid w-full items-center gap-4 md:grid-cols-[1.05fr_0.95fr] md:gap-2">
+          <div className="flex items-center justify-center md:order-2 md:justify-center">
             <CityInlineEditableImage
               src={imageUrl}
               alt={imageAlt}
-              className="h-auto w-full max-w-[400px] object-contain"
+              className="h-auto w-full max-w-[590px] object-contain md:max-w-[780px]"
               cityPageId={resourceId}
               resourceType={resourceType}
               resourceId={resourceId}
@@ -40,8 +40,8 @@ export default function HomeHeroSection({
             />
           </div>
 
-          <div className="md:order-2">
-            <h1 className="text-center text-[1.6rem] font-bold uppercase leading-[1.3] md:text-left">
+          <div className="md:order-1">
+            <h1 className="text-center text-[1.8rem] font-bold uppercase leading-[1.25] md:text-[2.25rem] md:text-left">
               <CityInlineEditableText
                 as="span"
                 value={titlePrefix}
@@ -79,14 +79,14 @@ export default function HomeHeroSection({
               scope={inlineScope}
               path={`${inlinePathBase}.subtitle`}
               modalTitle="Edit hero subtitle"
-              className="mt-4 text-center text-base md:text-left"
+              className="mt-4 text-center text-[1.12rem] leading-[1.45] md:text-left md:text-[1.32rem]"
               modalRows={4}
             />
             <div className="mt-5 flex flex-wrap justify-center gap-4 md:justify-start">
               <a
                 href="https://wa.me/919999999999?text=Hi%20LaptopEx"
                 data-laptopex-whatsapp-link="1"
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-[#006c3d] px-[18px] py-[10px] text-[15px] font-bold leading-none text-white transition hover:brightness-110"
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-[#006c3d] px-[18px] py-[10px] text-[16px] font-bold leading-none text-white transition hover:brightness-110"
               >
                 <i className="fa-brands fa-whatsapp text-[17px] leading-none" aria-hidden="true" />
                 <span className="leading-none">Chat Now</span>
@@ -94,7 +94,7 @@ export default function HomeHeroSection({
               <a
                 href="#"
                 data-laptopex-enquiry-trigger="1"
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-100 px-[18px] py-[10px] text-[15px] font-bold leading-none text-black transition hover:bg-white"
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-100 px-[18px] py-[10px] text-[16px] font-bold leading-none text-black transition hover:bg-white"
               >
                 <i
                   className="fa-regular fa-comment-dots text-[17px] leading-none"
