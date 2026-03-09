@@ -2,8 +2,11 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import Category from "@/models/Category";
 import Product from "@/models/Product";
+import Attribute from "@/models/Attribute";
+import AttributeSet from "@/models/AttributeSet";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { buildProductPayload, isValidObjectId } from "@/utils/productPayload";
+import { sanitizeDynamicProductAttributes } from "@/utils/productAttributeSanitizer";
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 500;
@@ -22,6 +25,26 @@ function parseBooleanParam(value) {
   }
 
   return null;
+}
+
+function resolveAllowedAttributeCodes(attributeSetDoc, activeAttributes = []) {
+  const selectedIds = Array.isArray(attributeSetDoc?.attributes)
+    ? attributeSetDoc.attributes.map((item) => String(item.attributeId || "")).filter(Boolean)
+    : [];
+  if (selectedIds.length === 0) {
+    return [];
+  }
+
+  const attributeById = new Map(
+    (Array.isArray(activeAttributes) ? activeAttributes : []).map((item) => [
+      String(item._id || ""),
+      String(item.code || ""),
+    ]),
+  );
+
+  return selectedIds
+    .map((id) => attributeById.get(id) || "")
+    .filter(Boolean);
 }
 
 function escapeRegex(value) {
@@ -50,7 +73,7 @@ function parseStockStatus(value) {
 }
 
 export async function POST(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -68,15 +91,65 @@ export async function POST(request) {
 
     await connectToDatabase();
 
-    const categoryExists = await Category.exists({ _id: payloadResult.value.categoryId });
-    if (!categoryExists) {
+    const payloadCategoryIds = Array.isArray(payloadResult.value.categoryIds)
+      ? payloadResult.value.categoryIds
+      : payloadResult.value.categoryId
+        ? [payloadResult.value.categoryId]
+        : [];
+    const categoryCount = await Category.countDocuments({
+      _id: { $in: payloadCategoryIds },
+      isDeleted: false,
+    });
+    if (categoryCount !== payloadCategoryIds.length) {
       return NextResponse.json(
-        { success: false, message: "Category not found." },
+        { success: false, message: "One or more categories were not found." },
         { status: 404 },
       );
     }
 
-    const created = await Product.create(payloadResult.value);
+    if (payloadResult.value.attributeSetId) {
+      const attributeSetExists = await AttributeSet.exists({
+        _id: payloadResult.value.attributeSetId,
+        isDeleted: false,
+        isActive: true,
+      });
+      if (!attributeSetExists) {
+        return NextResponse.json(
+          { success: false, message: "Attribute set not found or inactive." },
+          { status: 404 },
+        );
+      }
+    }
+
+    const activeAttributes = await Attribute.find({
+      isDeleted: false,
+      status: "active",
+      isActive: true,
+    })
+      .select("_id code name attributeType useInFilter useInSchema status isActive isDeleted")
+      .lean();
+
+    let allowedAttributeCodes = null;
+    if (payloadResult.value.attributeSetId) {
+      const attributeSet = await AttributeSet.findOne({
+        _id: payloadResult.value.attributeSetId,
+        isDeleted: false,
+        isActive: true,
+      })
+        .select("attributes")
+        .lean();
+      allowedAttributeCodes = resolveAllowedAttributeCodes(attributeSet, activeAttributes);
+    }
+
+    const dynamicPayload = sanitizeDynamicProductAttributes(payloadResult.value, activeAttributes, {
+      allowedAttributeCodes,
+    });
+    const finalPayload = {
+      ...payloadResult.value,
+      ...dynamicPayload,
+    };
+
+    const created = await Product.create(finalPayload);
     const product = await Product.findById(created._id).lean();
 
     return NextResponse.json(
@@ -116,7 +189,7 @@ export async function POST(request) {
 }
 
 export async function GET(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -145,7 +218,18 @@ export async function GET(request) {
           { status: 400 },
         );
       }
-      filter.categoryId = categoryId;
+      const categoryCondition = {
+        $or: [{ categoryId }, { categoryIds: categoryId }],
+      };
+      if (Array.isArray(filter.$and)) {
+        filter.$and.push(categoryCondition);
+      } else if (Array.isArray(filter.$or)) {
+        const existingOr = filter.$or;
+        delete filter.$or;
+        filter.$and = [{ $or: existingOr }, categoryCondition];
+      } else {
+        filter.$or = categoryCondition.$or;
+      }
     }
 
     const brand = searchParams.get("brand")?.trim();

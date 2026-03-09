@@ -59,6 +59,15 @@ async function getCmsPageBySlug(slug) {
 }
 
 async function resolveSlug(slug) {
+  const isCityLikeSlug = String(slug || "").startsWith("second-hand-laptop-in-");
+
+  if (isCityLikeSlug) {
+    const cityPageFirst = await getCityPageBySlug(slug);
+    if (cityPageFirst) {
+      return cityPageFirst;
+    }
+  }
+
   const category = await getCategoryBySlug(slug);
   if (category) {
     return category;

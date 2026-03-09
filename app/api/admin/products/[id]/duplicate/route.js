@@ -14,7 +14,7 @@ function buildDuplicatedTitle(title) {
 }
 
 export async function POST(request, { params }) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }

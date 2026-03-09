@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -8,10 +9,13 @@ import { DEFAULT_HEADER_LOGO_URL } from "@/config/header-settings-defaults";
 const NAV_ITEMS = [
   { href: "/admin", label: "Dashboard" },
   {
-    label: "Products",
+    label: "Catalogue",
     children: [
       { href: "/admin/products", label: "All Products" },
       { href: "/admin/products/datasets", label: "Product Data Set" },
+      { href: "/admin/categories", label: "Category" },
+      { href: "/admin/attributes", label: "Attribute" },
+      { href: "/admin/attributes/sets", label: "Attribute Set" },
     ],
   },
   {
@@ -19,20 +23,57 @@ const NAV_ITEMS = [
     children: [
       { href: "/admin/modules/city", label: "City" },
       { href: "/admin/modules/common", label: "Common Sections" },
+      { href: "/admin/modules/form-configuration", label: "Form Configuration" },
       { href: "/admin/modules/checkout", label: "Checkout & Payments" },
+      { href: "/admin/modules/popup", label: "Popup Settings" },
+      { href: "/admin/modules/whatsapp-distribution", label: "WhatsApp Leads Distribution" },
+      {
+        href: "/admin/modules/form-submission-distribution",
+        label: "Form Submission Distribution",
+      },
+      {
+        href: "/admin/modules/visitor-crm",
+        label: "Visitor CRM Analytics",
+      },
       { href: "/admin/modules/header", label: "Header" },
       { href: "/admin/modules/footer", label: "Footer" },
       { href: "/admin/media", label: "Media Library" },
     ],
   },
-  { href: "/admin/categories", label: "Categories" },
-  { href: "/admin/attributes", label: "Attributes" },
   { href: "/admin/blogs", label: "Blogs" },
   { href: "/admin/pages", label: "Pages" },
   { href: "/admin/city-pages", label: "City Pages" },
   { href: "/admin/orders", label: "Orders" },
   { href: "/admin/reviews", label: "Reviews" },
-  { href: "/admin/seo", label: "SEO" },
+  {
+    label: "SEO Management",
+    children: [
+      { href: "/admin/seo", label: "SEO Settings" },
+      { href: "/admin/seo/redirects", label: "Redirect Manager" },
+      { href: "/admin/seo/404-errors", label: "404 Errors" },
+    ],
+  },
+  {
+    label: "CRM",
+    children: [
+      { href: "/admin/crm/dashboard", label: "Dashboard" },
+      { href: "/admin/crm/all-leads", label: "All Leads" },
+      { href: "/admin/crm/form-leads", label: "Form Leads" },
+      { href: "/admin/crm/whatsapp-leads", label: "WhatsApp Leads" },
+      { href: "/admin/crm/orders", label: "Orders" },
+      { href: "/admin/crm/follow-ups", label: "Follow Ups" },
+      { href: "/admin/crm/sales-pipeline", label: "Sales Pipeline" },
+      { href: "/admin/crm/reports", label: "Reports" },
+      { href: "/admin/crm/settings", label: "CRM Settings" },
+    ],
+  },
+  {
+    label: "Admin",
+    children: [
+      { href: "/admin/users", label: "User Management" },
+      { href: "/admin/profile", label: "My Profile" },
+    ],
+  },
 ];
 
 function isLinkActive(pathname, href) {
@@ -152,9 +193,12 @@ export default function AdminLayout({ children }) {
       >
         <div className="border-b border-slate-200 px-5 py-5">
           <div className="flex items-center gap-3">
-            <img
+            <Image
               src={logoUrl}
               alt="LaptopEx"
+              width={150}
+              height={36}
+              unoptimized
               className="h-9 w-auto max-w-[150px] object-contain"
             />
             <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Admin</span>

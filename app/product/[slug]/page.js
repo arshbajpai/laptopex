@@ -20,6 +20,39 @@ async function getProductBySlug(slug) {
   };
 }
 
+function normalizeText(value) {
+  return String(value || "").trim();
+}
+
+function normalizeAttributeCode(value) {
+  return normalizeText(value)
+    .toLowerCase()
+    .replace(/\s+/g, "_")
+    .replace(/[^a-z0-9_]/g, "");
+}
+
+function normalizeSchemaAttributeItems(items) {
+  if (!Array.isArray(items)) {
+    return [];
+  }
+
+  const normalized = [];
+  const seen = new Set();
+
+  items.forEach((item) => {
+    const code = normalizeAttributeCode(item?.code || item?.name);
+    const name = normalizeText(item?.name) || code.replaceAll("_", " ");
+    const value = normalizeText(item?.value);
+    if (!code || !value || seen.has(code)) {
+      return;
+    }
+    seen.add(code);
+    normalized.push({ code, name, value });
+  });
+
+  return normalized;
+}
+
 function buildMetadataFromProduct(product) {
   const seo = product?.seo || {};
 
@@ -52,13 +85,20 @@ function buildProductStructuredData(product) {
   const averageRating = Number(reviewSummary?.averageRating) || 0;
   const reviewCount = Number(reviewSummary?.totalReviews) || 0;
 
+  const imageUrls = Array.isArray(product?.imageAssets) && product.imageAssets.length > 0
+    ? product.imageAssets
+        .map((item) => normalizeText(item?.url))
+        .filter(Boolean)
+        .slice(0, 8)
+    : Array.isArray(product?.images)
+      ? product.images.filter((item) => typeof item === "string" && item.trim()).slice(0, 8)
+      : [];
+
   const payload = {
     "@context": "https://schema.org",
     "@type": "Product",
     name: product?.title || "",
-    image: Array.isArray(product?.images)
-      ? product.images.filter((item) => typeof item === "string" && item.trim()).slice(0, 8)
-      : [],
+    image: imageUrls,
     description: product?.shortDescription || product?.description || "",
     sku: product?.sku || undefined,
     brand: product?.brand
@@ -78,6 +118,20 @@ function buildProductStructuredData(product) {
       url: resolveCanonicalUrl({ pathname: `/product/${product?.slug || ""}` }),
     },
   };
+
+  const normalizedSchemaIndex = normalizeSchemaAttributeItems(product?.schemaAttributeIndex);
+  const schemaAttributes =
+    normalizedSchemaIndex.length > 0
+      ? normalizedSchemaIndex
+      : normalizeSchemaAttributeItems(product?.productAttributes);
+
+  if (schemaAttributes.length > 0) {
+    payload.additionalProperty = schemaAttributes.map((item) => ({
+      "@type": "PropertyValue",
+      name: item.name,
+      value: item.value,
+    }));
+  }
 
   if (reviewCount > 0 && averageRating > 0) {
     payload.aggregateRating = {

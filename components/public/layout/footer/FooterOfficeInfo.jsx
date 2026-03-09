@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 
 export default function FooterOfficeInfo({
@@ -9,7 +10,14 @@ export default function FooterOfficeInfo({
   return (
     <div>
       <Link href="/" className="inline-block">
-        <img src={logoUrl} alt="LaptopEx" className="mb-5 h-[35px] w-auto" />
+        <Image
+          src={logoUrl}
+          alt="LaptopEx"
+          width={180}
+          height={35}
+          unoptimized
+          className="mb-5 h-[35px] w-auto"
+        />
       </Link>
 
       <div className="space-y-4 text-base leading-[1.45] text-[#d1d1d1]">

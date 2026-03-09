@@ -5,7 +5,7 @@ import { SEO_FIELDS } from "../config/model-constants";
 const categorySchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
-    slug: { type: String, required: true, unique: true, index: true, trim: true },
+    slug: { type: String, required: true, unique: true, trim: true },
     description: { type: String, default: "" },
     parentId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -62,7 +62,6 @@ categorySchema.pre("validate", async function categoryPreValidate() {
   }
 });
 
-categorySchema.index({ slug: 1 }, { unique: true });
 categorySchema.index({ isDeleted: 1, createdAt: -1 });
 categorySchema.index({ isActive: 1, isDeleted: 1 });
 

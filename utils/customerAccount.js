@@ -1,6 +1,6 @@
-import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import User from "@/models/User";
+import { generateRandomPassword } from "@/utils/passwords";
 
 function normalizeEmail(value) {
   return String(value || "").trim().toLowerCase();
@@ -8,16 +8,6 @@ function normalizeEmail(value) {
 
 function normalizeText(value) {
   return String(value || "").trim();
-}
-
-function generateRandomPassword(length = 10) {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789@#%";
-  const bytes = crypto.randomBytes(length);
-  let password = "";
-  for (let index = 0; index < length; index += 1) {
-    password += chars[bytes[index] % chars.length];
-  }
-  return password;
 }
 
 async function sendCustomerAccountEmail({ email, name, password }) {
@@ -94,7 +84,9 @@ export async function createCustomerAccountIfNeeded({ name, email, phone }) {
     email: normalizedEmail,
     password: hashedPassword,
     phone: normalizedPhone,
-    role: "customer",
+    mobileNumber: normalizedPhone,
+    role: "buyer",
+    status: "active",
     isActive: true,
   });
 

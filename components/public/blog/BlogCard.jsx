@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 
 function toDateText(value) {
@@ -28,11 +29,13 @@ export default function BlogCard({ blog }) {
     <article className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
       <Link href={`/blogs/${blog.slug}`} className="block">
         {blog.featuredImage ? (
-          <img
+          <Image
             src={blog.featuredImage}
             alt={blog.title}
+            width={720}
+            height={416}
+            unoptimized
             className="h-52 w-full object-cover"
-            loading="lazy"
           />
         ) : (
           <div className="h-52 w-full bg-slate-100" />

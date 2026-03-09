@@ -34,7 +34,8 @@ export default function CorporateBulkOfferSection() {
 
           <div className="flex w-full min-w-[150px] flex-col items-center justify-center md:w-auto">
             <a
-              href="//web.whatsapp.com/send?phone=918383950510&text=Hi%0A"
+              href="https://wa.me/919999999999?text=Hi%20LaptopEx"
+              data-laptopex-whatsapp-link="1"
               target="_blank"
               rel="noreferrer"
               className="mb-[10px] inline-flex w-full items-center justify-center rounded-md bg-[#006c3d] px-[15px] py-[10px] text-[16px] font-semibold text-white md:w-auto"
@@ -43,7 +44,8 @@ export default function CorporateBulkOfferSection() {
               CHAT NOW
             </a>
             <a
-              href="#enquire"
+              href="#"
+              data-laptopex-enquiry-trigger="1"
               className="inline-flex w-full items-center justify-center rounded-md border border-[#ddd] bg-white px-[15px] py-[10px] text-[16px] font-bold text-black md:w-auto"
             >
               <i className="fa-regular fa-comment-dots mr-[5px]" aria-hidden="true" />

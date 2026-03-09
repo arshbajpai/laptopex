@@ -2,6 +2,8 @@ import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import User from "@/models/User";
+import { ADMIN_ROLE_IDS, ROLE_IDS } from "@/config/user-access";
+import { PASSWORD_RULES_TEXT, isStrongPassword } from "@/utils/passwords";
 
 export async function POST(request) {
   try {
@@ -17,9 +19,20 @@ export async function POST(request) {
       );
     }
 
+    if (!isStrongPassword(password)) {
+      return NextResponse.json(
+        { success: false, message: PASSWORD_RULES_TEXT },
+        { status: 400 },
+      );
+    }
+
     await connectToDatabase();
 
-    const existingAdmin = await User.exists({ role: "admin" });
+    const existingAdmin = await User.exists({
+      role: { $in: ADMIN_ROLE_IDS },
+      isActive: { $ne: false },
+      $or: [{ status: "active" }, { status: { $exists: false } }, { status: null }],
+    });
     if (existingAdmin) {
       return NextResponse.json(
         { success: false, message: "Admin already exists." },
@@ -41,7 +54,9 @@ export async function POST(request) {
       name,
       email,
       password: hashedPassword,
-      role: "admin",
+      role: ROLE_IDS.superAdmin,
+      status: "active",
+      isActive: true,
     });
 
     return NextResponse.json(

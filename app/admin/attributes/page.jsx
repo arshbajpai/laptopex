@@ -1,95 +1,89 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import slugify from "@/utils/slugify";
 
-const PRODUCT_ATTRIBUTE_KEYS = [
-  { value: "custom", label: "Custom" },
-  { value: "processor", label: "Processor" },
-  { value: "ram", label: "RAM" },
-  { value: "storage", label: "Storage" },
-  { value: "screenSize", label: "Screen Size" },
-  { value: "generation", label: "Generation" },
+const ATTRIBUTE_TYPES = [
+  { value: "product", label: "Product Attribute" },
+  { value: "variant", label: "Variant Attribute" },
+  { value: "specification", label: "Specification Attribute" },
+];
+
+const INPUT_TYPES = [
+  { value: "dropdown", label: "Dropdown" },
+  { value: "text", label: "Text" },
+  { value: "number", label: "Number" },
 ];
 
 const INITIAL_FORM = {
   name: "",
+  code: "",
   slug: "",
   description: "",
-  productAttributeKey: "custom",
-  wpTaxonomy: "",
+  attributeType: "product",
+  inputType: "dropdown",
   useInFilter: false,
-  isActive: true,
+  sortOrder: 0,
+  status: "active",
+  wpTaxonomy: "",
   terms: [],
 };
+
+function normalizeText(value) {
+  return String(value || "").trim();
+}
 
 function createFormFromAttribute(attribute) {
   return {
     name: attribute?.name || "",
+    code: attribute?.code || "",
     slug: attribute?.slug || "",
     description: attribute?.description || "",
-    productAttributeKey: attribute?.productAttributeKey || "custom",
-    wpTaxonomy: attribute?.source?.wpTaxonomy || "",
+    attributeType: attribute?.attributeType || "product",
+    inputType: attribute?.inputType || "dropdown",
     useInFilter: Boolean(attribute?.useInFilter),
-    isActive: attribute?.isActive !== false,
+    sortOrder: Number(attribute?.sortOrder) || 0,
+    status: attribute?.status || (attribute?.isActive === false ? "inactive" : "active"),
+    wpTaxonomy: attribute?.source?.wpTaxonomy || "",
     terms: Array.isArray(attribute?.terms)
-      ? attribute.terms.map((term) => ({
-          name: term?.name || "",
-          slug: term?.slug || "",
-          source: term?.source?.wpTermId ? { wpTermId: term.source.wpTermId } : undefined,
-        }))
+      ? attribute.terms
+          .map((item) => ({
+            name: normalizeText(item?.name),
+            slug: normalizeText(item?.slug),
+          }))
+          .filter((item) => item.name && item.slug)
       : [],
   };
 }
 
-function statusBadge(attribute) {
-  if (attribute.isDeleted) {
-    return "border border-rose-200 bg-rose-100 text-rose-700";
+function statusBadgeClass(attribute) {
+  if (attribute?.isDeleted) {
+    return "border-rose-200 bg-rose-100 text-rose-700";
   }
-
-  if (attribute.isActive === false) {
-    return "border border-slate-200 bg-slate-100 text-slate-700";
-  }
-
-  return "border border-emerald-200 bg-emerald-100 text-emerald-700";
+  const status = attribute?.status || (attribute?.isActive === false ? "inactive" : "active");
+  return status === "active"
+    ? "border-emerald-200 bg-emerald-100 text-emerald-700"
+    : "border-slate-200 bg-slate-100 text-slate-700";
 }
 
-function statusText(attribute) {
-  if (attribute.isDeleted) {
+function statusLabel(attribute) {
+  if (attribute?.isDeleted) {
     return "Deleted";
   }
-
-  if (attribute.isActive === false) {
-    return "Inactive";
-  }
-
-  return "Active";
-}
-
-function toDateText(value) {
-  if (!value) {
-    return "-";
-  }
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return "-";
-  }
-
-  return date.toLocaleDateString();
+  const status = attribute?.status || (attribute?.isActive === false ? "inactive" : "active");
+  return status === "active" ? "Active" : "Inactive";
 }
 
 export default function AdminAttributesPage() {
   const [attributes, setAttributes] = useState([]);
-  const [form, setForm] = useState(INITIAL_FORM);
-  const [editingId, setEditingId] = useState("");
-  const [slugEdited, setSlugEdited] = useState(false);
-  const [termInput, setTermInput] = useState("");
-
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [rowLoadingId, setRowLoadingId] = useState("");
-
+  const [editingId, setEditingId] = useState("");
+  const [slugEdited, setSlugEdited] = useState(false);
+  const [termInput, setTermInput] = useState("");
+  const [form, setForm] = useState(INITIAL_FORM);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState("");
   const [listError, setListError] = useState("");
@@ -105,7 +99,6 @@ export default function AdminAttributesPage() {
     if (showLoader) {
       setLoading(true);
     }
-
     setListError("");
     try {
       const response = await fetch("/api/admin/attributes?includeDeleted=true", {
@@ -113,12 +106,10 @@ export default function AdminAttributesPage() {
         cache: "no-store",
       });
       const data = await response.json().catch(() => ({}));
-
       if (!response.ok) {
         setListError(data?.message || "Unable to load attributes.");
         return;
       }
-
       setAttributes(Array.isArray(data?.attributes) ? data.attributes : []);
     } catch {
       setListError("Unable to load attributes.");
@@ -142,36 +133,59 @@ export default function AdminAttributesPage() {
     setFormError("");
   }
 
-  function onNameChange(value) {
+  function setFormField(key, value) {
+    setForm((previous) => {
+      if (key === "attributeType") {
+        const nextType = value;
+        return {
+          ...previous,
+          attributeType: nextType,
+          useInFilter:
+            nextType === "specification" ? false : previous.useInFilter,
+        };
+      }
+      return { ...previous, [key]: value };
+    });
+  }
+
+  function handleNameChange(value) {
+    const nextName = normalizeText(value);
     setForm((previous) => ({
       ...previous,
       name: value,
-      slug: slugEdited ? previous.slug : slugify(value),
+      slug: slugEdited ? previous.slug : slugify(nextName),
+      code: slugEdited ? previous.code : slugify(nextName).replace(/-/g, "_"),
     }));
   }
 
-  function onSlugChange(value) {
+  function handleSlugChange(value) {
+    const normalized = slugify(value);
     setSlugEdited(true);
-    setForm((previous) => ({ ...previous, slug: slugify(value) }));
+    setForm((previous) => ({
+      ...previous,
+      slug: normalized,
+      code: previous.code || normalized.replace(/-/g, "_"),
+    }));
   }
 
-  function onFieldChange(key, value) {
-    setForm((previous) => ({ ...previous, [key]: value }));
+  function handleCodeChange(value) {
+    setSlugEdited(true);
+    setForm((previous) => ({
+      ...previous,
+      code: slugify(value).replace(/-/g, "_"),
+    }));
   }
 
   function addTerm() {
-    const normalizedName = termInput.trim();
-    if (!normalizedName) {
+    const termName = normalizeText(termInput);
+    if (!termName) {
       return;
     }
-
-    const normalizedSlug = slugify(normalizedName);
-    if (!normalizedSlug) {
+    const termSlug = slugify(termName);
+    if (!termSlug) {
       return;
     }
-
-    const duplicate = form.terms.some((term) => term.slug === normalizedSlug);
-    if (duplicate) {
+    if (form.terms.some((item) => item.slug === termSlug)) {
       setErrors((previous) => ({ ...previous, terms: "Term already exists." }));
       return;
     }
@@ -179,7 +193,7 @@ export default function AdminAttributesPage() {
     setErrors((previous) => ({ ...previous, terms: "" }));
     setForm((previous) => ({
       ...previous,
-      terms: [...previous.terms, { name: normalizedName, slug: normalizedSlug }],
+      terms: [...previous.terms, { name: termName, slug: termSlug }],
     }));
     setTermInput("");
   }
@@ -187,22 +201,24 @@ export default function AdminAttributesPage() {
   function removeTerm(slug) {
     setForm((previous) => ({
       ...previous,
-      terms: previous.terms.filter((term) => term.slug !== slug),
+      terms: previous.terms.filter((item) => item.slug !== slug),
     }));
   }
 
   function validateForm() {
     const nextErrors = {};
-    const normalizedSlug = slugify(form.slug || form.name);
-
-    if (!form.name.trim()) {
-      nextErrors.name = "Name is required.";
+    if (!normalizeText(form.name)) {
+      nextErrors.name = "Attribute name is required.";
     }
-
-    if (!normalizedSlug) {
+    if (!normalizeText(form.code)) {
+      nextErrors.code = "Attribute code is required.";
+    }
+    if (!normalizeText(form.slug || form.name)) {
       nextErrors.slug = "Slug is required.";
     }
-
+    if (form.inputType === "dropdown" && form.terms.length === 0) {
+      nextErrors.terms = "At least one value is required for dropdown type.";
+    }
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   }
@@ -216,29 +232,30 @@ export default function AdminAttributesPage() {
       return;
     }
 
-    setSaving(true);
-
     const payload = {
-      name: form.name.trim(),
+      name: normalizeText(form.name),
+      code: normalizeText(form.code),
       slug: slugify(form.slug || form.name),
-      description: form.description.trim(),
-      productAttributeKey: form.productAttributeKey,
-      source: {
-        wpTaxonomy: form.wpTaxonomy.trim().toLowerCase(),
-      },
+      description: normalizeText(form.description),
+      attributeType: form.attributeType,
+      inputType: form.inputType,
       useInFilter: Boolean(form.useInFilter),
-      isActive: Boolean(form.isActive),
-      terms: form.terms.map((term) => ({
-        name: term.name,
-        slug: term.slug,
-        ...(term.source?.wpTermId ? { source: { wpTermId: term.source.wpTermId } } : {}),
-      })),
+      sortOrder: Number(form.sortOrder) || 0,
+      status: form.status === "inactive" ? "inactive" : "active",
+      source: {
+        wpTaxonomy: normalizeText(form.wpTaxonomy).toLowerCase(),
+      },
+      terms:
+        form.inputType === "dropdown"
+          ? form.terms.map((item) => ({ name: item.name, slug: item.slug }))
+          : [],
     };
 
     if (!payload.source.wpTaxonomy) {
       delete payload.source;
     }
 
+    setSaving(true);
     const endpoint = isEditMode ? `/api/admin/attributes/${editingId}` : "/api/admin/attributes";
     const method = isEditMode ? "PUT" : "POST";
 
@@ -248,13 +265,11 @@ export default function AdminAttributesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         setFormError(data?.message || "Failed to save attribute.");
         return;
       }
-
       setSuccessMessage(isEditMode ? "Attribute updated successfully." : "Attribute created successfully.");
       resetForm();
       await loadAttributes(false);
@@ -266,40 +281,34 @@ export default function AdminAttributesPage() {
   }
 
   function handleEdit(attribute) {
-    setSuccessMessage("");
-    setFormError("");
-    setErrors({});
-    setEditingId(attribute._id);
+    setEditingId(attribute?._id || "");
     setSlugEdited(false);
     setTermInput("");
     setForm(createFormFromAttribute(attribute));
+    setErrors({});
+    setFormError("");
+    setSuccessMessage("");
   }
 
   async function handleDelete(attribute) {
-    const confirmed = window.confirm("Are you sure you want to delete this attribute?");
-    if (!confirmed) {
+    if (!window.confirm("Are you sure you want to delete this attribute?")) {
       return;
     }
-
     setRowLoadingId(attribute._id);
-    setSuccessMessage("");
     setListError("");
-
+    setSuccessMessage("");
     try {
       const response = await fetch(`/api/admin/attributes/${attribute._id}`, {
         method: "DELETE",
       });
       const data = await response.json().catch(() => ({}));
-
       if (!response.ok) {
         setListError(data?.message || "Failed to delete attribute.");
         return;
       }
-
       if (editingId === attribute._id) {
         resetForm();
       }
-
       setSuccessMessage("Attribute deleted successfully.");
       await loadAttributes(false);
     } catch {
@@ -311,9 +320,8 @@ export default function AdminAttributesPage() {
 
   async function handleRestore(attribute) {
     setRowLoadingId(attribute._id);
-    setSuccessMessage("");
     setListError("");
-
+    setSuccessMessage("");
     try {
       const response = await fetch(`/api/admin/attributes/${attribute._id}`, {
         method: "PUT",
@@ -321,12 +329,10 @@ export default function AdminAttributesPage() {
         body: JSON.stringify({ isDeleted: false }),
       });
       const data = await response.json().catch(() => ({}));
-
       if (!response.ok) {
         setListError(data?.message || "Failed to restore attribute.");
         return;
       }
-
       setSuccessMessage("Attribute restored successfully.");
       await loadAttributes(false);
     } catch {
@@ -338,40 +344,39 @@ export default function AdminAttributesPage() {
 
   return (
     <section className="space-y-5">
-      <div>
+      <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-slate-900">Attributes</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Create and manage product attributes for future product import mapping.
-        </p>
+        <Link
+          href="/admin/attributes/sets"
+          className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          Manage Attribute Sets
+        </Link>
       </div>
+      <p className="mt-1 text-sm text-slate-600">
+        Manage Product, Variant and Specification attributes for catalog and filters.
+      </p>
 
       {successMessage ? (
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
           {successMessage}
         </p>
       ) : null}
-
       {listError ? (
         <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
           {listError}
         </p>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 xl:grid-cols-[420px_1fr]">
         <form
           onSubmit={handleSubmit}
-          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:shadow-md"
+          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
         >
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-slate-900">
-              {isEditMode ? "Edit Attribute" : "Create Attribute"}
-            </h2>
+            <h2 className="text-lg font-semibold text-slate-900">{isEditMode ? "Edit Attribute" : "Create Attribute"}</h2>
             {isEditMode ? (
-              <button
-                type="button"
-                onClick={resetForm}
-                className="text-sm font-medium text-slate-600 hover:text-slate-900"
-              >
+              <button type="button" onClick={resetForm} className="text-sm font-medium text-slate-600 hover:text-slate-900">
                 Cancel
               </button>
             ) : null}
@@ -379,52 +384,146 @@ export default function AdminAttributesPage() {
 
           <div className="mt-4 space-y-4">
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Name</label>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Attribute Name</label>
               <input
                 type="text"
                 value={form.name}
-                onChange={(event) => onNameChange(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                onChange={(event) => handleNameChange(event.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               />
               {errors.name ? <p className="mt-1 text-xs text-rose-600">{errors.name}</p> : null}
             </div>
 
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Slug</label>
-              <input
-                type="text"
-                value={form.slug}
-                onChange={(event) => onSlugChange(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-              />
-              {errors.slug ? <p className="mt-1 text-xs text-rose-600">{errors.slug}</p> : null}
+            <div className="grid gap-3 md:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">Attribute Code</label>
+                <input
+                  type="text"
+                  value={form.code}
+                  onChange={(event) => handleCodeChange(event.target.value)}
+                  placeholder="display_size"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                />
+                {errors.code ? <p className="mt-1 text-xs text-rose-600">{errors.code}</p> : null}
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">Slug</label>
+                <input
+                  type="text"
+                  value={form.slug}
+                  onChange={(event) => handleSlugChange(event.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                />
+                {errors.slug ? <p className="mt-1 text-xs text-rose-600">{errors.slug}</p> : null}
+              </div>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">Attribute Type</label>
+                <select
+                  value={form.attributeType}
+                  onChange={(event) => setFormField("attributeType", event.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                >
+                  {ATTRIBUTE_TYPES.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">Input Type</label>
+                <select
+                  value={form.inputType}
+                  onChange={(event) => setFormField("inputType", event.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                >
+                  {INPUT_TYPES.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {form.inputType === "dropdown" ? (
+              <div className="rounded-xl border border-slate-200 p-4">
+                <label className="mb-2 block text-sm font-medium text-slate-700">Attribute Values</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={termInput}
+                    onChange={(event) => setTermInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        addTerm();
+                      }
+                    }}
+                    placeholder="Add value like 8GB"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={addTerm}
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Add
+                  </button>
+                </div>
+                {errors.terms ? <p className="mt-1 text-xs text-rose-600">{errors.terms}</p> : null}
+                {form.terms.length > 0 ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {form.terms.map((term) => (
+                      <span key={term.slug} className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs">
+                        {term.name}
+                        <button type="button" onClick={() => removeTerm(term.slug)} className="text-slate-500 hover:text-rose-600">
+                          x
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-slate-500">No values added yet.</p>
+                )}
+              </div>
+            ) : null}
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">Sort Order</label>
+                <input
+                  type="number"
+                  value={form.sortOrder}
+                  onChange={(event) => setFormField("sortOrder", event.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">Status</label>
+                <select
+                  value={form.status}
+                  onChange={(event) => setFormField("status", event.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Product Field Mapping</label>
-              <select
-                value={form.productAttributeKey}
-                onChange={(event) => onFieldChange("productAttributeKey", event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-              >
-                {PRODUCT_ATTRIBUTE_KEYS.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">WordPress Taxonomy</label>
+              <label className="mb-1 block text-sm font-medium text-slate-700">WordPress Taxonomy (Optional)</label>
               <input
                 type="text"
-                placeholder="pa_processor"
                 value={form.wpTaxonomy}
-                onChange={(event) => onFieldChange("wpTaxonomy", event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                onChange={(event) => setFormField("wpTaxonomy", event.target.value)}
+                placeholder="pa_processor"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               />
-              <p className="mt-1 text-xs text-slate-500">Used for future WordPress product import matching.</p>
             </div>
 
             <div>
@@ -432,94 +531,26 @@ export default function AdminAttributesPage() {
               <textarea
                 rows={3}
                 value={form.description}
-                onChange={(event) => onFieldChange("description", event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                onChange={(event) => setFormField("description", event.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
               />
             </div>
 
-            <div className="rounded-xl border border-slate-200 p-4">
-              <label className="mb-2 block text-sm font-medium text-slate-700">Terms</label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={termInput}
-                  onChange={(event) => setTermInput(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      addTerm();
-                    }
-                  }}
-                  placeholder="Enter term name"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-                />
-                <button
-                  type="button"
-                  onClick={addTerm}
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Add
-                </button>
-              </div>
-              {errors.terms ? <p className="mt-1 text-xs text-rose-600">{errors.terms}</p> : null}
-
-              {form.terms.length > 0 ? (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {form.terms.map((term) => (
-                    <span
-                      key={term.slug}
-                      className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-700"
-                    >
-                      {term.name}
-                      <button
-                        type="button"
-                        onClick={() => removeTerm(term.slug)}
-                        className="text-slate-500 hover:text-rose-600"
-                      >
-                        x
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-2 text-xs text-slate-500">No terms added yet.</p>
-              )}
-            </div>
-
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <label className="mb-3 flex items-center justify-between">
-                <span className="text-sm font-medium text-slate-700">Use In Product Filters</span>
-                <button
-                  type="button"
-                  onClick={() => onFieldChange("useInFilter", !form.useInFilter)}
-                  className={`relative h-6 w-11 rounded-full transition ${
-                    form.useInFilter ? "bg-slate-900" : "bg-slate-300"
-                  }`}
-                >
-                  <span
-                    className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition ${
-                      form.useInFilter ? "left-[22px]" : "left-0.5"
-                    }`}
-                  />
-                </button>
-              </label>
-
               <label className="flex items-center justify-between">
-                <span className="text-sm font-medium text-slate-700">Is Active</span>
-                <button
-                  type="button"
-                  onClick={() => onFieldChange("isActive", !form.isActive)}
-                  className={`relative h-6 w-11 rounded-full transition ${
-                    form.isActive ? "bg-slate-900" : "bg-slate-300"
-                  }`}
-                >
-                  <span
-                    className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition ${
-                      form.isActive ? "left-[22px]" : "left-0.5"
-                    }`}
-                  />
-                </button>
+                <span className="text-sm font-medium text-slate-700">Enable Filter</span>
+                <input
+                  type="checkbox"
+                  checked={form.useInFilter}
+                  onChange={(event) => setFormField("useInFilter", event.target.checked)}
+                  disabled={form.attributeType === "specification"}
+                />
               </label>
+              {form.attributeType === "specification" ? (
+                <p className="mt-1 text-xs text-slate-500">
+                  Specification attributes are for product details only, not filters.
+                </p>
+              ) : null}
             </div>
 
             {formError ? (
@@ -531,7 +562,7 @@ export default function AdminAttributesPage() {
             <button
               type="submit"
               disabled={saving}
-              className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+              className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
             >
               {saving ? "Saving..." : submitLabel}
             </button>
@@ -540,36 +571,19 @@ export default function AdminAttributesPage() {
 
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
           {loading ? <p className="p-6 text-sm text-slate-600">Loading attributes...</p> : null}
-
           {!loading ? (
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200 text-sm">
                 <thead className="bg-slate-50">
                   <tr>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Name
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Key
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Taxonomy
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Filter
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Terms
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Status
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Created
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Actions
-                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Name</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Code</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Type</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Input</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Filter</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Values</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Status</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -583,35 +597,19 @@ export default function AdminAttributesPage() {
                     attributes.map((attribute) => (
                       <tr key={attribute._id} className="transition-colors hover:bg-slate-50">
                         <td className="px-4 py-3 font-medium text-slate-900">{attribute.name}</td>
-                        <td className="px-4 py-3 text-slate-600">{attribute.productAttributeKey || "custom"}</td>
-                        <td className="px-4 py-3 text-slate-600">{attribute?.source?.wpTaxonomy || "-"}</td>
-                        <td className="px-4 py-3 text-slate-600">
-                          {attribute.useInFilter ? (
-                            <span className="rounded-full border border-emerald-200 bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-700">
-                              Enabled
-                            </span>
-                          ) : (
-                            <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
-                              Disabled
-                            </span>
-                          )}
-                        </td>
+                        <td className="px-4 py-3 text-slate-600">{attribute.code || "-"}</td>
+                        <td className="px-4 py-3 text-slate-600">{attribute.attributeType || "product"}</td>
+                        <td className="px-4 py-3 text-slate-600">{attribute.inputType || "dropdown"}</td>
+                        <td className="px-4 py-3 text-slate-600">{attribute.useInFilter ? "Yes" : "No"}</td>
                         <td className="px-4 py-3 text-slate-600">{Array.isArray(attribute.terms) ? attribute.terms.length : 0}</td>
                         <td className="px-4 py-3">
-                          <span
-                            className={`rounded-full px-2 py-1 text-xs font-medium ${statusBadge(attribute)}`}
-                          >
-                            {statusText(attribute)}
+                          <span className={`rounded-full border px-2 py-1 text-xs font-medium ${statusBadgeClass(attribute)}`}>
+                            {statusLabel(attribute)}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-slate-600">{toDateText(attribute.createdAt)}</td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
-                            <button
-                              type="button"
-                              onClick={() => handleEdit(attribute)}
-                              className="text-xs font-semibold text-slate-900 hover:underline"
-                            >
+                            <button type="button" onClick={() => handleEdit(attribute)} className="text-xs font-semibold text-slate-900 hover:underline">
                               Edit
                             </button>
                             {!attribute.isDeleted ? (

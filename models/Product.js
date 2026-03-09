@@ -109,6 +109,20 @@ const DEFAULT_DETAILED_DESCRIPTION_BOXES = [
 
 const variationSchema = new mongoose.Schema(
   {
+    combinationKey: { type: String, trim: true, default: "" },
+    options: {
+      type: [
+        new mongoose.Schema(
+          {
+            code: { type: String, trim: true, default: "" },
+            name: { type: String, trim: true, default: "" },
+            value: { type: String, trim: true, default: "" },
+          },
+          { _id: false, strict: true },
+        ),
+      ],
+      default: [],
+    },
     ram: { type: String, trim: true, default: "" },
     storage: { type: String, trim: true, default: "" },
     price: { type: Number, required: true, min: 0 },
@@ -125,6 +139,44 @@ const variationSchema = new mongoose.Schema(
     _id: false,
     strict: true,
   },
+);
+
+const productAttributeValueSchema = new mongoose.Schema(
+  {
+    attributeId: { type: mongoose.Schema.Types.ObjectId, ref: "Attribute", default: null },
+    code: { type: String, trim: true, default: "" },
+    name: { type: String, trim: true, default: "" },
+    value: { type: String, trim: true, default: "" },
+  },
+  { _id: false, strict: true },
+);
+
+const variantAttributeSelectionSchema = new mongoose.Schema(
+  {
+    attributeId: { type: mongoose.Schema.Types.ObjectId, ref: "Attribute", default: null },
+    code: { type: String, trim: true, default: "" },
+    name: { type: String, trim: true, default: "" },
+    values: { type: [String], default: [] },
+  },
+  { _id: false, strict: true },
+);
+
+const filterAttributeIndexSchema = new mongoose.Schema(
+  {
+    code: { type: String, trim: true, default: "", index: true },
+    name: { type: String, trim: true, default: "" },
+    values: { type: [String], default: [] },
+  },
+  { _id: false, strict: true },
+);
+
+const productImageSchema = new mongoose.Schema(
+  {
+    url: { type: String, trim: true, default: "" },
+    key: { type: String, trim: true, default: "" },
+    alt: { type: String, trim: true, default: "" },
+  },
+  { _id: false, strict: true },
 );
 
 const productSchema = new mongoose.Schema(
@@ -237,6 +289,17 @@ const productSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    categoryIds: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Category" }],
+      default: [],
+      index: true,
+    },
+    attributeSetId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "AttributeSet",
+      default: null,
+      index: true,
+    },
     brand: { type: String, trim: true, default: "", index: true },
     attributes: {
       processor: { type: String, trim: true, default: "" },
@@ -245,6 +308,11 @@ const productSchema = new mongoose.Schema(
       screenSize: { type: String, trim: true, default: "" },
       generation: { type: String, trim: true, default: "" },
     },
+    productAttributes: { type: [productAttributeValueSchema], default: [] },
+    specificationAttributes: { type: [productAttributeValueSchema], default: [] },
+    variantAttributes: { type: [variantAttributeSelectionSchema], default: [] },
+    filterAttributeIndex: { type: [filterAttributeIndexSchema], default: [] },
+    schemaAttributeIndex: { type: [productAttributeValueSchema], default: [] },
     variations: { type: [variationSchema], default: [] },
     productType: {
       type: String,
@@ -263,6 +331,7 @@ const productSchema = new mongoose.Schema(
       index: true,
     },
     images: { type: [String], default: [] },
+    imageAssets: { type: [productImageSchema], default: [] },
     featured: { type: Boolean, default: false, index: true },
     bestSeller: { type: Boolean, default: false },
     isActive: { type: Boolean, default: true, index: true },
@@ -319,6 +388,116 @@ productSchema.pre("validate", async function productPreValidate() {
   if (!this.slug) {
     this.slug = await getUniqueProductSlug(this.constructor, this.title, this._id);
   }
+
+  const nextCategoryIds = Array.isArray(this.categoryIds)
+    ? this.categoryIds
+        .map((item) => String(item || "").trim())
+        .filter(Boolean)
+    : [];
+  if (nextCategoryIds.length === 0 && this.categoryId) {
+    nextCategoryIds.push(String(this.categoryId));
+  }
+  this.categoryIds = Array.from(new Set(nextCategoryIds)).map(
+    (id) => new mongoose.Types.ObjectId(id),
+  );
+  if (this.categoryIds.length > 0) {
+    this.categoryId = this.categoryIds[0];
+  }
+
+  if (!Array.isArray(this.productAttributes)) {
+    this.productAttributes = [];
+  }
+  if (!Array.isArray(this.specificationAttributes)) {
+    this.specificationAttributes = [];
+  }
+  if (!Array.isArray(this.variations)) {
+    this.variations = [];
+  }
+  if (!Array.isArray(this.variantAttributes)) {
+    this.variantAttributes = [];
+  }
+
+  this.productAttributes = this.productAttributes
+    .map((item) => ({
+      attributeId: item?.attributeId || null,
+      code: String(item?.code || "").trim(),
+      name: String(item?.name || "").trim(),
+      value: String(item?.value || "").trim(),
+    }))
+    .filter((item) => item.code && item.value);
+
+  this.specificationAttributes = this.specificationAttributes
+    .map((item) => ({
+      attributeId: item?.attributeId || null,
+      code: String(item?.code || "").trim(),
+      name: String(item?.name || "").trim(),
+      value: String(item?.value || "").trim(),
+    }))
+    .filter((item) => item.code && item.value);
+
+  this.variantAttributes = this.variantAttributes
+    .map((item) => ({
+      attributeId: item?.attributeId || null,
+      code: String(item?.code || "").trim(),
+      name: String(item?.name || "").trim(),
+      values: Array.isArray(item?.values)
+        ? item.values.map((value) => String(value || "").trim()).filter(Boolean)
+        : [],
+    }))
+    .filter((item) => item.code && item.values.length > 0);
+
+  this.variations = this.variations.map((item) => {
+    const options = Array.isArray(item?.options)
+      ? item.options
+          .map((option) => ({
+            code: String(option?.code || "").trim(),
+            name: String(option?.name || "").trim(),
+            value: String(option?.value || "").trim(),
+          }))
+          .filter((option) => option.code && option.value)
+      : [];
+
+    const optionMap = new Map(options.map((option) => [option.code, option.value]));
+    const ram = String(item?.ram || optionMap.get("ram") || "").trim();
+    const storage = String(item?.storage || optionMap.get("storage") || optionMap.get("ssd") || "").trim();
+    const combinationKey =
+      String(item?.combinationKey || "").trim() ||
+      options.map((option) => `${option.code}:${option.value}`).join("|");
+
+    return {
+      ...item,
+      combinationKey,
+      options,
+      ram,
+      storage,
+    };
+  });
+
+  const normalizedImageAssets = Array.isArray(this.imageAssets)
+    ? this.imageAssets
+        .map((item) => ({
+          url: String(item?.url || "").trim(),
+          key: String(item?.key || "").trim(),
+          alt: String(item?.alt || "").trim(),
+        }))
+        .filter((item) => item.url)
+    : [];
+  const normalizedImagesFromAssets = normalizedImageAssets.map((item) => item.url);
+  const normalizedImages =
+    Array.isArray(this.images) && this.images.length > 0
+      ? this.images.map((item) => String(item || "").trim()).filter(Boolean)
+      : [];
+  const dedupedImages = Array.from(
+    new Set(
+      (normalizedImages.length > 0 ? normalizedImages : normalizedImagesFromAssets).filter(Boolean),
+    ),
+  );
+
+  this.images = dedupedImages;
+  this.imageAssets =
+    normalizedImageAssets.length > 0
+      ? normalizedImageAssets.filter((item, index) => dedupedImages.includes(item.url) && normalizedImageAssets.findIndex((row) => row.url === item.url) === index)
+      : dedupedImages.map((url) => ({ url, key: "", alt: "" }));
 });
 
 productSchema.index({ slug: 1 }, { unique: true });
@@ -326,5 +505,8 @@ productSchema.index({ "source.wpProductId": 1 }, { unique: true, sparse: true })
 productSchema.index({ isDeleted: 1, createdAt: -1 });
 productSchema.index({ categoryId: 1, featured: 1 });
 productSchema.index({ categoryId: 1, brand: 1 });
+productSchema.index({ categoryIds: 1, featured: 1 });
+productSchema.index({ categoryIds: 1, brand: 1 });
+productSchema.index({ "filterAttributeIndex.code": 1, "filterAttributeIndex.values": 1 });
 
 export default mongoose.models.Product || mongoose.model("Product", productSchema);

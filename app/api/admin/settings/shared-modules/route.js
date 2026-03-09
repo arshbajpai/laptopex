@@ -27,7 +27,7 @@ function handleDatabaseError(error, fallbackMessage) {
 }
 
 export async function GET(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -46,7 +46,7 @@ export async function GET(request) {
 }
 
 export async function PUT(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -67,7 +67,7 @@ export async function PUT(request) {
     const settings = await Settings.findOneAndUpdate(
       {},
       { $set: payloadResult.value },
-      { new: true, upsert: true, setDefaultsOnInsert: true },
+      { returnDocument: "after", upsert: true, setDefaultsOnInsert: true },
     ).lean();
 
     return NextResponse.json({

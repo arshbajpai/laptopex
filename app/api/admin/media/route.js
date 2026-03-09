@@ -33,8 +33,16 @@ function normalizeExtension(value) {
     .replace(/^\./, "");
 }
 
+function deriveAltFromFileName(fileName = "") {
+  return String(fileName || "")
+    .replace(/\.[a-z0-9]+$/i, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export async function GET(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -56,7 +64,7 @@ export async function GET(request) {
 
     if (search) {
       const regex = new RegExp(escapeRegex(search), "i");
-      filter.$or = [{ fileName: regex }, { key: regex }, { url: regex }, { folder: regex }];
+      filter.$or = [{ fileName: regex }, { key: regex }, { url: regex }, { folder: regex }, { alt: regex }];
     }
 
     const sort = SORT_MAP[sortKey] || SORT_MAP.latest;
@@ -87,7 +95,7 @@ export async function GET(request) {
 }
 
 export async function DELETE(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -151,3 +159,87 @@ export async function DELETE(request) {
   }
 }
 
+export async function PATCH(request) {
+  const auth = await authorizeAdminRequest(request);
+  if (auth.error) {
+    return auth.error;
+  }
+
+  try {
+    const body = await request.json();
+    const id = String(body?.id || "").trim();
+    const key = String(body?.key || "").trim();
+    const mode = String(body?.mode || "").trim().toLowerCase();
+
+    await connectToDatabase();
+
+    if (mode === "auto_alt_all") {
+      const rows = await MediaAsset.find({
+        $or: [{ alt: { $exists: false } }, { alt: "" }],
+      })
+        .select("_id fileName")
+        .lean();
+      if (rows.length === 0) {
+        return NextResponse.json({
+          success: true,
+          message: "No media assets required alt backfill.",
+          updatedCount: 0,
+        });
+      }
+
+      const bulk = rows.map((item) => ({
+        updateOne: {
+          filter: { _id: item._id },
+          update: {
+            $set: { alt: deriveAltFromFileName(item.fileName || "") },
+          },
+        },
+      }));
+      const result = await MediaAsset.bulkWrite(bulk, { ordered: false });
+      return NextResponse.json({
+        success: true,
+        message: "Alt text backfill completed.",
+        updatedCount: Number(result?.modifiedCount || 0),
+      });
+    }
+
+    const alt = String(body?.alt || "").trim();
+    if (!id && !key) {
+      return NextResponse.json(
+        { success: false, message: "id or key is required." },
+        { status: 400 },
+      );
+    }
+
+    const updated = await MediaAsset.findOneAndUpdate(
+      id ? { _id: id } : { key },
+      { $set: { alt } },
+      { returnDocument: "after" },
+    ).lean();
+
+    if (!updated) {
+      return NextResponse.json(
+        { success: false, message: "Media asset not found." },
+        { status: 404 },
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: "Media alt updated successfully.",
+      item: updated,
+    });
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return NextResponse.json(
+        { success: false, message: "Invalid JSON payload." },
+        { status: 400 },
+      );
+    }
+
+    return NextResponse.json(
+      { success: false, message: "Failed to update media asset." },
+      { status: 500 },
+    );
+  }
+}

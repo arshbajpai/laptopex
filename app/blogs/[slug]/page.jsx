@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
@@ -96,9 +97,12 @@ export default async function BlogDetailPage({ params }) {
               ) : null}
 
               {resolved.blog.featuredImage ? (
-                <img
+                <Image
                   src={resolved.blog.featuredImage}
                   alt={resolved.blog.title}
+                  width={1200}
+                  height={675}
+                  unoptimized
                   className="mt-5 h-auto w-full rounded-xl object-cover"
                 />
               ) : null}

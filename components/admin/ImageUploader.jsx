@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 
 function extractS3KeyFromUrl(url) {
@@ -25,8 +26,12 @@ export default function ImageUploader({
   title = "Upload images",
   subtitle = "PNG, JPG, WEBP up to 10MB each",
   multiple = true,
+  enableAltEditor = false,
+  enableReplace = false,
+  deleteFromStorageOnRemove = true,
 }) {
   const [uploading, setUploading] = useState(false);
+  const [replacingIndex, setReplacingIndex] = useState(-1);
   const [error, setError] = useState("");
 
   async function uploadFile(file) {
@@ -47,6 +52,7 @@ export default function ImageUploader({
     return {
       url: data.file.url,
       key: data.file.key || extractS3KeyFromUrl(data.file.url),
+      alt: data?.media?.alt || "",
     };
   }
 
@@ -85,7 +91,7 @@ export default function ImageUploader({
 
     setError("");
 
-    if (key) {
+    if (deleteFromStorageOnRemove && key) {
       const response = await fetch("/api/admin/uploads", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
@@ -100,6 +106,45 @@ export default function ImageUploader({
     }
 
     onChange((previous) => previous.filter((_, itemIndex) => itemIndex !== index));
+  }
+
+  async function handleReplace(index, event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || disabled) {
+      return;
+    }
+
+    setReplacingIndex(index);
+    setError("");
+
+    try {
+      const uploaded = await uploadFile(file);
+      onChange((previous) =>
+        previous.map((item, itemIndex) =>
+          itemIndex === index
+            ? {
+                ...item,
+                url: uploaded.url,
+                key: uploaded.key || "",
+                alt: item?.alt || uploaded.alt || "",
+              }
+            : item,
+        ),
+      );
+    } catch (replaceError) {
+      setError(replaceError?.message || "Failed to replace image.");
+    } finally {
+      setReplacingIndex(-1);
+    }
+  }
+
+  function handleAltChange(index, value) {
+    onChange((previous) =>
+      previous.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, alt: String(value || "") } : item,
+      ),
+    );
   }
 
   return (
@@ -138,21 +183,53 @@ export default function ImageUploader({
           {images.map((image, index) => (
             <div
               key={`${image.url}-${index}`}
-              className="group relative overflow-hidden rounded-xl border border-slate-200 bg-white"
+              className="group relative overflow-hidden rounded-xl border border-slate-200 bg-white p-2"
             >
-              <img
+              <Image
                 src={image.url}
                 alt={`Product ${index + 1}`}
-                className="h-32 w-full object-cover"
+                width={320}
+                height={128}
+                unoptimized
+                className="h-32 w-full rounded-lg object-cover"
               />
-              <button
-                type="button"
-                onClick={() => handleDelete(index)}
-                disabled={disabled || uploading}
-                className="absolute right-2 top-2 rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white opacity-0 transition group-hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Delete
-              </button>
+              <div className="mt-2 flex items-center gap-2">
+                {enableReplace ? (
+                  <label className="inline-flex cursor-pointer items-center rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:border-slate-400">
+                    {replacingIndex === index ? "Replacing..." : "Replace"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={disabled || uploading || replacingIndex === index}
+                      onChange={(event) => {
+                        void handleReplace(index, event);
+                      }}
+                    />
+                  </label>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => handleDelete(index)}
+                  disabled={disabled || uploading || replacingIndex === index}
+                  className="rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white transition hover:bg-black/80 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Delete
+                </button>
+              </div>
+              {enableAltEditor ? (
+                <div className="mt-2">
+                  <label className="mb-1 block text-[11px] font-medium text-slate-600">Alt Text</label>
+                  <input
+                    type="text"
+                    value={image?.alt || ""}
+                    onChange={(event) => handleAltChange(index, event.target.value)}
+                    disabled={disabled}
+                    placeholder="Describe this image"
+                    className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                  />
+                </div>
+              ) : null}
             </div>
           ))}
         </div>

@@ -2,15 +2,43 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import Category from "@/models/Category";
 import Product from "@/models/Product";
+import Redirect from "@/models/Redirect";
+import Attribute from "@/models/Attribute";
+import AttributeSet from "@/models/AttributeSet";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { buildProductPayload, isValidObjectId } from "@/utils/productPayload";
+import {
+  invalidateRedirectCache,
+  validateRedirectInput,
+} from "@/utils/seoRedirects";
+import { sanitizeDynamicProductAttributes } from "@/utils/productAttributeSanitizer";
+
+function resolveAllowedAttributeCodes(attributeSetDoc, activeAttributes = []) {
+  const selectedIds = Array.isArray(attributeSetDoc?.attributes)
+    ? attributeSetDoc.attributes.map((item) => String(item.attributeId || "")).filter(Boolean)
+    : [];
+  if (selectedIds.length === 0) {
+    return [];
+  }
+
+  const attributeById = new Map(
+    (Array.isArray(activeAttributes) ? activeAttributes : []).map((item) => [
+      String(item._id || ""),
+      String(item.code || ""),
+    ]),
+  );
+
+  return selectedIds
+    .map((id) => attributeById.get(id) || "")
+    .filter(Boolean);
+}
 
 function getProductId(params) {
   return typeof params?.id === "string" ? params.id.trim() : "";
 }
 
 export async function GET(request, { params }) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -44,7 +72,7 @@ export async function GET(request, { params }) {
 }
 
 export async function PUT(request, { params }) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -85,17 +113,72 @@ export async function PUT(request, { params }) {
       );
     }
 
-    if (payloadResult.value.categoryId) {
-      const categoryExists = await Category.exists({ _id: payloadResult.value.categoryId });
-      if (!categoryExists) {
+    if (payloadResult.value.categoryId || Array.isArray(payloadResult.value.categoryIds)) {
+      const payloadCategoryIds = Array.isArray(payloadResult.value.categoryIds)
+        ? payloadResult.value.categoryIds
+        : payloadResult.value.categoryId
+          ? [payloadResult.value.categoryId]
+          : [];
+      const categoryCount = await Category.countDocuments({
+        _id: { $in: payloadCategoryIds },
+        isDeleted: false,
+      });
+      if (categoryCount !== payloadCategoryIds.length) {
         return NextResponse.json(
-          { success: false, message: "Category not found." },
+          { success: false, message: "One or more categories were not found." },
+          { status: 404 },
+        );
+      }
+    }
+
+    if (payloadResult.value.attributeSetId) {
+      const attributeSetExists = await AttributeSet.exists({
+        _id: payloadResult.value.attributeSetId,
+        isDeleted: false,
+        isActive: true,
+      });
+      if (!attributeSetExists) {
+        return NextResponse.json(
+          { success: false, message: "Attribute set not found or inactive." },
           { status: 404 },
         );
       }
     }
 
     Object.assign(product, payloadResult.value);
+
+    const activeAttributes = await Attribute.find({
+      isDeleted: false,
+      status: "active",
+      isActive: true,
+    })
+      .select("_id code name attributeType useInFilter useInSchema status isActive isDeleted")
+      .lean();
+
+    let allowedAttributeCodes = null;
+    if (product.attributeSetId) {
+      const attributeSet = await AttributeSet.findOne({
+        _id: product.attributeSetId,
+        isDeleted: false,
+        isActive: true,
+      })
+        .select("attributes")
+        .lean();
+      allowedAttributeCodes = resolveAllowedAttributeCodes(attributeSet, activeAttributes);
+    }
+
+    const sanitizedDynamic = sanitizeDynamicProductAttributes(
+      {
+        attributes: product.attributes,
+        productAttributes: product.productAttributes,
+        specificationAttributes: product.specificationAttributes,
+        variantAttributes: product.variantAttributes,
+      },
+      activeAttributes,
+      { allowedAttributeCodes },
+    );
+    Object.assign(product, sanitizedDynamic);
+
     await product.save();
 
     return NextResponse.json({
@@ -136,7 +219,7 @@ export async function PUT(request, { params }) {
 }
 
 export async function DELETE(request, { params }) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -150,6 +233,11 @@ export async function DELETE(request, { params }) {
       );
     }
 
+    const body = await request.json().catch(() => ({}));
+    const redirectConfig = body?.redirectConfig && typeof body.redirectConfig === "object"
+      ? body.redirectConfig
+      : null;
+
     await connectToDatabase();
 
     const product = await Product.findById(id);
@@ -160,14 +248,69 @@ export async function DELETE(request, { params }) {
       );
     }
 
+    let createdRedirect = null;
+    if (redirectConfig?.createRedirect === true && product?.slug) {
+      const oldUrl = `/product/${product.slug}`;
+      const targetMode = String(redirectConfig?.targetMode || "").trim().toLowerCase();
+      const redirectType =
+        targetMode === "gone"
+          ? 410
+          : Number.parseInt(String(redirectConfig?.redirectType || "301"), 10);
+      const newUrl = redirectType === 410 ? "" : String(redirectConfig?.newUrl || "").trim();
+
+      const existingRedirect = await Redirect.findOne({ oldUrl }).select("_id").lean();
+      const validation = await validateRedirectInput(
+        {
+          oldUrl,
+          newUrl,
+          redirectType: [301, 302, 410].includes(redirectType) ? redirectType : 301,
+          status: "active",
+        },
+        { excludeId: existingRedirect?._id?.toString?.() || "" },
+      );
+
+      if (validation.errors.length > 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: validation.errors[0],
+            errors: validation.errors,
+          },
+          { status: 400 },
+        );
+      }
+
+      createdRedirect = await Redirect.findOneAndUpdate(
+        { oldUrl: validation.value.oldUrl },
+        {
+          $set: {
+            newUrl: validation.value.newUrl,
+            redirectType: validation.value.redirectType,
+            status: "active",
+          },
+          $setOnInsert: {
+            oldUrl: validation.value.oldUrl,
+            hitsCount: 0,
+            createdBy: auth.admin.id || null,
+          },
+        },
+        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
+      ).lean();
+    }
+
     if (!product.isDeleted) {
       product.isDeleted = true;
       await product.save();
     }
 
+    if (createdRedirect) {
+      invalidateRedirectCache();
+    }
+
     return NextResponse.json({
       success: true,
       message: "Product soft-deleted successfully.",
+      redirectCreated: Boolean(createdRedirect),
     });
   } catch {
     return NextResponse.json(

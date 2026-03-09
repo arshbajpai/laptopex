@@ -42,7 +42,7 @@ function toAdminAboutPageResponse(settings) {
 }
 
 export async function GET(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -58,7 +58,7 @@ export async function GET(request) {
 }
 
 export async function PUT(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -84,7 +84,7 @@ export async function PUT(request) {
           aboutPageDraftUpdatedAt: new Date(),
         },
       },
-      { new: true, upsert: true, setDefaultsOnInsert: true },
+      { returnDocument: "after", upsert: true, setDefaultsOnInsert: true },
     ).lean();
 
     return NextResponse.json({
@@ -104,7 +104,7 @@ export async function PUT(request) {
 }
 
 export async function POST(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -143,7 +143,7 @@ export async function POST(request) {
           aboutPagePublishedAt: now,
         },
       },
-      { new: true, upsert: true, setDefaultsOnInsert: true },
+      { returnDocument: "after", upsert: true, setDefaultsOnInsert: true },
     ).lean();
 
     return NextResponse.json({

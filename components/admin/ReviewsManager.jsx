@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -162,8 +163,8 @@ export default function ReviewsManager() {
                 </div>
 
                 <div className="text-right">
-                  <p className="text-xl font-bold text-slate-900">{Number(review.averageRating || 0).toFixed(1)}★</p>
-                  <p className="text-xs text-slate-500">PQ {review.ratings?.productQuality || 0} · Service {review.ratings?.service || 0} · Delivery {review.ratings?.delivery || 0} · Support {review.ratings?.support || 0}</p>
+                  <p className="text-xl font-bold text-slate-900">{Number(review.averageRating || 0).toFixed(1)}â˜…</p>
+                  <p className="text-xs text-slate-500">PQ {review.ratings?.productQuality || 0} Â· Service {review.ratings?.service || 0} Â· Delivery {review.ratings?.delivery || 0} Â· Support {review.ratings?.support || 0}</p>
                 </div>
               </div>
 
@@ -186,7 +187,14 @@ export default function ReviewsManager() {
                 <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
                   {review.images.map((item, index) => (
                     <a key={`${item.url}-${index}`} href={item.url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-lg border border-slate-200">
-                      <img src={item.url} alt={item.fileName || `review-${index + 1}`} className="h-16 w-full object-cover" loading="lazy" />
+                      <Image
+                        src={item.url}
+                        alt={item.fileName || `review-${index + 1}`}
+                        width={160}
+                        height={64}
+                        unoptimized
+                        className="h-16 w-full object-cover"
+                      />
                     </a>
                   ))}
                 </div>

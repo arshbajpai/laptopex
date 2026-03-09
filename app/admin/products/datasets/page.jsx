@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 const EMPTY_FORM = { name: "", isActive: true, productItems: [] };
 const EMPTY_FILTERS = { search: "", categoryId: "", isActive: "" };
@@ -15,6 +15,15 @@ function statusBadge(item) {
   if (item.isDeleted) return "border border-rose-200 bg-rose-100 text-rose-700";
   if (item.isActive === false) return "border border-slate-200 bg-slate-100 text-slate-700";
   return "border border-emerald-200 bg-emerald-100 text-emerald-700";
+}
+
+function resolveProductCategoryIds(product) {
+  const fromList = Array.isArray(product?.categoryIds)
+    ? product.categoryIds.map((item) => String(item || "").trim()).filter(Boolean)
+    : [];
+  if (fromList.length > 0) return Array.from(new Set(fromList));
+  const fromSingle = String(product?.categoryId || "").trim();
+  return fromSingle ? [fromSingle] : [];
 }
 
 function mapDataSetToForm(dataSet) {
@@ -57,14 +66,15 @@ export default function ProductDataSetsPage() {
     return map;
   }, [categories]);
 
-  function buildProductQuery(nextFilters = filters) {
+  const buildProductQuery = useCallback((nextFilters) => {
+    const effectiveFilters = nextFilters || EMPTY_FILTERS;
     const params = new URLSearchParams();
     params.set("limit", "50");
-    if (nextFilters.search.trim()) params.set("search", nextFilters.search.trim());
-    if (nextFilters.categoryId) params.set("categoryId", nextFilters.categoryId);
-    if (nextFilters.isActive) params.set("isActive", nextFilters.isActive);
+    if (effectiveFilters.search.trim()) params.set("search", effectiveFilters.search.trim());
+    if (effectiveFilters.categoryId) params.set("categoryId", effectiveFilters.categoryId);
+    if (effectiveFilters.isActive) params.set("isActive", effectiveFilters.isActive);
     return `/api/admin/products?${params.toString()}`;
-  }
+  }, []);
 
   async function loadDataSets(showLoader = false) {
     if (showLoader) setLoading(true);
@@ -91,12 +101,16 @@ export default function ProductDataSetsPage() {
     setCategories(Array.isArray(data?.categories) ? data.categories : []);
   }
 
-  async function loadProducts(nextFilters = filters) {
-    const response = await fetch(buildProductQuery(nextFilters), { method: "GET", cache: "no-store" });
+  const loadProducts = useCallback(async (nextFilters) => {
+    const effectiveFilters = nextFilters || EMPTY_FILTERS;
+    const response = await fetch(buildProductQuery(effectiveFilters), {
+      method: "GET",
+      cache: "no-store",
+    });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data?.message || "Failed to load products.");
     setProducts(Array.isArray(data?.products) ? data.products : []);
-  }
+  }, [buildProductQuery]);
 
   useEffect(() => {
     async function init() {
@@ -108,7 +122,7 @@ export default function ProductDataSetsPage() {
       }
     }
     init();
-  }, []);
+  }, [loadProducts]);
 
   function resetForm() {
     setForm(EMPTY_FORM);
@@ -437,7 +451,10 @@ export default function ProductDataSetsPage() {
                     <tr key={product._id} className="transition-colors hover:bg-slate-50">
                       <td className="px-4 py-3"><input type="checkbox" checked={selectedIds.includes(product._id)} onChange={() => toggleSelectProduct(product._id)} className="h-4 w-4 rounded border-slate-300" /></td>
                       <td className="px-4 py-3 text-slate-900">{product.title}</td>
-                      <td className="px-4 py-3 text-slate-600">{categoryNameMap.get(String(product.categoryId)) || "-"}</td>
+                      <td className="px-4 py-3 text-slate-600">{(() => {
+                        const names = resolveProductCategoryIds(product).map((categoryId) => categoryNameMap.get(String(categoryId)) || categoryId);
+                        return names.length > 0 ? names.join(", ") : "-";
+                      })()}</td>
                       <td className="px-4 py-3 text-slate-600">INR {product.basePrice}</td>
                     </tr>
                   ))}

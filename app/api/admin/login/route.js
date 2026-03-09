@@ -3,15 +3,34 @@ import { serialize } from "cookie";
 import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import User from "@/models/User";
+import { isAdminRole, toRoleMetadata } from "@/config/user-access";
 import { generateToken } from "@/utils/auth";
+import { consumeRateLimit } from "@/utils/rateLimit";
+import { getRequestIp } from "@/utils/requestIp";
 
-const SEVEN_DAYS_IN_SECONDS = 60 * 60 * 24 * 7;
+const ADMIN_SESSION_TIMEOUT_SECONDS = 60 * 60 * 8;
 
 export async function POST(request) {
   try {
-    const body = await request.json();
-    const email = body?.email?.toLowerCase()?.trim();
-    const password = body?.password;
+    const body = await request.json().catch(() => ({}));
+    const email = String(body?.email || "")
+      .toLowerCase()
+      .trim();
+    const password = String(body?.password || "");
+    const ip = getRequestIp(request);
+
+    const limiter = consumeRateLimit({
+      key: `admin:login:${ip}:${email || "unknown"}`,
+      limit: 8,
+      windowMs: 60_000,
+    });
+
+    if (!limiter.allowed) {
+      return NextResponse.json(
+        { success: false, message: "Too many login attempts. Please try again shortly." },
+        { status: 429, headers: { "Retry-After": String(limiter.retryAfterSeconds) } },
+      );
+    }
 
     if (!email || !password) {
       return NextResponse.json(
@@ -30,7 +49,7 @@ export async function POST(request) {
       );
     }
 
-    if (user.role !== "admin" || !user.isActive) {
+    if (!isAdminRole(user.role) || user.status === "inactive" || user.isActive === false) {
       return NextResponse.json(
         { success: false, message: "Access forbidden." },
         { status: 403 },
@@ -45,10 +64,22 @@ export async function POST(request) {
       );
     }
 
-    const token = generateToken({
-      id: user._id.toString(),
-      role: user.role,
-    });
+    const roleMeta = toRoleMetadata(user.role);
+    const token = generateToken(
+      {
+        id: user._id.toString(),
+        role: user.role,
+        roleId: roleMeta.roleId,
+        roleName: roleMeta.roleName,
+        status: user.status || "active",
+      },
+      { expiresIn: "8h" },
+    );
+
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { lastLoginAt: new Date() } },
+    );
 
     const response = NextResponse.json({
       success: true,
@@ -61,13 +92,14 @@ export async function POST(request) {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
         sameSite: "lax",
-        maxAge: SEVEN_DAYS_IN_SECONDS,
+        maxAge: ADMIN_SESSION_TIMEOUT_SECONDS,
         path: "/",
       }),
     );
 
     return response;
-  } catch {
+  } catch (error) {
+    console.error("Admin login failed:", error);
     return NextResponse.json(
       { success: false, message: "Login failed." },
       { status: 500 },

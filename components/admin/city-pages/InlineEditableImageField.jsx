@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 
 function PencilIcon() {
@@ -79,11 +80,13 @@ export default function InlineEditableImageField({
       </div>
 
       {imageUrl ? (
-        <img
+        <Image
           src={imageUrl}
           alt={label}
+          width={640}
+          height={160}
+          unoptimized
           className="mt-3 h-40 w-full rounded-lg border border-slate-200 object-cover"
-          loading="lazy"
         />
       ) : (
         <div className="mt-3 flex h-40 w-full items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-sm text-slate-500">

@@ -88,7 +88,7 @@ async function runMysqlQuery({ user, password, host, database, query }) {
 }
 
 export async function POST(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -139,7 +139,7 @@ export async function POST(request) {
     const settings = await Settings.findOneAndUpdate(
       {},
       { $set: phonePePayload },
-      { new: true, upsert: true, setDefaultsOnInsert: true },
+      { returnDocument: "after", upsert: true, setDefaultsOnInsert: true },
     ).lean();
 
     return NextResponse.json({

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   clearCart,
@@ -14,6 +14,23 @@ import {
   getPaymentMethodLabel,
   normalizePincode,
 } from "@/utils/checkoutRules";
+import {
+  LOCATION_SOURCE,
+  ensureLocationCookies,
+  fetchCityFromPincode,
+  getLocationUpdatedEventName,
+  readLocationFromCookies,
+  requestAndPersistGpsLocation,
+  saveLocationToCookies,
+} from "@/utils/locationClient";
+import {
+  dispatchCustomerAuthRequired,
+  fetchCurrentCustomer,
+  getCustomerAuthSuccessEventName,
+  getCustomerAuthUpdatedEventName,
+} from "@/utils/customerAuthClient";
+import { ensureRfidCookie } from "@/utils/rfidClient";
+import { getVisitorTrackingContext } from "@/utils/visitorTrackingClient";
 
 function formatCurrency(value) {
   const amount = Number(value) || 0;
@@ -50,6 +67,19 @@ function buildVariationLabel(variation) {
     return "";
   }
 
+  const options = Array.isArray(variation.options)
+    ? variation.options
+        .map((item) => ({
+          code: String(item?.code || "").trim(),
+          name: String(item?.name || "").trim(),
+          value: String(item?.value || "").trim(),
+        }))
+        .filter((item) => item.code && item.value)
+    : [];
+  if (options.length > 0) {
+    return options.map((item) => `${item.name || item.code}: ${item.value}`).join(" | ");
+  }
+
   const parts = [];
   if (variation.ram) {
     parts.push(variation.ram);
@@ -81,6 +111,16 @@ export default function CartPageClient() {
   const [placingOrder, setPlacingOrder] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [locationSource, setLocationSource] = useState("");
+  const [locationPromptState, setLocationPromptState] = useState("idle");
+  const [authUser, setAuthUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+
+  const ipPromptedRef = useRef(false);
+  const manualPincodeVersionRef = useRef(0);
+  const lastManualPincodeRef = useRef("");
+  const pendingCheckoutAfterLoginRef = useRef(false);
+  const submitOrderRef = useRef(() => {});
 
   useEffect(() => {
     function syncFromStorage() {
@@ -139,6 +179,145 @@ export default function CartPageClient() {
     };
   }, []);
 
+  const applyLocationToCustomer = useCallback((location, { force = false } = {}) => {
+    if (!location?.city || !location?.pincode) {
+      return;
+    }
+
+    setCustomer((previous) => ({
+      ...previous,
+      city: force || !previous.city.trim() ? location.city : previous.city,
+      pincode:
+        force || !normalizePincode(previous.pincode)
+          ? location.pincode
+          : previous.pincode,
+    }));
+    setLocationSource(location.locationSource || "");
+  }, []);
+
+  const requestExactGpsLocation = useCallback(async () => {
+    if (locationPromptState === "requesting") {
+      return;
+    }
+
+    setLocationPromptState("requesting");
+    const result = await requestAndPersistGpsLocation({ fallbackToIp: false });
+    const latest = result?.location || readLocationFromCookies();
+
+    if (latest) {
+      applyLocationToCustomer(latest, { force: true });
+    }
+
+    if (result?.resolvedFrom === LOCATION_SOURCE.gps) {
+      setLocationPromptState("granted");
+      return;
+    }
+
+    setLocationPromptState("denied");
+  }, [applyLocationToCustomer, locationPromptState]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    function syncLocationFromCookies() {
+      if (cancelled) {
+        return;
+      }
+      const location = readLocationFromCookies();
+      if (location) {
+        applyLocationToCustomer(location);
+      }
+    }
+
+    async function bootstrapLocationOnCheckout() {
+      const existing = readLocationFromCookies();
+      if (existing) {
+        applyLocationToCustomer(existing);
+        return;
+      }
+
+      const detected = await ensureLocationCookies();
+      if (!cancelled && detected) {
+        applyLocationToCustomer(detected, { force: true });
+      }
+    }
+
+    syncLocationFromCookies();
+    bootstrapLocationOnCheckout();
+    window.addEventListener(getLocationUpdatedEventName(), syncLocationFromCookies);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener(getLocationUpdatedEventName(), syncLocationFromCookies);
+    };
+  }, [applyLocationToCustomer]);
+
+  useEffect(() => {
+    if (locationSource !== LOCATION_SOURCE.ip || ipPromptedRef.current) {
+      return;
+    }
+
+    ipPromptedRef.current = true;
+    requestExactGpsLocation();
+  }, [locationSource, requestExactGpsLocation]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function syncAuth() {
+      const session = await fetchCurrentCustomer();
+      if (cancelled) {
+        return;
+      }
+      setAuthUser(session.authenticated ? session.user : null);
+      setAuthReady(true);
+    }
+
+    function onAuthUpdated(event) {
+      const detail = event?.detail || {};
+      if (detail.authenticated) {
+        setAuthUser(detail.user || null);
+        setAuthReady(true);
+        return;
+      }
+      setAuthUser(null);
+      setAuthReady(true);
+    }
+
+    function onAuthSuccess() {
+      if (!pendingCheckoutAfterLoginRef.current) {
+        return;
+      }
+      pendingCheckoutAfterLoginRef.current = false;
+      window.setTimeout(() => {
+        submitOrderRef.current();
+      }, 60);
+    }
+
+    syncAuth();
+    window.addEventListener(getCustomerAuthUpdatedEventName(), onAuthUpdated);
+    window.addEventListener(getCustomerAuthSuccessEventName(), onAuthSuccess);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener(getCustomerAuthUpdatedEventName(), onAuthUpdated);
+      window.removeEventListener(getCustomerAuthSuccessEventName(), onAuthSuccess);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authUser) {
+      return;
+    }
+
+    setCustomer((previous) => ({
+      ...previous,
+      name: previous.name.trim() ? previous.name : authUser.name || previous.name,
+      email: previous.email.trim() ? previous.email : authUser.email || previous.email,
+      phone: previous.phone.trim() ? previous.phone : authUser.phone || previous.phone,
+    }));
+  }, [authUser]);
+
   const subtotal = useMemo(
     () => items.reduce((total, item) => total + (Number(item.price) || 0) * item.quantity, 0),
     [items],
@@ -193,6 +372,61 @@ export default function CartPageClient() {
     setCustomer((previous) => ({ ...previous, [key]: value }));
   }
 
+  function handlePincodeInputChange(value) {
+    manualPincodeVersionRef.current += 1;
+    setCustomer((previous) => ({ ...previous, pincode: value }));
+  }
+
+  useEffect(() => {
+    const normalizedManualPincode = normalizePincode(customer.pincode);
+    if (!normalizedManualPincode || manualPincodeVersionRef.current === 0) {
+      return;
+    }
+    if (lastManualPincodeRef.current === normalizedManualPincode) {
+      return;
+    }
+
+    let cancelled = false;
+    const timeout = window.setTimeout(async () => {
+      const cityFromPincode = await fetchCityFromPincode(normalizedManualPincode);
+      if (cancelled) {
+        return;
+      }
+
+      let cookieCity = cityFromPincode;
+      setCustomer((previous) => {
+        if (normalizePincode(previous.pincode) !== normalizedManualPincode) {
+          return previous;
+        }
+
+        const nextCity = cityFromPincode || previous.city;
+        cookieCity = nextCity;
+        return {
+          ...previous,
+          city: nextCity,
+        };
+      });
+
+      if (cookieCity) {
+        const saved = saveLocationToCookies({
+          city: cookieCity,
+          pincode: normalizedManualPincode,
+          locationSource: LOCATION_SOURCE.manual,
+        });
+        if (saved) {
+          setLocationSource(saved.locationSource);
+        }
+      }
+
+      lastManualPincodeRef.current = normalizedManualPincode;
+    }, 450);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [customer.pincode]);
+
   function changeQuantity(index, nextQuantity) {
     const result = updateCartItemQuantity(index, nextQuantity);
     if (!result.success) {
@@ -238,6 +472,12 @@ export default function CartPageClient() {
   }
 
   function buildPlaceOrderButtonText() {
+    if (!authReady) {
+      return "Loading...";
+    }
+    if (!authUser) {
+      return "Login to Continue";
+    }
     if (!hasValidPincode) {
       return "Enter Pincode to Continue";
     }
@@ -247,7 +487,7 @@ export default function CartPageClient() {
     return "Place Order";
   }
 
-  async function placeOrder() {
+  async function submitOrder() {
     setError("");
     setSuccess("");
 
@@ -263,6 +503,7 @@ export default function CartPageClient() {
     }
 
     setPlacingOrder(true);
+    const trackingContext = getVisitorTrackingContext();
 
     const payload = {
       products: items.map((item) => ({
@@ -282,7 +523,21 @@ export default function CartPageClient() {
         pincode: normalizePincode(customer.pincode),
       },
       paymentMethod: selectedPaymentMethod,
-      createAccount,
+      createAccount: authUser ? false : createAccount,
+      rfid: ensureRfidCookie(),
+      page_url: typeof window !== "undefined" ? window.location.href : "",
+      location: {
+        city: customer.city.trim(),
+        pincode: normalizePincode(customer.pincode),
+        locationSource,
+      },
+      tracking: {
+        ...(trackingContext?.tracking || {}),
+        sessionId: trackingContext?.sessionId || "",
+        location: trackingContext?.location || {},
+        pageUrl: trackingContext?.pageUrl || "",
+        pagePath: trackingContext?.pagePath || "",
+      },
     };
 
     try {
@@ -322,6 +577,26 @@ export default function CartPageClient() {
       setPlacingOrder(false);
     }
   }
+
+  function placeOrder() {
+    if (!authReady) {
+      setError("Please wait...");
+      return;
+    }
+
+    if (!authUser) {
+      pendingCheckoutAfterLoginRef.current = true;
+      setError("Please login to continue checkout.");
+      dispatchCustomerAuthRequired({
+        mode: "login",
+        intent: "checkout-place-order",
+      });
+      return;
+    }
+
+    submitOrder();
+  }
+  submitOrderRef.current = submitOrder;
 
   function renderPaymentMethodNotice() {
     if (selectedPaymentMethod === "cod") {
@@ -466,6 +741,26 @@ export default function CartPageClient() {
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <h3 className="text-lg font-semibold text-slate-900">Customer Details</h3>
               <div className="mt-4 space-y-3">
+                {!authUser && authReady ? (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                    <p className="text-xs text-amber-900">
+                      Login required for secure checkout.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        dispatchCustomerAuthRequired({
+                          mode: "login",
+                          intent: "checkout-place-order",
+                        })
+                      }
+                      className="mt-2 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
+                    >
+                      Login / Create Account
+                    </button>
+                  </div>
+                ) : null}
+
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-700">
                     Step 1: Enter Delivery Pincode
@@ -473,7 +768,7 @@ export default function CartPageClient() {
                   <input
                     type="text"
                     value={customer.pincode}
-                    onChange={(event) => setField("pincode", event.target.value)}
+                    onChange={(event) => handlePincodeInputChange(event.target.value)}
                     placeholder="Pincode"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
                   />
@@ -483,6 +778,31 @@ export default function CartPageClient() {
                     </p>
                   ) : null}
                 </div>
+
+                {locationSource === LOCATION_SOURCE.ip ? (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                    <p className="text-xs text-amber-900">
+                      Share your exact location to get accurate delivery information.
+                    </p>
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={requestExactGpsLocation}
+                        disabled={locationPromptState === "requesting"}
+                        className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {locationPromptState === "requesting"
+                          ? "Checking..."
+                          : "Share Exact Location"}
+                      </button>
+                      {locationPromptState === "denied" ? (
+                        <p className="text-[11px] text-amber-800">
+                          Using IP based location.
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
 
                 <input
                   type="text"
@@ -567,22 +887,24 @@ export default function CartPageClient() {
                   ) : null}
                 </div>
 
-                <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={createAccount}
-                    onChange={(event) => setCreateAccount(event.target.checked)}
-                    className="mt-0.5"
-                  />
-                  <span>
-                    Create my account and send random password on email.
-                  </span>
-                </label>
+                {!authUser ? (
+                  <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={createAccount}
+                      onChange={(event) => setCreateAccount(event.target.checked)}
+                      className="mt-0.5"
+                    />
+                    <span>
+                      Create my account and send random password on email.
+                    </span>
+                  </label>
+                ) : null}
 
                 <button
                   type="button"
                   onClick={placeOrder}
-                  disabled={placingOrder || !hasValidPincode}
+                  disabled={placingOrder || !hasValidPincode || !authReady}
                   className="w-full rounded-lg bg-[#0B3C5D] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#082d45] disabled:opacity-60"
                 >
                   {placingOrder ? "Processing..." : buildPlaceOrderButtonText()}

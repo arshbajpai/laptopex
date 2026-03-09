@@ -9,7 +9,7 @@ function getAttributeId(params) {
 }
 
 export async function GET(request, { params }) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -43,7 +43,7 @@ export async function GET(request, { params }) {
 }
 
 export async function PUT(request, { params }) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -101,8 +101,17 @@ export async function PUT(request, { params }) {
     }
 
     if (error?.code === 11000) {
+      const duplicateField = Object.keys(error?.keyPattern || {})[0];
+      const message =
+        duplicateField === "slug"
+          ? "Attribute slug already exists."
+          : duplicateField === "code"
+            ? "Attribute code already exists."
+            : duplicateField === "source.wpTaxonomy"
+              ? "Attribute taxonomy already exists."
+              : "Duplicate key conflict. Please retry.";
       return NextResponse.json(
-        { success: false, message: "Attribute slug/taxonomy conflict. Please retry." },
+        { success: false, message },
         { status: 409 },
       );
     }
@@ -122,7 +131,7 @@ export async function PUT(request, { params }) {
 }
 
 export async function DELETE(request, { params }) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }

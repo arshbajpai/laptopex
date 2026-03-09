@@ -18,7 +18,7 @@ function normalizeOptionalString(value, fieldName) {
 }
 
 export async function GET(request, { params }) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -52,7 +52,7 @@ export async function GET(request, { params }) {
 }
 
 export async function PUT(request, { params }) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -137,7 +137,7 @@ export async function PUT(request, { params }) {
 
     await connectToDatabase();
 
-    const order = await Order.findByIdAndUpdate(id, { $set: update }, { new: true }).lean();
+    const order = await Order.findByIdAndUpdate(id, { $set: update }, { returnDocument: "after" }).lean();
 
     if (!order) {
       return NextResponse.json(

@@ -1,7 +1,11 @@
 import mongoose from "mongoose";
 import slugify from "./slugify";
 
-export const ATTRIBUTE_KEYS = [
+export const ATTRIBUTE_TYPES = ["product", "variant", "specification"];
+export const ATTRIBUTE_INPUT_TYPES = ["dropdown", "text", "number"];
+export const ATTRIBUTE_STATUS = ["active", "inactive"];
+
+const LEGACY_PRODUCT_ATTRIBUTE_KEYS = [
   "processor",
   "ram",
   "storage",
@@ -44,16 +48,42 @@ function normalizeNumber(value, fieldName) {
   return { value: parsed };
 }
 
-function normalizeProductAttributeKey(value) {
+function normalizeEnum(value, fieldName, values) {
+  if (typeof value !== "string") {
+    return { error: `${fieldName} must be a string.` };
+  }
+  const normalized = value.trim().toLowerCase();
+  if (!values.includes(normalized)) {
+    return { error: `${fieldName} must be one of: ${values.join(", ")}.` };
+  }
+  return { value: normalized };
+}
+
+function normalizeCode(value, fieldName = "code") {
+  if (typeof value !== "string") {
+    return { error: `${fieldName} must be a string.` };
+  }
+  const normalized = slugify(value).replace(/-/g, "_");
+  if (!normalized) {
+    return { error: `${fieldName} is required.` };
+  }
+  if (!/^[a-z0-9_]{2,64}$/.test(normalized)) {
+    return { error: `${fieldName} format is invalid.` };
+  }
+  return { value: normalized };
+}
+
+function normalizeLegacyProductKey(value) {
   if (typeof value !== "string") {
     return { error: "productAttributeKey must be a string." };
   }
 
   const normalized = value.trim();
-  if (!ATTRIBUTE_KEYS.includes(normalized)) {
-    return { error: `productAttributeKey must be one of: ${ATTRIBUTE_KEYS.join(", ")}.` };
+  if (!LEGACY_PRODUCT_ATTRIBUTE_KEYS.includes(normalized)) {
+    return {
+      error: `productAttributeKey must be one of: ${LEGACY_PRODUCT_ATTRIBUTE_KEYS.join(", ")}.`,
+    };
   }
-
   return { value: normalized };
 }
 
@@ -177,6 +207,19 @@ export function buildAttributePayload(body, { partial = false } = {}) {
     payload.slug = slugify(slugResult.value);
   }
 
+  if (body.code !== undefined || body.attributeCode !== undefined) {
+    const codeResult = normalizeCode(
+      body.code !== undefined ? body.code : body.attributeCode,
+      "attributeCode",
+    );
+    if (codeResult.error) {
+      return codeResult;
+    }
+    payload.code = codeResult.value;
+  } else if (!partial) {
+    payload.code = slugify(String(body.name || "")).replace(/-/g, "_");
+  }
+
   if (body.description !== undefined) {
     const descriptionResult = normalizeString(body.description, "description");
     if (descriptionResult.error) {
@@ -185,8 +228,24 @@ export function buildAttributePayload(body, { partial = false } = {}) {
     payload.description = descriptionResult.value;
   }
 
+  if (body.attributeType !== undefined) {
+    const typeResult = normalizeEnum(body.attributeType, "attributeType", ATTRIBUTE_TYPES);
+    if (typeResult.error) {
+      return typeResult;
+    }
+    payload.attributeType = typeResult.value;
+  }
+
+  if (body.inputType !== undefined) {
+    const inputTypeResult = normalizeEnum(body.inputType, "inputType", ATTRIBUTE_INPUT_TYPES);
+    if (inputTypeResult.error) {
+      return inputTypeResult;
+    }
+    payload.inputType = inputTypeResult.value;
+  }
+
   if (body.productAttributeKey !== undefined) {
-    const keyResult = normalizeProductAttributeKey(body.productAttributeKey);
+    const keyResult = normalizeLegacyProductKey(body.productAttributeKey);
     if (keyResult.error) {
       return keyResult;
     }
@@ -217,12 +276,35 @@ export function buildAttributePayload(body, { partial = false } = {}) {
     payload.sortOrder = sortOrderResult.value;
   }
 
-  if (body.useInFilter !== undefined) {
-    const filterResult = normalizeBoolean(body.useInFilter, "useInFilter");
+  if (body.useInFilter !== undefined || body.enableFilter !== undefined) {
+    const filterResult = normalizeBoolean(
+      body.useInFilter !== undefined ? body.useInFilter : body.enableFilter,
+      "enableFilter",
+    );
     if (filterResult.error) {
       return filterResult;
     }
     payload.useInFilter = filterResult.value;
+  }
+
+  if (body.useInSchema !== undefined || body.enableSchema !== undefined) {
+    const schemaResult = normalizeBoolean(
+      body.useInSchema !== undefined ? body.useInSchema : body.enableSchema,
+      "enableSchema",
+    );
+    if (schemaResult.error) {
+      return schemaResult;
+    }
+    payload.useInSchema = schemaResult.value;
+  }
+
+  if (body.status !== undefined) {
+    const statusResult = normalizeEnum(body.status, "status", ATTRIBUTE_STATUS);
+    if (statusResult.error) {
+      return statusResult;
+    }
+    payload.status = statusResult.value;
+    payload.isActive = statusResult.value === "active";
   }
 
   if (body.isActive !== undefined) {
@@ -231,6 +313,7 @@ export function buildAttributePayload(body, { partial = false } = {}) {
       return activeResult;
     }
     payload.isActive = activeResult.value;
+    payload.status = activeResult.value ? "active" : "inactive";
   }
 
   if (body.isDeleted !== undefined) {
@@ -243,3 +326,4 @@ export function buildAttributePayload(body, { partial = false } = {}) {
 
   return { value: payload };
 }
+

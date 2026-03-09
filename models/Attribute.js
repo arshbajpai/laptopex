@@ -9,6 +9,9 @@ const PRODUCT_ATTRIBUTE_KEYS = [
   "generation",
   "custom",
 ];
+const ATTRIBUTE_TYPES = ["product", "variant", "specification"];
+const ATTRIBUTE_INPUT_TYPES = ["dropdown", "text", "number"];
+const ATTRIBUTE_STATUS = ["active", "inactive"];
 
 const attributeTermSchema = new mongoose.Schema(
   {
@@ -27,8 +30,20 @@ const attributeTermSchema = new mongoose.Schema(
 const attributeSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
-    slug: { type: String, required: true, unique: true, index: true, trim: true },
+    slug: { type: String, required: true, trim: true },
+    code: { type: String, trim: true, lowercase: true, default: "" },
     description: { type: String, default: "" },
+    attributeType: {
+      type: String,
+      enum: ATTRIBUTE_TYPES,
+      default: "product",
+      index: true,
+    },
+    inputType: {
+      type: String,
+      enum: ATTRIBUTE_INPUT_TYPES,
+      default: "dropdown",
+    },
     productAttributeKey: {
       type: String,
       enum: PRODUCT_ATTRIBUTE_KEYS,
@@ -43,6 +58,13 @@ const attributeSchema = new mongoose.Schema(
     terms: { type: [attributeTermSchema], default: [] },
     sortOrder: { type: Number, default: 0 },
     useInFilter: { type: Boolean, default: false, index: true },
+    useInSchema: { type: Boolean, default: false, index: true },
+    status: {
+      type: String,
+      enum: ATTRIBUTE_STATUS,
+      default: "active",
+      index: true,
+    },
     isActive: { type: Boolean, default: true, index: true },
     isDeleted: { type: Boolean, default: false, index: true },
   },
@@ -74,6 +96,23 @@ attributeSchema.pre("validate", async function attributePreValidate() {
   if (!this.name) {
     return;
   }
+
+  this.code = slugify(this.code || this.slug || this.name).replace(/-/g, "_");
+  if (!this.code) {
+    this.code = "attribute";
+  }
+
+  if (typeof this.status !== "string" || !ATTRIBUTE_STATUS.includes(this.status)) {
+    this.status = this.isActive === false ? "inactive" : "active";
+  }
+  this.isActive = this.status === "active";
+
+  if (this.attributeType === "specification") {
+    this.useInFilter = false;
+  }
+
+  // Schema usage is now always enabled for all active catalog attributes.
+  this.useInSchema = true;
 
   if (this.source?.wpTaxonomy) {
     this.source.wpTaxonomy = this.source.wpTaxonomy.trim().toLowerCase();
@@ -125,8 +164,10 @@ attributeSchema.pre("validate", async function attributePreValidate() {
 
 attributeSchema.index({ slug: 1 }, { unique: true });
 attributeSchema.index({ "source.wpTaxonomy": 1 }, { unique: true, sparse: true });
+attributeSchema.index({ code: 1 }, { unique: true, sparse: true });
 attributeSchema.index({ isDeleted: 1, createdAt: -1 });
 attributeSchema.index({ isActive: 1, isDeleted: 1 });
+attributeSchema.index({ attributeType: 1, status: 1, sortOrder: 1 });
 
-export { PRODUCT_ATTRIBUTE_KEYS };
+export { PRODUCT_ATTRIBUTE_KEYS, ATTRIBUTE_TYPES, ATTRIBUTE_INPUT_TYPES, ATTRIBUTE_STATUS };
 export default mongoose.models.Attribute || mongoose.model("Attribute", attributeSchema);

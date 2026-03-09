@@ -48,7 +48,7 @@ function handleDatabaseError(error, fallbackMessage) {
 }
 
 export async function POST(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -125,7 +125,7 @@ export async function POST(request) {
 }
 
 export async function GET(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }

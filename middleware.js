@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { isAdminRole } from "@/config/user-access";
+
+const MIDDLEWARE_REDIRECT_CACHE_TTL_MS = 20 * 1000;
 
 function base64UrlDecode(base64Url) {
   const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
@@ -72,27 +75,132 @@ function redirectToLogin(request) {
   return NextResponse.redirect(loginUrl);
 }
 
+function shouldSkipSeoRedirectLookup(request) {
+  const { pathname } = request.nextUrl;
+  if (!pathname || pathname === "/" || pathname.startsWith("/admin")) {
+    return true;
+  }
+
+  if (pathname.startsWith("/api") || pathname.startsWith("/_next")) {
+    return true;
+  }
+
+  if (pathname === "/favicon.ico") {
+    return true;
+  }
+
+  if (/\.[a-zA-Z0-9]+$/.test(pathname)) {
+    return true;
+  }
+
+  const method = request.method?.toUpperCase();
+  if (method !== "GET" && method !== "HEAD") {
+    return true;
+  }
+
+  return false;
+}
+
+function getMiddlewareRedirectCache() {
+  if (!globalThis.__laptopexMiddlewareRedirectCache) {
+    globalThis.__laptopexMiddlewareRedirectCache = new Map();
+  }
+  return globalThis.__laptopexMiddlewareRedirectCache;
+}
+
+async function lookupSeoRedirect(request) {
+  const pathname = request.nextUrl.pathname;
+  if (!pathname || pathname === "/") {
+    return null;
+  }
+
+  const cache = getMiddlewareRedirectCache();
+  const cached = cache.get(pathname);
+  const now = Date.now();
+  if (cached && cached.expiresAt > now) {
+    return cached.value || null;
+  }
+
+  const lookupUrl = new URL("/api/seo/resolve", request.url);
+  lookupUrl.searchParams.set("path", pathname);
+  lookupUrl.searchParams.set("consume", "1");
+
+  try {
+    const response = await fetch(lookupUrl, {
+      method: "GET",
+      headers: {
+        "x-laptopex-seo-redirect-check": "1",
+      },
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      cache.set(pathname, { expiresAt: now + 3_000, value: null });
+      return null;
+    }
+
+    const payload = await response.json().catch(() => ({}));
+    const redirect = payload?.found ? payload?.redirect : null;
+    cache.set(pathname, {
+      expiresAt: now + MIDDLEWARE_REDIRECT_CACHE_TTL_MS,
+      value: redirect || null,
+    });
+    return redirect || null;
+  } catch {
+    cache.set(pathname, { expiresAt: now + 3_000, value: null });
+    return null;
+  }
+}
+
 export async function middleware(request) {
   const { pathname } = request.nextUrl;
 
-  if (!pathname.startsWith("/admin")) {
+  if (pathname.startsWith("/admin")) {
+    if (pathname === "/admin/login" || pathname.startsWith("/admin/login/")) {
+      return NextResponse.next();
+    }
+
+    const token = request.cookies.get("admin_token")?.value;
+    const decoded = await verifyAdminToken(token);
+
+    if (!decoded || !isAdminRole(decoded.role)) {
+      return redirectToLogin(request);
+    }
+
     return NextResponse.next();
   }
 
-  if (pathname === "/admin/login" || pathname.startsWith("/admin/login/")) {
+  if (shouldSkipSeoRedirectLookup(request)) {
     return NextResponse.next();
   }
 
-  const token = request.cookies.get("admin_token")?.value;
-  const decoded = await verifyAdminToken(token);
+  const redirectMatch = await lookupSeoRedirect(request);
+  if (redirectMatch?.redirectType === 410) {
+    return new NextResponse("Gone", {
+      status: 410,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Robots-Tag": "noindex, nofollow",
+      },
+    });
+  }
 
-  if (!decoded || decoded.role !== "admin") {
-    return redirectToLogin(request);
+  if (
+    redirectMatch &&
+    (redirectMatch.redirectType === 301 || redirectMatch.redirectType === 302) &&
+    redirectMatch.newUrl &&
+    redirectMatch.newUrl !== pathname
+  ) {
+    const targetUrl = new URL(redirectMatch.newUrl, request.url);
+    if (!targetUrl.search && request.nextUrl.search) {
+      targetUrl.search = request.nextUrl.search;
+    }
+    return NextResponse.redirect(targetUrl, redirectMatch.redirectType);
   }
 
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/admin/:path*"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\..*).*)"],
 };

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 
 function createClientId(prefix = "item") {
@@ -317,9 +318,12 @@ export default function AdminHeaderModulePage() {
           {form.logoUrl ? (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
               <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Preview</p>
-              <img
+              <Image
                 src={form.logoUrl}
                 alt="Header logo preview"
+                width={200}
+                height={40}
+                unoptimized
                 className="mt-2 h-10 w-auto object-contain"
               />
             </div>

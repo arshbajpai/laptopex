@@ -74,7 +74,7 @@ export default async function ContactPage() {
 
         <section className="bg-[#f3f5f7] px-4 py-16">
           <div className="mx-auto grid max-w-[1200px] gap-6 lg:grid-cols-[1.05fr_0.95fr]">
-            <ContactFormClient />
+            <ContactFormClient formKey="contact-page-form" />
 
             <div className="space-y-5">
               <article className="rounded-xl bg-white p-6 shadow-sm">

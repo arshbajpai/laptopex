@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import Category from "@/models/Category";
 import Product from "@/models/Product";
+import Attribute from "@/models/Attribute";
 
 const DEFAULT_LIMIT = 12;
 const MAX_LIMIT = 50;
@@ -68,6 +69,51 @@ function parseSort(sort) {
 
 function buildCaseInsensitiveExactRegex(value) {
   return new RegExp(`^${escapeRegex(value)}$`, "i");
+}
+
+function normalizeAttributeCode(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_")
+    .replace(/[^a-z0-9_]/g, "");
+}
+
+function parseDynamicAttributeFilters(searchParams) {
+  const reservedKeys = new Set([
+    "page",
+    "limit",
+    "categorySlug",
+    "brand",
+    "processor",
+    "ram",
+    "storage",
+    "search",
+    "featured",
+    "bestSeller",
+    "priceMin",
+    "priceMax",
+    "sort",
+  ]);
+
+  const filters = [];
+  for (const [key, value] of searchParams.entries()) {
+    if (!key || reservedKeys.has(key) || !value?.trim()) {
+      continue;
+    }
+    if (!key.startsWith("attr_")) {
+      continue;
+    }
+    const code = normalizeAttributeCode(key.replace(/^attr_/, ""));
+    if (!code) {
+      continue;
+    }
+    filters.push({
+      code,
+      value: value.trim(),
+    });
+  }
+  return filters;
 }
 
 function buildErrorResponse(error, fallbackMessage) {
@@ -189,6 +235,16 @@ export async function GET(request) {
     const ram = searchParams.get("ram")?.trim();
     const storage = searchParams.get("storage")?.trim();
     const search = searchParams.get("search")?.trim();
+    const dynamicAttributeFilters = parseDynamicAttributeFilters(searchParams);
+    if (processor) {
+      dynamicAttributeFilters.push({ code: "processor", value: processor });
+    }
+    if (ram) {
+      dynamicAttributeFilters.push({ code: "ram", value: ram });
+    }
+    if (storage) {
+      dynamicAttributeFilters.push({ code: "storage", value: storage });
+    }
 
     await connectToDatabase();
 
@@ -207,23 +263,81 @@ export async function GET(request) {
         });
       }
 
-      filter.categoryId = category._id;
+      if (!Array.isArray(filter.$and)) {
+        filter.$and = [];
+      }
+      filter.$and.push({
+        $or: [{ categoryId: category._id }, { categoryIds: category._id }],
+      });
     }
 
     if (brand) {
       filter.brand = buildCaseInsensitiveExactRegex(brand);
     }
 
-    if (processor) {
-      filter["attributes.processor"] = buildCaseInsensitiveExactRegex(processor);
-    }
+    if (dynamicAttributeFilters.length > 0) {
+      const attributeConditions = dynamicAttributeFilters.map((item) => {
+        const valueRegex = buildCaseInsensitiveExactRegex(item.value);
+        if (item.code === "processor") {
+          return {
+            $or: [
+              {
+                filterAttributeIndex: {
+                  $elemMatch: {
+                    code: item.code,
+                    values: valueRegex,
+                  },
+                },
+              },
+              { "attributes.processor": valueRegex },
+            ],
+          };
+        }
+        if (item.code === "ram") {
+          return {
+            $or: [
+              {
+                filterAttributeIndex: {
+                  $elemMatch: {
+                    code: item.code,
+                    values: valueRegex,
+                  },
+                },
+              },
+              { "attributes.ram": valueRegex },
+            ],
+          };
+        }
+        if (item.code === "storage" || item.code === "ssd") {
+          return {
+            $or: [
+              {
+                filterAttributeIndex: {
+                  $elemMatch: {
+                    code: item.code,
+                    values: valueRegex,
+                  },
+                },
+              },
+              { "attributes.storage": valueRegex },
+            ],
+          };
+        }
 
-    if (ram) {
-      filter["attributes.ram"] = buildCaseInsensitiveExactRegex(ram);
-    }
+        return {
+          filterAttributeIndex: {
+            $elemMatch: {
+              code: item.code,
+              values: valueRegex,
+            },
+          },
+        };
+      });
 
-    if (storage) {
-      filter["attributes.storage"] = buildCaseInsensitiveExactRegex(storage);
+      if (!filter.$and) {
+        filter.$and = [];
+      }
+      filter.$and.push(...attributeConditions);
     }
 
     if (featuredResult.value !== undefined) {
@@ -246,7 +360,11 @@ export async function GET(request) {
 
     if (search) {
       const regex = new RegExp(escapeRegex(search), "i");
-      filter.$or = [{ title: regex }, { brand: regex }];
+      if (filter.$and) {
+        filter.$and.push({ $or: [{ title: regex }, { brand: regex }] });
+      } else {
+        filter.$or = [{ title: regex }, { brand: regex }];
+      }
     }
 
     const [products, totalCount] = await Promise.all([
@@ -258,10 +376,31 @@ export async function GET(request) {
       ...filter,
     };
     delete facetFilter.brand;
-    delete facetFilter["attributes.processor"];
-    delete facetFilter["attributes.ram"];
-    delete facetFilter["attributes.storage"];
     delete facetFilter.basePrice;
+    if (Array.isArray(facetFilter.$and) && facetFilter.$and.length > 0) {
+      facetFilter.$and = facetFilter.$and.filter((condition) => {
+        if (!condition || typeof condition !== "object") {
+          return false;
+        }
+        const conditionText = JSON.stringify(condition);
+        return !conditionText.includes("filterAttributeIndex") &&
+          !conditionText.includes("attributes.processor") &&
+          !conditionText.includes("attributes.ram") &&
+          !conditionText.includes("attributes.storage");
+      });
+      if (facetFilter.$and.length === 0) {
+        delete facetFilter.$and;
+      }
+    }
+
+    const activeFilterAttributes = await Attribute.find({
+      isDeleted: false,
+      status: "active",
+      useInFilter: true,
+    })
+      .select("code name")
+      .sort({ sortOrder: 1, name: 1 })
+      .lean();
 
     const facetRows = await Product.aggregate([
       { $match: facetFilter },
@@ -279,41 +418,36 @@ export async function GET(request) {
             { $sort: { count: -1, label: 1 } },
             { $limit: 30 },
           ],
-          processors: [
-            { $match: { "attributes.processor": { $type: "string", $ne: "" } } },
+          dynamicAttributes: [
+            { $unwind: "$filterAttributeIndex" },
+            { $unwind: "$filterAttributeIndex.values" },
             {
               $group: {
-                _id: { $toLower: "$attributes.processor" },
-                label: { $first: "$attributes.processor" },
+                _id: {
+                  code: "$filterAttributeIndex.code",
+                  name: "$filterAttributeIndex.name",
+                  value: { $toLower: "$filterAttributeIndex.values" },
+                },
+                label: { $first: "$filterAttributeIndex.values" },
                 count: { $sum: 1 },
               },
             },
-            { $sort: { count: -1, label: 1 } },
-            { $limit: 30 },
-          ],
-          rams: [
-            { $match: { "attributes.ram": { $type: "string", $ne: "" } } },
+            { $sort: { "_id.code": 1, count: -1, label: 1 } },
             {
               $group: {
-                _id: { $toLower: "$attributes.ram" },
-                label: { $first: "$attributes.ram" },
-                count: { $sum: 1 },
+                _id: {
+                  code: "$_id.code",
+                  name: "$_id.name",
+                },
+                options: {
+                  $push: {
+                    value: "$_id.value",
+                    label: "$label",
+                    count: "$count",
+                  },
+                },
               },
             },
-            { $sort: { count: -1, label: 1 } },
-            { $limit: 30 },
-          ],
-          storages: [
-            { $match: { "attributes.storage": { $type: "string", $ne: "" } } },
-            {
-              $group: {
-                _id: { $toLower: "$attributes.storage" },
-                label: { $first: "$attributes.storage" },
-                count: { $sum: 1 },
-              },
-            },
-            { $sort: { count: -1, label: 1 } },
-            { $limit: 30 },
           ],
           priceRange: [
             {
@@ -330,11 +464,40 @@ export async function GET(request) {
 
     const facetPayload = facetRows?.[0] || {};
     const range = Array.isArray(facetPayload.priceRange) ? facetPayload.priceRange[0] : null;
+    const dynamicFacetMap = new Map(
+      (Array.isArray(facetPayload.dynamicAttributes) ? facetPayload.dynamicAttributes : []).map((item) => [
+        normalizeAttributeCode(item?._id?.code),
+        {
+          code: normalizeAttributeCode(item?._id?.code),
+          name: String(item?._id?.name || "").trim(),
+          options: normalizeFacetItems(item?.options),
+        },
+      ]),
+    );
+    const attributeFilters = activeFilterAttributes
+      .map((attribute) => {
+        const code = normalizeAttributeCode(attribute?.code);
+        const dynamic = dynamicFacetMap.get(code);
+        return {
+          code,
+          name: String(attribute?.name || "").trim() || code,
+          options: Array.isArray(dynamic?.options) ? dynamic.options : [],
+        };
+      })
+      .filter((item) => item.code);
+
+    const processorFacet =
+      attributeFilters.find((item) => item.code === "processor")?.options || [];
+    const ramFacet = attributeFilters.find((item) => item.code === "ram")?.options || [];
+    const storageFacet =
+      attributeFilters.find((item) => item.code === "storage" || item.code === "ssd")?.options || [];
+
     const facets = {
       brands: normalizeFacetItems(facetPayload.brands),
-      processors: normalizeFacetItems(facetPayload.processors),
-      rams: normalizeFacetItems(facetPayload.rams),
-      storages: normalizeFacetItems(facetPayload.storages),
+      processors: processorFacet,
+      rams: ramFacet,
+      storages: storageFacet,
+      attributeFilters,
       priceRange: {
         min: Number.isFinite(range?.min) ? range.min : 0,
         max: Number.isFinite(range?.max) ? range.max : 0,

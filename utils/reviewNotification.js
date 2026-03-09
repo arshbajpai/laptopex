@@ -1,4 +1,5 @@
-﻿import User from "@/models/User";
+import User from "@/models/User";
+import { ADMIN_ROLE_IDS } from "@/config/user-access";
 
 function normalizeEmailList(input) {
   return String(input || "")
@@ -13,7 +14,13 @@ async function getAdminRecipients() {
     return configured;
   }
 
-  const users = await User.find({ role: "admin", isActive: true }).select("email").lean();
+  const users = await User.find({
+    role: { $in: ADMIN_ROLE_IDS },
+    status: "active",
+    isActive: true,
+  })
+    .select("email")
+    .lean();
   const emails = users
     .map((user) => String(user?.email || "").trim().toLowerCase())
     .filter(Boolean);
@@ -42,7 +49,7 @@ export async function notifyAdminsForNewReview({ product, review }) {
     `Product URL slug: ${productSlug}`,
     `Reviewer: ${review?.name || ""} (${review?.email || ""})`,
     `Overall Rating: ${review?.averageRating || ""}`,
-    `Review Status: pending`,
+    "Review Status: pending",
     `Open Admin Panel: ${adminUrl}`,
   ];
 

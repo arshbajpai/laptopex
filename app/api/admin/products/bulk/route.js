@@ -34,7 +34,7 @@ function normalizeProductIds(value) {
 }
 
 export async function POST(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }

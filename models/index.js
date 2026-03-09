@@ -1,6 +1,7 @@
 export { default as User } from "./User";
 export { default as Category } from "./Category";
 export { default as Attribute } from "./Attribute";
+export { default as AttributeSet } from "./AttributeSet";
 export { default as Product } from "./Product";
 export { default as ProductDataSet } from "./ProductDataSet";
 export { default as Page } from "./Page";
@@ -11,3 +12,9 @@ export { default as Order } from "./Order";
 export { default as Settings } from "./Settings";
 export { default as SeoSettings } from "./SeoSettings";
 export { default as MediaAsset } from "./MediaAsset";
+export { default as VisitorSession } from "./VisitorSession";
+export { default as VisitorEvent } from "./VisitorEvent";
+export { default as CrmLead } from "./CrmLead";
+export { default as CrmConfig } from "./CrmConfig";
+export { default as Redirect } from "./Redirect";
+export { default as NotFoundLog } from "./NotFoundLog";

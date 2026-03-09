@@ -49,7 +49,8 @@ export default function CityIntroSection({
             Get a Call Back
           </a>
           <a
-            href="//web.whatsapp.com/send?phone=918383950510&text=Hi%0A"
+            href="https://wa.me/919999999999?text=Hi%20LaptopEx"
+            data-laptopex-whatsapp-link="1"
             target="_blank"
             rel="noreferrer"
             className="inline-flex rounded-md bg-[#198754] px-4 py-2.5 text-[15px] font-semibold text-white transition hover:bg-[#146c43]"

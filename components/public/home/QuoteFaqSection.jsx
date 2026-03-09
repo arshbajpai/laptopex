@@ -14,6 +14,8 @@ export default function QuoteFaqSection({ faqItems }) {
 
           <QuoteLeadForm
             radioName="lookingForFaq"
+            formKey="home-quote-faq-form"
+            source="home-quote-faq"
             formClassName="mx-auto mt-6 max-w-[420px] space-y-4"
             groupClassName="flex flex-wrap items-center gap-4 text-white sm:flex-nowrap"
           />

@@ -126,22 +126,199 @@ const DEFAULT_DETAILED_DESCRIPTION_BOXES = [
     ],
   },
 ];
+const ATTRIBUTE_TYPE_PRODUCT = "product";
+const ATTRIBUTE_TYPE_VARIANT = "variant";
+const ATTRIBUTE_TYPE_SPECIFICATION = "specification";
+const LEGACY_ATTRIBUTE_CODE_ALIAS = {
+  screensize: "display_size",
+  screen_size: "display_size",
+  standing_screen_display_size: "display_size",
+  pa_standing_screen_display_size: "display_size",
+  storage: "ssd",
+};
+const LEGACY_PRODUCT_ATTRIBUTE_CODE_MAP = {
+  processor: "processor",
+  screensize: "display_size",
+  screen_size: "display_size",
+  standing_screen_display_size: "display_size",
+  pa_standing_screen_display_size: "display_size",
+  generation: "generation",
+};
+
+function normalizeText(value) {
+  return String(value || "").trim();
+}
+
+function normalizeCategoryIds(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return Array.from(
+    new Set(
+      value
+        .map((item) => normalizeText(item))
+        .filter(Boolean),
+    ),
+  );
+}
+
+function normalizeAttributeCode(value) {
+  return normalizeText(value)
+    .toLowerCase()
+    .replace(/\s+/g, "_")
+    .replace(/[^a-z0-9_]/g, "");
+}
+
+function normalizeCanonicalAttributeCode(value) {
+  const normalized = normalizeAttributeCode(value);
+  if (!normalized) {
+    return "";
+  }
+  return LEGACY_ATTRIBUTE_CODE_ALIAS[normalized] || normalized;
+}
+
+function resolveAttributeType(attribute) {
+  const directType = normalizeText(attribute?.attributeType).toLowerCase();
+  if (
+    directType === ATTRIBUTE_TYPE_PRODUCT ||
+    directType === ATTRIBUTE_TYPE_VARIANT ||
+    directType === ATTRIBUTE_TYPE_SPECIFICATION
+  ) {
+    return directType;
+  }
+
+  const legacyKey = normalizeText(attribute?.productAttributeKey).toLowerCase();
+  if (legacyKey === "ram" || legacyKey === "storage") {
+    return ATTRIBUTE_TYPE_VARIANT;
+  }
+  return ATTRIBUTE_TYPE_PRODUCT;
+}
+
+function toAttributeDefinition(attribute) {
+  const code = normalizeAttributeCode(attribute?.code || attribute?.slug || attribute?.name);
+  if (!code) {
+    return null;
+  }
+
+  const terms = Array.isArray(attribute?.terms)
+    ? attribute.terms
+        .map((item) => normalizeText(item?.name))
+        .filter(Boolean)
+    : [];
+
+  return {
+    id: normalizeText(attribute?._id),
+    code,
+    name: normalizeText(attribute?.name) || code.replaceAll("_", " "),
+    attributeType: resolveAttributeType(attribute),
+    inputType: normalizeText(attribute?.inputType).toLowerCase() || "dropdown",
+    useInFilter: Boolean(attribute?.useInFilter),
+    useInSchema: Boolean(attribute?.useInSchema),
+    sortOrder: Number(attribute?.sortOrder) || 0,
+    status: normalizeText(attribute?.status) || (attribute?.isActive === false ? "inactive" : "active"),
+    isDeleted: Boolean(attribute?.isDeleted),
+    terms,
+  };
+}
+
+function toAttributeSetDefinition(attributeSet) {
+  const id = normalizeText(attributeSet?._id);
+  if (!id) {
+    return null;
+  }
+
+  const items = Array.isArray(attributeSet?.attributes) ? attributeSet.attributes : [];
+  return {
+    id,
+    name: normalizeText(attributeSet?.name) || "Untitled Attribute Set",
+    isActive: attributeSet?.isActive !== false,
+    isDeleted: Boolean(attributeSet?.isDeleted),
+    attributes: items
+      .map((item, index) => ({
+        attributeId: normalizeText(item?.attributeId || item?.attribute?._id),
+        sortOrder: Number(item?.sortOrder ?? index) || 0,
+      }))
+      .filter((item) => item.attributeId),
+  };
+}
+
+function mapAttributeListByCode(items = []) {
+  const map = new Map();
+  items.forEach((item) => {
+    const code = normalizeCanonicalAttributeCode(item?.code);
+    const value = normalizeText(item?.value);
+    if (!code || !value) {
+      return;
+    }
+    map.set(code, {
+      code,
+      name: normalizeText(item?.name) || code,
+      value,
+      attributeId: normalizeText(item?.attributeId),
+    });
+  });
+  return map;
+}
+
+function mapVariantSelectionsByCode(items = []) {
+  const map = new Map();
+  items.forEach((item) => {
+    const code = normalizeCanonicalAttributeCode(item?.code);
+    if (!code) {
+      return;
+    }
+    const values = Array.isArray(item?.values)
+      ? item.values.map((entry) => normalizeText(entry)).filter(Boolean)
+      : [];
+    map.set(code, {
+      code,
+      name: normalizeText(item?.name) || code,
+      values,
+      isSelected: values.length > 0,
+      attributeId: normalizeText(item?.attributeId),
+    });
+  });
+  return map;
+}
+
+function buildVariantCombinationKey(options = []) {
+  return options
+    .map((item) => `${normalizeAttributeCode(item?.code)}:${normalizeText(item?.value).toLowerCase()}`)
+    .join("|");
+}
+
+function cartesianProduct(list = []) {
+  if (!Array.isArray(list) || list.length === 0) {
+    return [];
+  }
+
+  return list.reduce(
+    (accumulator, item) => {
+      const next = [];
+      accumulator.forEach((row) => {
+        item.values.forEach((value) => {
+          next.push([
+            ...row,
+            {
+              code: item.code,
+              name: item.name,
+              value,
+            },
+          ]);
+        });
+      });
+      return next;
+    },
+    [[]],
+  );
+}
 
 function cloneDetailedBoxes() {
   return DEFAULT_DETAILED_DESCRIPTION_BOXES.map((box) => ({
     label: box.label,
     fields: box.fields.map((field) => ({ ...field })),
   }));
-}
-
-function createEmptyVariation() {
-  return {
-    ram: "",
-    storage: "",
-    sku: "",
-    price: "",
-    stockStatus: "in_stock",
-  };
 }
 
 function toNumberOrDefault(value, fallback = 0) {
@@ -164,11 +341,29 @@ function normalizeProductForForm(product) {
   const attributes = product?.attributes || {};
   const seo = product?.seo || {};
   const variations = Array.isArray(product?.variations) ? product.variations : [];
-  const images = Array.isArray(product?.images)
-    ? product.images
-        .filter((item) => typeof item === "string" && item.trim())
-        .map((url) => ({ url: url.trim() }))
+  const productAttributes = Array.isArray(product?.productAttributes) ? product.productAttributes : [];
+  const specificationAttributes = Array.isArray(product?.specificationAttributes)
+    ? product.specificationAttributes
     : [];
+  const variantAttributes = Array.isArray(product?.variantAttributes) ? product.variantAttributes : [];
+  const rawImageAssets = Array.isArray(product?.imageAssets)
+    ? product.imageAssets
+        .filter((item) => item && typeof item === "object")
+        .map((item) => ({
+          url: normalizeText(item.url),
+          key: normalizeText(item.key),
+          alt: normalizeText(item.alt),
+        }))
+        .filter((item) => item.url)
+    : [];
+  const images =
+    rawImageAssets.length > 0
+      ? rawImageAssets
+      : Array.isArray(product?.images)
+        ? product.images
+            .filter((item) => typeof item === "string" && item.trim())
+            .map((url) => ({ url: url.trim(), key: "", alt: "" }))
+        : [];
   const tags = Array.isArray(product?.tags) ? product.tags.join(", ") : "";
   const rawUspServices = Array.isArray(product?.usp?.services)
     ? product.usp.services
@@ -212,6 +407,97 @@ function normalizeProductForForm(product) {
         }))
         .filter((box) => box.label || box.fields.length > 0)
     : [];
+
+  const normalizedVariations =
+    variations.length > 0
+      ? variations.map((variation) => {
+          const options = Array.isArray(variation?.options)
+            ? variation.options
+                .map((item) => ({
+                  code: normalizeCanonicalAttributeCode(item?.code),
+                  name: normalizeText(item?.name),
+                  value: normalizeText(item?.value),
+                }))
+                .filter((item) => item.code && item.value)
+            : [];
+
+          const optionMap = new Map(options.map((item) => [item.code, item.value]));
+          const ram = normalizeText(variation?.ram || optionMap.get("ram"));
+          const storage = normalizeText(
+            variation?.storage || optionMap.get("storage") || optionMap.get("ssd"),
+          );
+
+          return {
+            combinationKey: normalizeText(variation?.combinationKey) || buildVariantCombinationKey(options),
+            options,
+            ram,
+            storage,
+            sku: normalizeText(variation?.sku),
+            price: variation?.price ?? "",
+            stockStatus: normalizeStockStatus(variation?.stockStatus, variation?.stock),
+          };
+        })
+      : [];
+
+  const legacyProductAttributeEntries = Object.entries(attributes || {})
+    .map(([legacyKey, legacyValue]) => {
+      const code =
+        LEGACY_PRODUCT_ATTRIBUTE_CODE_MAP[normalizeAttributeCode(legacyKey)] ||
+        normalizeCanonicalAttributeCode(legacyKey);
+      return {
+        code,
+        name: code.replaceAll("_", " "),
+        value: normalizeText(legacyValue),
+      };
+    })
+    .filter((item) => item.code && item.value);
+
+  const mergedProductAttributeMap = new Map();
+  legacyProductAttributeEntries.forEach((item) => mergedProductAttributeMap.set(item.code, item));
+  productAttributes.forEach((item) => {
+    const code = normalizeCanonicalAttributeCode(item?.code);
+    const value = normalizeText(item?.value);
+    if (!code || !value) {
+      return;
+    }
+    mergedProductAttributeMap.set(code, {
+      code,
+      name: normalizeText(item?.name) || code.replaceAll("_", " "),
+      value,
+      attributeId: normalizeText(item?.attributeId),
+    });
+  });
+
+  const mergedVariantSelectionMap = mapVariantSelectionsByCode(variantAttributes);
+  if (mergedVariantSelectionMap.size === 0 && normalizedVariations.length > 0) {
+    const derived = new Map();
+    normalizedVariations.forEach((variation) => {
+      const options = Array.isArray(variation.options)
+        ? variation.options
+        : [
+            { code: "ram", name: "RAM", value: variation.ram },
+            { code: "storage", name: "Storage", value: variation.storage },
+          ];
+      options.forEach((option) => {
+        const code = normalizeAttributeCode(option?.code);
+        const value = normalizeText(option?.value);
+        if (!code || !value) {
+          return;
+        }
+        const existing = derived.get(code) || {
+          code,
+          name: normalizeText(option?.name) || code.replaceAll("_", " "),
+          values: [],
+          isSelected: true,
+        };
+        if (!existing.values.includes(value)) {
+          existing.values.push(value);
+        }
+        derived.set(code, existing);
+      });
+    });
+    derived.forEach((value, key) => mergedVariantSelectionMap.set(key, value));
+  }
 
   return {
     title: product?.title || "",
@@ -271,25 +557,40 @@ function normalizeProductForForm(product) {
           ? rawDetailedDescriptionBoxes
           : cloneDetailedBoxes(),
     },
-    categoryId: product?.categoryId ? String(product.categoryId) : "",
+    attributeSetId: normalizeText(product?.attributeSetId),
+    categoryIds: (() => {
+      const fromList = normalizeCategoryIds(product?.categoryIds);
+      if (fromList.length > 0) {
+        return fromList;
+      }
+      const fromSingle = normalizeText(product?.categoryId);
+      return fromSingle ? [fromSingle] : [];
+    })(),
     brand: product?.brand || "",
     attributes: {
-      processor: attributes.processor || "",
-      ram: attributes.ram || "",
-      storage: attributes.storage || "",
-      screenSize: attributes.screenSize || "",
-      generation: attributes.generation || "",
+      processor: normalizeText(attributes.processor),
+      ram: normalizeText(attributes.ram),
+      storage: normalizeText(attributes.storage),
+      screenSize: normalizeText(attributes.screenSize),
+      generation: normalizeText(attributes.generation),
     },
-    variations:
-      variations.length > 0
-        ? variations.map((variation) => ({
-            ram: variation.ram || "",
-            storage: variation.storage || "",
-            sku: variation.sku || "",
-            price: variation.price ?? "",
-            stockStatus: normalizeStockStatus(variation.stockStatus, variation.stock),
-          }))
-        : [createEmptyVariation()],
+    productAttributes: Array.from(mergedProductAttributeMap.values()),
+    specificationAttributes: specificationAttributes
+      .map((item) => ({
+        code: normalizeCanonicalAttributeCode(item?.code),
+        name: normalizeText(item?.name),
+        value: normalizeText(item?.value),
+        attributeId: normalizeText(item?.attributeId),
+      }))
+      .filter((item) => item.code && item.value),
+    variantAttributes: Array.from(mergedVariantSelectionMap.values()).map((item) => ({
+      attributeId: normalizeText(item?.attributeId),
+      code: item.code,
+      name: normalizeText(item.name) || item.code.replaceAll("_", " "),
+      values: Array.isArray(item.values) ? item.values : [],
+      isSelected: Boolean(item.isSelected),
+    })),
+    variations: normalizedVariations.length > 0 ? normalizedVariations : [],
     basePrice: product?.basePrice ?? "",
     stockStatus: normalizeStockStatus(product?.stockStatus, product?.stock),
     images,
@@ -336,6 +637,8 @@ export default function ProductForm({ mode = "create", productId = null }) {
   const isEditMode = mode === "edit";
 
   const [categories, setCategories] = useState([]);
+  const [attributeDefinitions, setAttributeDefinitions] = useState([]);
+  const [attributeSets, setAttributeSets] = useState([]);
   const [formData, setFormData] = useState(DEFAULT_FORM_STATE);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState("");
@@ -344,6 +647,64 @@ export default function ProductForm({ mode = "create", productId = null }) {
   const [saving, setSaving] = useState(false);
   const [seoOpen, setSeoOpen] = useState(false);
   const [originalSlug, setOriginalSlug] = useState("");
+
+  const activeAttributeDefinitions = useMemo(
+    () =>
+      attributeDefinitions
+        .filter((item) => item && !item.isDeleted && item.status !== "inactive")
+        .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0)),
+    [attributeDefinitions],
+  );
+
+  const activeAttributeSets = useMemo(
+    () =>
+      attributeSets
+        .filter((item) => item && !item.isDeleted && item.isActive !== false)
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [attributeSets],
+  );
+
+  const selectedAttributeSet = useMemo(
+    () => activeAttributeSets.find((item) => item.id === formData.attributeSetId) || null,
+    [activeAttributeSets, formData.attributeSetId],
+  );
+
+  const scopedAttributeDefinitions = useMemo(() => {
+    if (activeAttributeSets.length === 0) {
+      return activeAttributeDefinitions;
+    }
+    if (!selectedAttributeSet) {
+      return [];
+    }
+
+    const sortMap = new Map(
+      (selectedAttributeSet.attributes || []).map((item) => [item.attributeId, item.sortOrder]),
+    );
+
+    return activeAttributeDefinitions
+      .filter((item) => sortMap.has(item.id))
+      .sort((a, b) => {
+        const aSort = Number(sortMap.get(a.id) ?? a.sortOrder ?? 0);
+        const bSort = Number(sortMap.get(b.id) ?? b.sortOrder ?? 0);
+        if (aSort !== bSort) {
+          return aSort - bSort;
+        }
+        return a.name.localeCompare(b.name);
+      });
+  }, [activeAttributeDefinitions, activeAttributeSets.length, selectedAttributeSet]);
+
+  const productAttributeDefinitions = useMemo(
+    () => scopedAttributeDefinitions.filter((item) => item.attributeType === ATTRIBUTE_TYPE_PRODUCT),
+    [scopedAttributeDefinitions],
+  );
+  const variantAttributeDefinitions = useMemo(
+    () => scopedAttributeDefinitions.filter((item) => item.attributeType === ATTRIBUTE_TYPE_VARIANT),
+    [scopedAttributeDefinitions],
+  );
+  const specificationAttributeDefinitions = useMemo(
+    () => scopedAttributeDefinitions.filter((item) => item.attributeType === ATTRIBUTE_TYPE_SPECIFICATION),
+    [scopedAttributeDefinitions],
+  );
 
   const titleText = useMemo(
     () => (isEditMode ? "Edit Product" : "Create Product"),
@@ -388,13 +749,41 @@ export default function ProductForm({ mode = "create", productId = null }) {
 
     async function loadPageData() {
       try {
-        const categoryResponse = await fetch("/api/admin/categories", {
-          method: "GET",
-          cache: "no-store",
-        });
-        const categoryData = await categoryResponse.json().catch(() => ({}));
+        const [categoryResponse, attributeResponse, attributeSetResponse] = await Promise.all([
+          fetch("/api/admin/categories", {
+            method: "GET",
+            cache: "no-store",
+          }),
+          fetch("/api/admin/attributes?activeOnly=true", {
+            method: "GET",
+            cache: "no-store",
+          }),
+          fetch("/api/admin/attribute-sets?activeOnly=true", {
+            method: "GET",
+            cache: "no-store",
+          }),
+        ]);
+
+        const [categoryData, attributeData, attributeSetData] = await Promise.all([
+          categoryResponse.json().catch(() => ({})),
+          attributeResponse.json().catch(() => ({})),
+          attributeSetResponse.json().catch(() => ({})),
+        ]);
+
         if (!cancelled && categoryResponse.ok && Array.isArray(categoryData.categories)) {
           setCategories(categoryData.categories);
+        }
+        if (!cancelled && attributeResponse.ok && Array.isArray(attributeData.attributes)) {
+          setAttributeDefinitions(
+            attributeData.attributes.map(toAttributeDefinition).filter(Boolean),
+          );
+        }
+        const normalizedAttributeSets =
+          attributeSetResponse.ok && Array.isArray(attributeSetData.attributeSets)
+            ? attributeSetData.attributeSets.map(toAttributeSetDefinition).filter(Boolean)
+            : [];
+        if (!cancelled && attributeSetResponse.ok) {
+          setAttributeSets(normalizedAttributeSets);
         }
 
         if (isEditMode && productId) {
@@ -412,10 +801,127 @@ export default function ProductForm({ mode = "create", productId = null }) {
           }
 
           if (!cancelled) {
-            setFormData(normalizeProductForForm(productData.product));
+            const normalizedProduct = normalizeProductForForm(productData.product);
+            const normalizedDefinitions =
+              attributeResponse.ok && Array.isArray(attributeData.attributes)
+                ? attributeData.attributes.map(toAttributeDefinition).filter(Boolean)
+                : [];
+            const activeDefinitions = normalizedDefinitions
+              .filter((item) => item && !item.isDeleted && item.status !== "inactive")
+              .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0));
+
+            const activeSets = normalizedAttributeSets
+              .filter((item) => item && !item.isDeleted && item.isActive !== false)
+              .sort((a, b) => a.name.localeCompare(b.name));
+            const selectedSetId =
+              normalizedProduct.attributeSetId ||
+              (activeSets.length > 0 ? activeSets[0]?.id : "") ||
+              "";
+            const selectedSet =
+              activeSets.find((item) => item.id === selectedSetId) || null;
+            const sortMap = new Map(
+              (selectedSet?.attributes || []).map((item) => [item.attributeId, item.sortOrder]),
+            );
+            const scopedDefinitions =
+              activeSets.length === 0
+                ? activeDefinitions
+                : selectedSet
+                  ? activeDefinitions
+                      .filter((item) => sortMap.has(item.id))
+                      .sort((a, b) => {
+                        const aSort = Number(sortMap.get(a.id) ?? a.sortOrder ?? 0);
+                        const bSort = Number(sortMap.get(b.id) ?? b.sortOrder ?? 0);
+                        if (aSort !== bSort) {
+                          return aSort - bSort;
+                        }
+                        return a.name.localeCompare(b.name);
+                      })
+                  : [];
+
+            const productDefs = scopedDefinitions.filter(
+              (item) => item.attributeType === ATTRIBUTE_TYPE_PRODUCT,
+            );
+            const variantDefs = scopedDefinitions.filter(
+              (item) => item.attributeType === ATTRIBUTE_TYPE_VARIANT,
+            );
+            const specDefs = scopedDefinitions.filter(
+              (item) => item.attributeType === ATTRIBUTE_TYPE_SPECIFICATION,
+            );
+
+            const currentProductMap = mapAttributeListByCode(
+              normalizedProduct.productAttributes || [],
+            );
+            const currentSpecMap = mapAttributeListByCode(
+              normalizedProduct.specificationAttributes || [],
+            );
+            const currentVariantMap = mapVariantSelectionsByCode(
+              normalizedProduct.variantAttributes || [],
+            );
+
+            const mergedProductAttributes = productDefs.map((definition) => {
+              const existing = currentProductMap.get(definition.code);
+              return {
+                attributeId: definition.id || existing?.attributeId || "",
+                code: definition.code,
+                name: definition.name,
+                value: existing?.value || "",
+              };
+            });
+
+            const mergedSpecAttributes = specDefs.map((definition) => {
+              const existing = currentSpecMap.get(definition.code);
+              return {
+                attributeId: definition.id || existing?.attributeId || "",
+                code: definition.code,
+                name: definition.name,
+                value: existing?.value || "",
+              };
+            });
+
+            const mergedVariantAttributes = variantDefs.map((definition) => {
+              const existing = currentVariantMap.get(definition.code);
+              return {
+                attributeId: definition.id || existing?.attributeId || "",
+                code: definition.code,
+                name: definition.name,
+                values: existing?.values || [],
+                isSelected: Boolean(existing?.isSelected || (existing?.values || []).length > 0),
+              };
+            });
+
+            const hasVariantDefinitions = mergedVariantAttributes.some(
+              (row) => row.isSelected && row.values.length > 0,
+            );
+            const mergedVariations = hasVariantDefinitions
+              ? generateVariationRows(
+                  normalizedProduct.variations || [],
+                  mergedVariantAttributes,
+                  normalizedProduct.basePrice,
+                )
+              : [];
+
+            setFormData({
+              ...normalizedProduct,
+              attributeSetId: selectedSetId,
+              productAttributes: mergedProductAttributes,
+              specificationAttributes: mergedSpecAttributes,
+              variantAttributes: mergedVariantAttributes,
+              variations: mergedVariations,
+            });
             setOriginalSlug(
               typeof productData.product?.slug === "string" ? productData.product.slug : "",
             );
+          }
+        }
+        if (!cancelled && !isEditMode) {
+          const activeSets = normalizedAttributeSets
+            .filter((item) => item && !item.isDeleted && item.isActive !== false)
+            .sort((a, b) => a.name.localeCompare(b.name));
+          if (activeSets.length > 0) {
+            setFormData((previous) => ({
+              ...previous,
+              attributeSetId: previous.attributeSetId || activeSets[0].id,
+            }));
           }
         }
       } catch {
@@ -484,6 +990,146 @@ export default function ProductForm({ mode = "create", productId = null }) {
 
       next[path] = value;
       return next;
+    });
+  }
+
+  function buildMergedAttributeRows(definitions, currentRows = []) {
+    const currentMap = mapAttributeListByCode(currentRows);
+    return definitions.map((definition) => {
+      const existing = currentMap.get(definition.code);
+      return {
+        attributeId: definition.id || existing?.attributeId || "",
+        code: definition.code,
+        name: definition.name,
+        value: existing?.value || "",
+      };
+    });
+  }
+
+  function buildMergedVariantSelections(definitions, currentRows = []) {
+    const currentMap = mapVariantSelectionsByCode(currentRows);
+    return definitions.map((definition) => {
+      const existing = currentMap.get(definition.code);
+      return {
+        attributeId: definition.id || existing?.attributeId || "",
+        code: definition.code,
+        name: definition.name,
+        values: existing?.values || [],
+        isSelected: Boolean(existing?.isSelected || (existing?.values || []).length > 0),
+      };
+    });
+  }
+
+  function generateVariationRows(previousRows, variantRows, basePrice) {
+    const selected = variantRows
+      .filter((row) => row.isSelected)
+      .map((row) => ({
+        ...row,
+        values: Array.isArray(row.values) ? row.values.filter(Boolean) : [],
+      }))
+      .filter((row) => row.values.length > 0);
+
+    if (selected.length === 0) {
+      return [];
+    }
+
+    const matrix = cartesianProduct(selected);
+    const previousMap = new Map(
+      (Array.isArray(previousRows) ? previousRows : []).map((row) => {
+        const options = Array.isArray(row?.options)
+          ? row.options
+              .map((item) => ({
+                code: normalizeAttributeCode(item?.code),
+                name: normalizeText(item?.name),
+                value: normalizeText(item?.value),
+              }))
+              .filter((item) => item.code && item.value)
+          : [];
+        const key = normalizeText(row?.combinationKey) || buildVariantCombinationKey(options);
+        return [key, row];
+      }),
+    );
+
+    return matrix.map((options) => {
+      const normalizedOptions = options.map((option) => ({
+        code: normalizeAttributeCode(option.code),
+        name: normalizeText(option.name) || normalizeAttributeCode(option.code).replaceAll("_", " "),
+        value: normalizeText(option.value),
+      }));
+      const combinationKey = buildVariantCombinationKey(normalizedOptions);
+      const previous = previousMap.get(combinationKey);
+      const optionMap = new Map(normalizedOptions.map((item) => [item.code, item.value]));
+      const ramValue = optionMap.get("ram") || "";
+      const storageValue = optionMap.get("storage") || optionMap.get("ssd") || "";
+
+      return {
+        combinationKey,
+        options: normalizedOptions,
+        ram: ramValue,
+        storage: storageValue,
+        sku: normalizeText(previous?.sku),
+        price:
+          previous?.price !== undefined && previous?.price !== null
+            ? previous.price
+            : toNumberOrDefault(basePrice, 0),
+        stockStatus: normalizeStockStatus(previous?.stockStatus),
+      };
+    });
+  }
+
+  function updateProductAttributeValue(code, value) {
+    setFormData((previous) => ({
+      ...previous,
+      productAttributes: (previous.productAttributes || []).map((item) =>
+        item.code === code ? { ...item, value } : item,
+      ),
+    }));
+  }
+
+  function updateSpecificationAttributeValue(code, value) {
+    setFormData((previous) => ({
+      ...previous,
+      specificationAttributes: (previous.specificationAttributes || []).map((item) =>
+        item.code === code ? { ...item, value } : item,
+      ),
+    }));
+  }
+
+  function setVariantAttributeSelected(code, isSelected) {
+    setFormData((previous) => {
+      const nextVariantAttributes = (previous.variantAttributes || []).map((row) =>
+        row.code === code
+          ? { ...row, isSelected, values: isSelected ? row.values : [] }
+          : row,
+      );
+      return {
+        ...previous,
+        variantAttributes: nextVariantAttributes,
+        variations: generateVariationRows(previous.variations, nextVariantAttributes, previous.basePrice),
+      };
+    });
+  }
+
+  function updateVariantAttributeValues(code, values) {
+    setFormData((previous) => {
+      const cleanValues = Array.isArray(values)
+        ? values.map((entry) => normalizeText(entry)).filter(Boolean)
+        : [];
+      const nextVariantAttributes = (previous.variantAttributes || []).map((row) =>
+        row.code === code
+          ? {
+              ...row,
+              values: cleanValues,
+              isSelected: cleanValues.length > 0 || row.isSelected,
+            }
+          : row,
+      );
+
+      return {
+        ...previous,
+        variantAttributes: nextVariantAttributes,
+        variations: generateVariationRows(previous.variations, nextVariantAttributes, previous.basePrice),
+      };
     });
   }
 
@@ -724,8 +1370,17 @@ export default function ProductForm({ mode = "create", productId = null }) {
   function setImageList(updater) {
     setFormData((previous) => {
       const currentImages = previous.images || [];
-      const updatedImages =
+      const updatedImagesRaw =
         typeof updater === "function" ? updater(currentImages) : updater;
+      const updatedImages = Array.isArray(updatedImagesRaw)
+        ? updatedImagesRaw
+            .map((item) => ({
+              url: normalizeText(item?.url),
+              key: normalizeText(item?.key),
+              alt: normalizeText(item?.alt),
+            }))
+            .filter((item) => item.url)
+        : [];
       return {
         ...previous,
         images: updatedImages,
@@ -747,22 +1402,39 @@ export default function ProductForm({ mode = "create", productId = null }) {
     });
   }
 
-  function addVariationRow() {
-    setFormData((previous) => ({
-      ...previous,
-      variations: [...previous.variations, createEmptyVariation()],
-    }));
-  }
-
-  function removeVariationRow(index) {
+  useEffect(() => {
     setFormData((previous) => {
-      const nextVariations = previous.variations.filter((_, row) => row !== index);
+      const nextProductAttributes = buildMergedAttributeRows(
+        productAttributeDefinitions,
+        previous.productAttributes || [],
+      );
+      const nextSpecificationAttributes = buildMergedAttributeRows(
+        specificationAttributeDefinitions,
+        previous.specificationAttributes || [],
+      );
+      const nextVariantAttributes = buildMergedVariantSelections(
+        variantAttributeDefinitions,
+        previous.variantAttributes || [],
+      );
+
+      const hasVariantDefinitions = nextVariantAttributes.some((row) => row.isSelected && row.values.length > 0);
+      const nextVariations = hasVariantDefinitions
+        ? generateVariationRows(previous.variations, nextVariantAttributes, previous.basePrice)
+        : [];
+
       return {
         ...previous,
-        variations: nextVariations.length > 0 ? nextVariations : [createEmptyVariation()],
+        productAttributes: nextProductAttributes,
+        specificationAttributes: nextSpecificationAttributes,
+        variantAttributes: nextVariantAttributes,
+        variations: nextVariations,
       };
     });
-  }
+  }, [
+    productAttributeDefinitions,
+    specificationAttributeDefinitions,
+    variantAttributeDefinitions,
+  ]);
 
   function validateForm() {
     const nextErrors = {};
@@ -774,28 +1446,32 @@ export default function ProductForm({ mode = "create", productId = null }) {
     if (formData.slug.trim() && !normalizedManualSlug) {
       nextErrors.slug = "Slug format is invalid.";
     }
-    if (!formData.categoryId) {
-      nextErrors.categoryId = "Category is required.";
+    if (!Array.isArray(formData.categoryIds) || formData.categoryIds.length === 0) {
+      nextErrors.categoryIds = "At least one category is required.";
+    }
+    if (activeAttributeSets.length > 0 && !formData.attributeSetId) {
+      nextErrors.attributeSetId = "Attribute set is required.";
     }
     if (formData.basePrice === "" || Number.isNaN(Number(formData.basePrice))) {
       nextErrors.basePrice = "Base price is required.";
     }
 
-    formData.variations.forEach((variation, index) => {
-      const hasAnyValue =
-        variation.ram ||
-        variation.storage ||
-        variation.sku ||
-        variation.price !== "";
+    const selectedVariantCount = (formData.variantAttributes || []).filter(
+      (item) => item.isSelected && Array.isArray(item.values) && item.values.length > 0,
+    ).length;
 
-      if (!hasAnyValue) {
+    if (selectedVariantCount > 0 && (!Array.isArray(formData.variations) || formData.variations.length === 0)) {
+      nextErrors.variations = "Please select at least one value for each selected variant attribute.";
+    }
+
+    (Array.isArray(formData.variations) ? formData.variations : []).forEach((variation, index) => {
+      const hasOptions = Array.isArray(variation?.options) && variation.options.length > 0;
+      if (!hasOptions) {
         return;
       }
-
       if (variation.price === "" || Number.isNaN(Number(variation.price))) {
         nextErrors[`variation_price_${index}`] = "Variation price is required.";
       }
-
     });
 
     setErrors(nextErrors);
@@ -813,23 +1489,158 @@ export default function ProductForm({ mode = "create", productId = null }) {
 
     setSaving(true);
 
-    const filteredVariations = formData.variations
-      .filter(
-        (variation) =>
-          variation.ram ||
-          variation.storage ||
-          variation.sku ||
-          variation.price !== "",
-      )
-      .map((variation) => ({
-        ram: variation.ram.trim(),
-        storage: variation.storage.trim(),
-        sku: variation.sku.trim(),
-        price: toNumberOrDefault(variation.price, 0),
-        stockStatus: normalizeStockStatus(variation.stockStatus),
-        stock: normalizeStockStatus(variation.stockStatus) === "in_stock" ? 1 : 0,
-      }));
+    const filteredVariations = (Array.isArray(formData.variations) ? formData.variations : [])
+      .filter((variation) => Array.isArray(variation.options) && variation.options.length > 0)
+      .map((variation) => {
+        const options = variation.options
+          .map((option) => ({
+            code: normalizeCanonicalAttributeCode(option?.code),
+            name: normalizeText(option?.name) || normalizeCanonicalAttributeCode(option?.code),
+            value: normalizeText(option?.value),
+          }))
+          .filter((option) => option.code && option.value);
+        const optionMap = new Map(options.map((item) => [item.code, item.value]));
+        const stockStatus = normalizeStockStatus(variation.stockStatus);
+        return {
+          combinationKey:
+            normalizeText(variation.combinationKey) || buildVariantCombinationKey(options),
+          options,
+          ram: normalizeText(variation.ram || optionMap.get("ram")),
+          storage: normalizeText(
+            variation.storage || optionMap.get("storage") || optionMap.get("ssd"),
+          ),
+          sku: normalizeText(variation.sku),
+          price: toNumberOrDefault(variation.price, 0),
+          stockStatus,
+          stock: stockStatus === "in_stock" ? 1 : 0,
+        };
+      });
+
+    const productDefinitionMap = new Map(
+      productAttributeDefinitions.map((item) => [item.code, item]),
+    );
+    const specificationDefinitionMap = new Map(
+      specificationAttributeDefinitions.map((item) => [item.code, item]),
+    );
+    const variantDefinitionMap = new Map(
+      variantAttributeDefinitions.map((item) => [item.code, item]),
+    );
+
+    const productAttributesPayload = (formData.productAttributes || [])
+      .map((item) => ({
+        attributeId: normalizeText(item?.attributeId) || undefined,
+        code: normalizeCanonicalAttributeCode(item?.code),
+        name: normalizeText(item?.name) || normalizeCanonicalAttributeCode(item?.code),
+        value: normalizeText(item?.value),
+      }))
+      .filter((item) => item.code && item.value && productDefinitionMap.has(item.code))
+      .map((item) => {
+        const definition = productDefinitionMap.get(item.code);
+        return {
+          ...item,
+          attributeId: item.attributeId || definition?.id || undefined,
+          name: definition?.name || item.name,
+        };
+      });
+
+    const specificationAttributesPayload = (formData.specificationAttributes || [])
+      .map((item) => ({
+        attributeId: normalizeText(item?.attributeId) || undefined,
+        code: normalizeCanonicalAttributeCode(item?.code),
+        name: normalizeText(item?.name) || normalizeCanonicalAttributeCode(item?.code),
+        value: normalizeText(item?.value),
+      }))
+      .filter((item) => item.code && item.value && specificationDefinitionMap.has(item.code))
+      .map((item) => {
+        const definition = specificationDefinitionMap.get(item.code);
+        return {
+          ...item,
+          attributeId: item.attributeId || definition?.id || undefined,
+          name: definition?.name || item.name,
+        };
+      });
+
+    const variantAttributesPayload = (formData.variantAttributes || [])
+      .filter((item) => item.isSelected)
+      .map((item) => ({
+        attributeId: normalizeText(item?.attributeId) || undefined,
+        code: normalizeCanonicalAttributeCode(item?.code),
+        name: normalizeText(item?.name) || normalizeCanonicalAttributeCode(item?.code),
+        values: Array.isArray(item?.values)
+          ? item.values.map((value) => normalizeText(value)).filter(Boolean)
+          : [],
+      }))
+      .filter((item) => item.code && item.values.length > 0 && variantDefinitionMap.has(item.code))
+      .map((item) => {
+        const definition = variantDefinitionMap.get(item.code);
+        return {
+          ...item,
+          attributeId: item.attributeId || definition?.id || undefined,
+          name: definition?.name || item.name,
+          values: Array.from(new Set(item.values)),
+        };
+      });
+
+    const attributeDefinitionMap = new Map(
+      activeAttributeDefinitions.map((item) => [item.code, item]),
+    );
+    const filterIndexMap = new Map();
+    const schemaIndex = [];
+
+    productAttributesPayload.forEach((item) => {
+      const definition = attributeDefinitionMap.get(item.code);
+      if (definition?.useInFilter) {
+        filterIndexMap.set(item.code, {
+          code: item.code,
+          name: item.name,
+          values: [item.value],
+        });
+      }
+      schemaIndex.push({
+        attributeId: item.attributeId,
+        code: item.code,
+        name: item.name,
+        value: item.value,
+      });
+    });
+
+    variantAttributesPayload.forEach((item) => {
+      const definition = attributeDefinitionMap.get(item.code);
+      if (definition?.useInFilter) {
+        filterIndexMap.set(item.code, {
+          code: item.code,
+          name: item.name,
+          values: item.values,
+        });
+      }
+      schemaIndex.push({
+        attributeId: item.attributeId,
+        code: item.code,
+        name: item.name,
+        value: item.values.join(", "),
+      });
+    });
+
+    specificationAttributesPayload.forEach((item) => {
+      schemaIndex.push({
+        attributeId: item.attributeId,
+        code: item.code,
+        name: item.name,
+        value: item.value,
+      });
+    });
+
+    const filterAttributeIndex = Array.from(filterIndexMap.values());
+    const legacyAttributeMap = {};
+    productAttributesPayload.forEach((item) => {
+      legacyAttributeMap[item.code] = item.value;
+    });
+    const firstRamAttribute = variantAttributesPayload.find((item) => item.code === "ram");
+    const firstStorageAttribute = variantAttributesPayload.find(
+      (item) => item.code === "storage" || item.code === "ssd",
+    );
     const normalizedManualSlug = slugify(formData.slug || "");
+    const normalizedCategoryIds = normalizeCategoryIds(formData.categoryIds);
 
     const payload = {
       title: formData.title.trim(),
@@ -879,20 +1690,42 @@ export default function ProductForm({ mode = "create", productId = null }) {
           })),
         })),
       },
-      categoryId: formData.categoryId,
+      attributeSetId: normalizeText(formData.attributeSetId) || null,
+      categoryIds: normalizedCategoryIds,
+      categoryId: normalizedCategoryIds[0] || "",
       brand: formData.brand.trim(),
       attributes: {
-        processor: formData.attributes.processor.trim(),
-        ram: formData.attributes.ram.trim(),
-        storage: formData.attributes.storage.trim(),
-        screenSize: formData.attributes.screenSize.trim(),
-        generation: formData.attributes.generation.trim(),
+        processor:
+          legacyAttributeMap.processor ||
+          legacyAttributeMap.cpu ||
+          formData.attributes.processor.trim(),
+        ram: firstRamAttribute?.values?.[0] || legacyAttributeMap.ram || formData.attributes.ram.trim(),
+        storage:
+          firstStorageAttribute?.values?.[0] ||
+          legacyAttributeMap.storage ||
+          formData.attributes.storage.trim(),
+        screenSize:
+          legacyAttributeMap.screen_size ||
+          legacyAttributeMap.display_size ||
+          formData.attributes.screenSize.trim(),
+        generation: legacyAttributeMap.generation || formData.attributes.generation.trim(),
       },
+      productAttributes: productAttributesPayload,
+      specificationAttributes: specificationAttributesPayload,
+      variantAttributes: variantAttributesPayload,
+      filterAttributeIndex,
+      schemaAttributeIndex: schemaIndex,
       variations: filteredVariations,
+      productType: filteredVariations.length > 0 ? "variable" : "simple",
       basePrice: toNumberOrDefault(formData.basePrice, 0),
       stockStatus: normalizeStockStatus(formData.stockStatus),
       stock: normalizeStockStatus(formData.stockStatus) === "in_stock" ? 1 : 0,
       images: formData.images.map((item) => item.url),
+      imageAssets: formData.images.map((item) => ({
+        url: normalizeText(item?.url),
+        key: normalizeText(item?.key),
+        alt: normalizeText(item?.alt),
+      })),
       featured: formData.featured,
       bestSeller: formData.bestSeller,
       isActive: formData.isActive,
@@ -970,7 +1803,7 @@ export default function ProductForm({ mode = "create", productId = null }) {
       ) : null}
       {wouldChangeSlug ? (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
-          ⚠ Changing slug may affect SEO and existing links.
+          Warning: Changing slug may affect SEO and existing links.
         </p>
       ) : null}
 
@@ -1007,21 +1840,29 @@ export default function ProductForm({ mode = "create", productId = null }) {
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Category</label>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Categories</label>
               <select
-                value={formData.categoryId}
-                onChange={(event) => setField("categoryId", event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                value={formData.categoryIds}
+                onChange={(event) =>
+                  setField(
+                    "categoryIds",
+                    Array.from(event.target.selectedOptions).map((option) => option.value),
+                  )
+                }
+                multiple
+                className="min-h-[132px] w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
               >
-                <option value="">Select Category</option>
                 {categories.map((category) => (
                   <option key={category._id} value={category._id}>
                     {category.name}
                   </option>
                 ))}
               </select>
-              {errors.categoryId ? (
-                <p className="mt-1 text-xs text-rose-600">{errors.categoryId}</p>
+              <p className="mt-1 text-xs text-slate-500">
+                Hold Ctrl (Windows) or Command (Mac) to select multiple categories.
+              </p>
+              {errors.categoryIds ? (
+                <p className="mt-1 text-xs text-rose-600">{errors.categoryIds}</p>
               ) : null}
             </div>
 
@@ -1070,6 +1911,30 @@ export default function ProductForm({ mode = "create", productId = null }) {
                 onChange={(event) => setField("description", event.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
               />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="mb-1 block text-sm font-medium text-slate-700">Attribute Set</label>
+              <select
+                value={formData.attributeSetId || ""}
+                onChange={(event) => setField("attributeSetId", event.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+              >
+                <option value="">Select Attribute Set</option>
+                {activeAttributeSets.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+              {errors.attributeSetId ? (
+                <p className="mt-1 text-xs text-rose-600">{errors.attributeSetId}</p>
+              ) : null}
+              {activeAttributeSets.length === 0 ? (
+                <p className="mt-1 text-xs text-amber-700">
+                  No active Attribute Set found. Create one in Catalog &gt; Attribute Set.
+                </p>
+              ) : null}
             </div>
           </div>
         </div>
@@ -1483,122 +2348,270 @@ export default function ProductForm({ mode = "create", productId = null }) {
           <h2 className="text-lg font-semibold text-slate-900">Images</h2>
           <p className="mt-1 text-sm text-slate-600">Upload product gallery images.</p>
           <div className="mt-4">
-            <ImageUploader images={formData.images} onChange={setImageList} disabled={saving} />
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:shadow-md">
-          <h2 className="text-lg font-semibold text-slate-900">Attributes</h2>
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <input
-              type="text"
-              placeholder="Processor"
-              value={formData.attributes.processor}
-              onChange={(event) => setField("attributes.processor", event.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-            />
-            <input
-              type="text"
-              placeholder="RAM"
-              value={formData.attributes.ram}
-              onChange={(event) => setField("attributes.ram", event.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-            />
-            <input
-              type="text"
-              placeholder="Storage"
-              value={formData.attributes.storage}
-              onChange={(event) => setField("attributes.storage", event.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-            />
-            <input
-              type="text"
-              placeholder="Screen Size"
-              value={formData.attributes.screenSize}
-              onChange={(event) => setField("attributes.screenSize", event.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-            />
-            <input
-              type="text"
-              placeholder="Generation"
-              value={formData.attributes.generation}
-              onChange={(event) => setField("attributes.generation", event.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+            <ImageUploader
+              images={formData.images}
+              onChange={setImageList}
+              disabled={saving}
+              enableAltEditor
+              enableReplace
+              deleteFromStorageOnRemove={false}
             />
           </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:shadow-md">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-slate-900">Variations</h2>
-            <button
-              type="button"
-              onClick={addVariationRow}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-            >
-              Add Variation
-            </button>
-          </div>
+          <h2 className="text-lg font-semibold text-slate-900">Product Attributes</h2>
+          <p className="mt-1 text-sm text-slate-600">These values remain same for all configurations.</p>
+
+          {productAttributeDefinitions.length === 0 ? (
+            <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
+              {formData.attributeSetId
+                ? "Selected Attribute Set has no Product Attributes."
+                : "Select Attribute Set to load Product Attributes."}
+            </p>
+          ) : (
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              {(formData.productAttributes || []).map((item) => {
+                const definition =
+                  productAttributeDefinitions.find((entry) => entry.code === item.code) || null;
+                const terms = Array.isArray(definition?.terms) ? definition.terms : [];
+                const inputType = definition?.inputType || "dropdown";
+
+                if (inputType === "dropdown" && terms.length > 0) {
+                  return (
+                    <div key={`product-attribute-${item.code}`}>
+                      <label className="mb-1 block text-sm font-medium text-slate-700">{item.name}</label>
+                      <select
+                        value={item.value}
+                        onChange={(event) => updateProductAttributeValue(item.code, event.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                      >
+                        <option value="">Select {item.name}</option>
+                        {terms.map((term) => (
+                          <option key={`${item.code}-${term}`} value={term}>
+                            {term}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div key={`product-attribute-${item.code}`}>
+                    <label className="mb-1 block text-sm font-medium text-slate-700">{item.name}</label>
+                    <input
+                      type={inputType === "number" ? "number" : "text"}
+                      value={item.value}
+                      onChange={(event) => updateProductAttributeValue(item.code, event.target.value)}
+                      placeholder={`Enter ${item.name}`}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:shadow-md">
+          <h2 className="text-lg font-semibold text-slate-900">Variant Attributes</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Select variant attributes and values. Combinations are auto generated for pricing.
+          </p>
+
+          {variantAttributeDefinitions.length === 0 ? (
+            <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
+              {formData.attributeSetId
+                ? "Selected Attribute Set has no Variant Attributes."
+                : "Select Attribute Set to load Variant Attributes."}
+            </p>
+          ) : (
+            <div className="mt-4 space-y-4">
+              {(formData.variantAttributes || []).map((item) => {
+                const definition =
+                  variantAttributeDefinitions.find((entry) => entry.code === item.code) || null;
+                const terms = Array.isArray(definition?.terms) ? definition.terms : [];
+                const hasTermValues = terms.length > 0;
+                const selectedValueSet = new Set(item.values || []);
+                return (
+                  <div key={`variant-attribute-${item.code}`} className="rounded-xl border border-slate-200 p-4">
+                    <label className="flex items-center justify-between">
+                      <span className="text-sm font-semibold text-slate-800">{item.name}</span>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(item.isSelected)}
+                        onChange={(event) => setVariantAttributeSelected(item.code, event.target.checked)}
+                      />
+                    </label>
+
+                    {item.isSelected ? (
+                      <div className="mt-3">
+                        {hasTermValues ? (
+                          <div className="flex flex-wrap gap-2">
+                            {terms.map((term) => {
+                              const checked = selectedValueSet.has(term);
+                              return (
+                                <label
+                                  key={`${item.code}-${term}`}
+                                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs ${
+                                    checked
+                                      ? "border-slate-900 bg-slate-900 text-white"
+                                      : "border-slate-300 text-slate-700"
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={(event) => {
+                                      const current = item.values || [];
+                                      const nextValues = event.target.checked
+                                        ? [...current, term]
+                                        : current.filter((value) => value !== term);
+                                      updateVariantAttributeValues(item.code, nextValues);
+                                    }}
+                                    className="hidden"
+                                  />
+                                  {term}
+                                </label>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <input
+                            type="text"
+                            value={(item.values || []).join(", ")}
+                            onChange={(event) =>
+                              updateVariantAttributeValues(
+                                item.code,
+                                event.target.value
+                                  .split(",")
+                                  .map((value) => value.trim())
+                                  .filter(Boolean),
+                              )
+                            }
+                            placeholder={`Enter ${item.name} values separated by comma`}
+                            className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                          />
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {errors.variations ? (
+            <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+              {errors.variations}
+            </p>
+          ) : null}
 
           <div className="mt-4 space-y-3">
-            {formData.variations.map((variation, index) => (
-              <div
-                key={`variation-${index}`}
-                className="grid gap-2 rounded-xl border border-slate-200 p-3 md:grid-cols-6"
-              >
-                <input
-                  type="text"
-                  placeholder="RAM"
-                  value={variation.ram}
-                  onChange={(event) => updateVariation(index, "ram", event.target.value)}
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-                />
-                <input
-                  type="text"
-                  placeholder="Storage"
-                  value={variation.storage}
-                  onChange={(event) => updateVariation(index, "storage", event.target.value)}
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-                />
-                <input
-                  type="text"
-                  placeholder="SKU"
-                  value={variation.sku}
-                  onChange={(event) => updateVariation(index, "sku", event.target.value)}
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-                />
-                <div>
+            {(formData.variations || []).length === 0 ? (
+              <p className="rounded-lg border border-dashed border-slate-300 px-3 py-3 text-sm text-slate-500">
+                Select values for variant attributes to generate combinations.
+              </p>
+            ) : (
+              formData.variations.map((variation, index) => (
+                <div
+                  key={`variation-${variation.combinationKey || index}`}
+                  className="grid gap-2 rounded-xl border border-slate-200 p-3 lg:grid-cols-[2fr_1fr_1fr_1fr]"
+                >
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                    {(variation.options || [])
+                      .map((item) => `${item.name}: ${item.value}`)
+                      .join(" | ")}
+                  </div>
+                  <div>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="Price"
+                      value={variation.price}
+                      onChange={(event) => updateVariation(index, "price", event.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                    {errors[`variation_price_${index}`] ? (
+                      <p className="mt-1 text-xs text-rose-600">{errors[`variation_price_${index}`]}</p>
+                    ) : null}
+                  </div>
                   <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="Price"
-                    value={variation.price}
-                    onChange={(event) => updateVariation(index, "price", event.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                    type="text"
+                    placeholder="SKU"
+                    value={variation.sku}
+                    onChange={(event) => updateVariation(index, "sku", event.target.value)}
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   />
-                  {errors[`variation_price_${index}`] ? (
-                    <p className="mt-1 text-xs text-rose-600">{errors[`variation_price_${index}`]}</p>
-                  ) : null}
+                  <select
+                    value={variation.stockStatus || "in_stock"}
+                    onChange={(event) => updateVariation(index, "stockStatus", event.target.value)}
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  >
+                    <option value="in_stock">In Stock</option>
+                    <option value="out_of_stock">Out of Stock</option>
+                  </select>
                 </div>
-                <select
-                  value={variation.stockStatus || "in_stock"}
-                  onChange={(event) => updateVariation(index, "stockStatus", event.target.value)}
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-                >
-                  <option value="in_stock">In Stock</option>
-                  <option value="out_of_stock">Out of Stock</option>
-                </select>
-                <button
-                  type="button"
-                  onClick={() => removeVariationRow(index)}
-                  className="rounded-lg border border-rose-300 px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50"
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
+              ))
+            )}
           </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:shadow-md">
+          <h2 className="text-lg font-semibold text-slate-900">Specification Attributes</h2>
+          <p className="mt-1 text-sm text-slate-600">Technical specs shown in product information section.</p>
+
+          {specificationAttributeDefinitions.length === 0 ? (
+            <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500">
+              {formData.attributeSetId
+                ? "Selected Attribute Set has no Specification Attributes."
+                : "Select Attribute Set to load Specification Attributes."}
+            </p>
+          ) : (
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              {(formData.specificationAttributes || []).map((item) => {
+                const definition =
+                  specificationAttributeDefinitions.find((entry) => entry.code === item.code) || null;
+                const terms = Array.isArray(definition?.terms) ? definition.terms : [];
+                const inputType = definition?.inputType || "dropdown";
+
+                if (inputType === "dropdown" && terms.length > 0) {
+                  return (
+                    <div key={`spec-attribute-${item.code}`}>
+                      <label className="mb-1 block text-sm font-medium text-slate-700">{item.name}</label>
+                      <select
+                        value={item.value}
+                        onChange={(event) => updateSpecificationAttributeValue(item.code, event.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                      >
+                        <option value="">Select {item.name}</option>
+                        {terms.map((term) => (
+                          <option key={`${item.code}-${term}`} value={term}>
+                            {term}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div key={`spec-attribute-${item.code}`}>
+                    <label className="mb-1 block text-sm font-medium text-slate-700">{item.name}</label>
+                    <input
+                      type={inputType === "number" ? "number" : "text"}
+                      value={item.value}
+                      onChange={(event) => updateSpecificationAttributeValue(item.code, event.target.value)}
+                      placeholder={`Enter ${item.name}`}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:shadow-md">

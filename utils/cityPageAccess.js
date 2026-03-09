@@ -1,8 +1,9 @@
 import { verifyToken } from "@/utils/auth";
 import { getRendererTemplateKeyByTemplateId } from "@/config/city-page-cms";
+import { isAdminRole } from "@/config/user-access";
 
 export function isAdminTokenPayload(payload) {
-  return Boolean(payload && payload.role === "admin");
+  return Boolean(payload && isAdminRole(payload.role));
 }
 
 export function isAdminRequestFromNextRequest(request) {

@@ -1,4 +1,15 @@
-export const USER_ROLES = ["admin", "customer", "reseller"];
+export const USER_ROLES = [
+  "buyer",
+  "super_admin",
+  "sales",
+  "manager",
+  "marketing_manager",
+  // Legacy compatibility roles
+  "admin",
+  "customer",
+  "reseller",
+];
+export const USER_STATUS = ["active", "inactive"];
 export const PAGE_TYPES = ["home", "static"];
 export const PAYMENT_STATUS = ["pending", "paid", "failed", "refunded"];
 export const ORDER_STATUS = [

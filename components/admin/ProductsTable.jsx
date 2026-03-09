@@ -17,6 +17,19 @@ function getStockLabel(stockStatus) {
   return stockStatus === "out_of_stock" ? "Out of Stock" : "In Stock";
 }
 
+function resolveProductCategoryIds(product) {
+  const fromList = Array.isArray(product?.categoryIds)
+    ? product.categoryIds
+        .map((item) => String(item || "").trim())
+        .filter(Boolean)
+    : [];
+  if (fromList.length > 0) {
+    return Array.from(new Set(fromList));
+  }
+  const fromSingle = String(product?.categoryId || "").trim();
+  return fromSingle ? [fromSingle] : [];
+}
+
 function QuickToggle({ checked, onClick, disabled, onLabel = "On", offLabel = "Off" }) {
   return (
     <button
@@ -64,6 +77,7 @@ export default function ProductsTable({ initialProducts = [] }) {
   const [bulkLoading, setBulkLoading] = useState(false);
   const [updatingKey, setUpdatingKey] = useState("");
   const [duplicatingId, setDuplicatingId] = useState("");
+  const [deletingId, setDeletingId] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -71,7 +85,7 @@ export default function ProductsTable({ initialProducts = [] }) {
   const categoryNameMap = useMemo(() => {
     const map = new Map();
     for (const category of categories) {
-      map.set(category._id, category.name);
+      map.set(String(category._id), category.name);
     }
     return map;
   }, [categories]);
@@ -210,7 +224,7 @@ export default function ProductsTable({ initialProducts = [] }) {
   }
 
   async function handleDuplicate(product) {
-    if (!product?._id || duplicatingId || updatingKey || bulkLoading) {
+    if (!product?._id || duplicatingId || updatingKey || bulkLoading || deletingId) {
       return;
     }
 
@@ -234,6 +248,98 @@ export default function ProductsTable({ initialProducts = [] }) {
       setError("Failed to duplicate product.");
     } finally {
       setDuplicatingId("");
+    }
+  }
+
+  async function handleDeleteProduct(product) {
+    if (!product?._id || duplicatingId || updatingKey || bulkLoading || deletingId) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Delete "${product.title}"?\n\nThis will soft-delete the product.`,
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    let redirectConfig = null;
+    const shouldCreateRedirect = window.confirm(
+      "Do you want to create a redirect for this deleted product URL?",
+    );
+    if (shouldCreateRedirect) {
+      const targetChoice = normalizeText(
+        window.prompt(
+          'Redirect type: enter "category", "product", "custom" or "410".',
+          "category",
+        ),
+      ).toLowerCase();
+
+      if (targetChoice === "410") {
+        redirectConfig = {
+          createRedirect: true,
+          targetMode: "gone",
+          redirectType: 410,
+          newUrl: "",
+        };
+      } else {
+        const suggestedUrl =
+          targetChoice === "category" && product?.categorySlug
+            ? `/${product.categorySlug}`
+            : "/";
+        const newUrl = normalizeText(
+          window.prompt("Enter redirect target URL (without domain):", suggestedUrl),
+        );
+        if (!newUrl) {
+          setError("Redirect target URL is required.");
+          return;
+        }
+
+        const redirectType = Number.parseInt(
+          normalizeText(window.prompt("Redirect status code: 301 or 302", "301")),
+          10,
+        );
+        if (![301, 302].includes(redirectType)) {
+          setError("Redirect type must be 301 or 302.");
+          return;
+        }
+
+        redirectConfig = {
+          createRedirect: true,
+          targetMode: targetChoice || "custom",
+          redirectType,
+          newUrl,
+        };
+      }
+    }
+
+    setDeletingId(product._id);
+    setError("");
+    setSuccess("");
+
+    try {
+      const response = await fetch(`/api/admin/products/${product._id}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ redirectConfig }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data?.success) {
+        setError(data?.message || "Failed to delete product.");
+        return;
+      }
+
+      await refreshProducts();
+      setSelectedIds((previous) => previous.filter((id) => id !== product._id));
+      setSuccess(
+        data?.redirectCreated
+          ? "Product deleted and redirect created successfully."
+          : data?.message || "Product deleted successfully.",
+      );
+    } catch {
+      setError("Failed to delete product.");
+    } finally {
+      setDeletingId("");
     }
   }
 
@@ -274,7 +380,7 @@ export default function ProductsTable({ initialProducts = [] }) {
   }
 
   async function applyFilters() {
-    if (loading || bulkLoading || updatingKey || duplicatingId) {
+    if (loading || bulkLoading || updatingKey || duplicatingId || deletingId) {
       return;
     }
 
@@ -384,7 +490,13 @@ export default function ProductsTable({ initialProducts = [] }) {
         <button
           type="button"
           onClick={applyFilters}
-          disabled={loading || bulkLoading || Boolean(updatingKey) || Boolean(duplicatingId)}
+          disabled={
+            loading ||
+            bulkLoading ||
+            Boolean(updatingKey) ||
+            Boolean(duplicatingId) ||
+            Boolean(deletingId)
+          }
           className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? "Filtering..." : "Apply Filters"}
@@ -392,7 +504,13 @@ export default function ProductsTable({ initialProducts = [] }) {
         <button
           type="button"
           onClick={resetFilters}
-          disabled={loading || bulkLoading || Boolean(updatingKey) || Boolean(duplicatingId)}
+          disabled={
+            loading ||
+            bulkLoading ||
+            Boolean(updatingKey) ||
+            Boolean(duplicatingId) ||
+            Boolean(deletingId)
+          }
           className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
         >
           Reset
@@ -405,7 +523,13 @@ export default function ProductsTable({ initialProducts = [] }) {
             type="checkbox"
             checked={allSelected}
             onChange={toggleSelectAll}
-            disabled={products.length === 0 || bulkLoading || Boolean(updatingKey) || Boolean(duplicatingId)}
+            disabled={
+              products.length === 0 ||
+              bulkLoading ||
+              Boolean(updatingKey) ||
+              Boolean(duplicatingId) ||
+              Boolean(deletingId)
+            }
             className="h-4 w-4 rounded border-slate-300"
           />
           Select All
@@ -414,7 +538,12 @@ export default function ProductsTable({ initialProducts = [] }) {
         <select
           value={bulkAction}
           onChange={(event) => setBulkAction(event.target.value)}
-          disabled={bulkLoading || Boolean(updatingKey) || Boolean(duplicatingId)}
+          disabled={
+            bulkLoading ||
+            Boolean(updatingKey) ||
+            Boolean(duplicatingId) ||
+            Boolean(deletingId)
+          }
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <option value="">Bulk Action</option>
@@ -435,7 +564,8 @@ export default function ProductsTable({ initialProducts = [] }) {
             selectedIds.length === 0 ||
             bulkLoading ||
             Boolean(updatingKey) ||
-            Boolean(duplicatingId)
+            Boolean(duplicatingId) ||
+            Boolean(deletingId)
           }
           className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
         >
@@ -464,7 +594,7 @@ export default function ProductsTable({ initialProducts = [] }) {
                 type="checkbox"
                 checked={allSelected}
                 onChange={toggleSelectAll}
-                disabled={products.length === 0 || bulkLoading || Boolean(updatingKey)}
+                disabled={products.length === 0 || bulkLoading || Boolean(updatingKey) || Boolean(deletingId)}
                 className="h-4 w-4 rounded border-slate-300"
               />
             </th>
@@ -504,6 +634,9 @@ export default function ProductsTable({ initialProducts = [] }) {
           ) : (
             products.map((product) => {
               const stockStatus = normalizeStockStatus(product.stockStatus);
+              const productCategoryNames = resolveProductCategoryIds(product).map(
+                (categoryId) => categoryNameMap.get(categoryId) || categoryId,
+              );
               const activeKey = `${product._id}:isActive`;
               const featuredKey = `${product._id}:featured`;
               const bestSellerKey = `${product._id}:bestSeller`;
@@ -516,13 +649,15 @@ export default function ProductsTable({ initialProducts = [] }) {
                       type="checkbox"
                       checked={selectedIds.includes(product._id)}
                       onChange={() => toggleSelectProduct(product._id)}
-                      disabled={bulkLoading || Boolean(updatingKey) || Boolean(duplicatingId)}
+                      disabled={
+                        bulkLoading || Boolean(updatingKey) || Boolean(duplicatingId) || Boolean(deletingId)
+                      }
                       className="h-4 w-4 rounded border-slate-300"
                     />
                   </td>
                   <td className="px-4 py-3 font-medium text-slate-900">{product.title}</td>
                   <td className="px-4 py-3 text-slate-600">
-                    {categoryNameMap.get(product.categoryId) || product.categoryId || "-"}
+                    {productCategoryNames.length > 0 ? productCategoryNames.join(", ") : "-"}
                   </td>
                   <td className="px-4 py-3 text-slate-600">INR {product.basePrice}</td>
                   <td className="px-4 py-3">
@@ -583,10 +718,28 @@ export default function ProductsTable({ initialProducts = [] }) {
                       <button
                         type="button"
                         onClick={() => handleDuplicate(product)}
-                        disabled={duplicatingId === product._id || bulkLoading || Boolean(updatingKey)}
+                        disabled={
+                          duplicatingId === product._id ||
+                          bulkLoading ||
+                          Boolean(updatingKey) ||
+                          Boolean(deletingId)
+                        }
                         className="text-sm font-medium text-slate-700 hover:underline disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {duplicatingId === product._id ? "Duplicating..." : "Duplicate"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProduct(product)}
+                        disabled={
+                          deletingId === product._id ||
+                          bulkLoading ||
+                          Boolean(updatingKey) ||
+                          Boolean(duplicatingId)
+                        }
+                        className="text-sm font-medium text-rose-700 hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {deletingId === product._id ? "Deleting..." : "Delete"}
                       </button>
                     </div>
                   </td>

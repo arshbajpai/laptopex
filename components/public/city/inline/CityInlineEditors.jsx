@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 
 function parsePath(path) {
@@ -396,7 +397,14 @@ export function CityInlineEditableImage({
   return (
     <div className={`relative ${wrapperClassName}`.trim()}>
       {localSrc ? (
-        <img src={localSrc} alt={alt} className={className} loading="lazy" />
+        <Image
+          src={localSrc}
+          alt={alt}
+          width={1200}
+          height={800}
+          unoptimized
+          className={className}
+        />
       ) : (
         <div className="flex h-28 w-full items-center justify-center rounded-md border border-dashed border-slate-300 bg-slate-50 text-sm text-slate-500">
           No image
@@ -433,9 +441,12 @@ export function CityInlineEditableImage({
               </p>
 
               {draftSrc ? (
-                <img
+                <Image
                   src={draftSrc}
                   alt={alt}
+                  width={960}
+                  height={384}
+                  unoptimized
                   className="h-48 w-full rounded-lg border border-slate-200 object-cover"
                 />
               ) : null}

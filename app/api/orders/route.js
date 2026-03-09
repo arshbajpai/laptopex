@@ -9,8 +9,11 @@ import { toServerCheckoutSettings } from "@/utils/checkoutSettingsPayload";
 import { isAllowedPaymentMethod, normalizePincode } from "@/utils/checkoutRules";
 import { initiatePhonePePayment } from "@/utils/phonepe";
 import { createCustomerAccountIfNeeded } from "@/utils/customerAccount";
+import { getCustomerFromRequest } from "@/utils/customerAuth";
+import { markRelatedLeadsConverted, upsertOrderCrmLead } from "@/utils/crmLead";
+import { normalizeCrmTrackingContext, recordVisitorEvent } from "@/utils/visitorTrackingServer";
 
-const VARIATION_KEYS = ["sku", "ram", "storage"];
+const VARIATION_MATCH_KEYS = ["combinationKey", "sku", "ram", "storage"];
 const PAYMENT_METHODS = ["phonepe", "cod", "pay_after_delivery"];
 
 function isPlainObject(value) {
@@ -49,6 +52,14 @@ function normalizeQuantity(value, index) {
   return { value: quantity };
 }
 
+function normalizeVariationCode(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_")
+    .replace(/[^a-z0-9_]/g, "");
+}
+
 function normalizeSelectedVariation(value, index) {
   if (value === undefined) {
     return { value: undefined };
@@ -60,7 +71,7 @@ function normalizeSelectedVariation(value, index) {
 
   const selectedVariation = {};
 
-  for (const key of VARIATION_KEYS) {
+  for (const key of VARIATION_MATCH_KEYS) {
     if (value[key] !== undefined) {
       if (typeof value[key] !== "string" || !value[key].trim()) {
         return {
@@ -71,11 +82,42 @@ function normalizeSelectedVariation(value, index) {
     }
   }
 
+  if (value.options !== undefined) {
+    if (!Array.isArray(value.options)) {
+      return { error: `products[${index}].selectedVariation.options must be an array.` };
+    }
+
+    const options = [];
+    const seen = new Set();
+    for (let optionIndex = 0; optionIndex < value.options.length; optionIndex += 1) {
+      const option = value.options[optionIndex];
+      if (!isPlainObject(option)) {
+        return {
+          error: `products[${index}].selectedVariation.options[${optionIndex}] must be an object.`,
+        };
+      }
+      const code = normalizeVariationCode(option.code);
+      const optionValue = typeof option.value === "string" ? option.value.trim() : "";
+      if (!code || !optionValue || seen.has(code)) {
+        continue;
+      }
+      seen.add(code);
+      options.push({
+        code,
+        name: typeof option.name === "string" && option.name.trim() ? option.name.trim() : code,
+        value: optionValue,
+      });
+    }
+    if (options.length > 0) {
+      selectedVariation.options = options;
+    }
+  }
+
   if (Object.keys(selectedVariation).length === 0) {
     return {
       error:
         `products[${index}].selectedVariation must include at least one of: ` +
-        VARIATION_KEYS.join(", "),
+        [...VARIATION_MATCH_KEYS, "options"].join(", "),
     };
   }
 
@@ -191,7 +233,48 @@ function findMatchingVariation(variations, selectedVariation) {
     return null;
   }
 
-  const selectedKeys = VARIATION_KEYS.filter((key) => selectedVariation[key] !== undefined);
+  const selectedCombinationKey = normalizeMatchValue(selectedVariation.combinationKey);
+  if (selectedCombinationKey) {
+    const byKey = variations.find(
+      (variation) => normalizeMatchValue(variation?.combinationKey) === selectedCombinationKey,
+    );
+    if (byKey) {
+      return byKey;
+    }
+  }
+
+  if (Array.isArray(selectedVariation.options) && selectedVariation.options.length > 0) {
+    const selectedOptionMap = new Map(
+      selectedVariation.options.map((item) => [
+        normalizeVariationCode(item?.code),
+        normalizeMatchValue(item?.value),
+      ]),
+    );
+
+    const byOptions = variations.find((variation) => {
+      const variationOptions = Array.isArray(variation?.options)
+        ? variation.options
+            .map((item) => ({
+              code: normalizeVariationCode(item?.code),
+              value: normalizeMatchValue(item?.value),
+            }))
+            .filter((item) => item.code && item.value)
+        : [];
+      if (variationOptions.length === 0) {
+        return false;
+      }
+      return Array.from(selectedOptionMap.entries()).every(([code, value]) => {
+        const found = variationOptions.find((option) => option.code === code);
+        return found && found.value === value;
+      });
+    });
+
+    if (byOptions) {
+      return byOptions;
+    }
+  }
+
+  const selectedKeys = VARIATION_MATCH_KEYS.filter((key) => selectedVariation[key] !== undefined);
   if (selectedKeys.length === 0) {
     return null;
   }
@@ -232,6 +315,24 @@ function normalizeCreateAccountFlag(value) {
     return value.trim().toLowerCase() === "true";
   }
   return false;
+}
+
+function normalizeTrackingPayload(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+  return value;
+}
+
+function normalizeRfid(value) {
+  const text = typeof value === "string" ? value.trim().toUpperCase() : "";
+  if (!text) {
+    return "";
+  }
+  if (!/^LAPX-[A-Z0-9]{6,32}$/.test(text)) {
+    return "";
+  }
+  return text;
 }
 
 async function createOrderWithUniqueNumber(orderData, maxAttempts = 5) {
@@ -292,7 +393,7 @@ async function attachCheckoutAccount({ order, customerDetails, shouldCreateAccou
           customerUserId: accountResult.userId || null,
         },
       },
-      { new: false },
+      { returnDocument: "before" },
     );
 
     let message = "";
@@ -327,6 +428,10 @@ async function attachCheckoutAccount({ order, customerDetails, shouldCreateAccou
 export async function POST(request) {
   try {
     const body = await request.json();
+    const rfid = normalizeRfid(body?.rfid);
+    const trackingPayload = normalizeTrackingPayload(body?.tracking);
+    const requestPageUrl =
+      typeof body?.page_url === "string" ? body.page_url.trim() : "";
     const productsResult = normalizeProducts(body?.products);
     if (productsResult.error) {
       return NextResponse.json(
@@ -351,14 +456,31 @@ export async function POST(request) {
       );
     }
 
-    const shouldCreateAccount = normalizeCreateAccountFlag(body?.createAccount);
+    const requestedCreateAccount = normalizeCreateAccountFlag(body?.createAccount);
 
     await connectToDatabase();
+    const authUser = await getCustomerFromRequest(request);
+    const trackingContext = normalizeCrmTrackingContext(
+      {
+        ...trackingPayload,
+        rfid,
+        pageUrl: requestPageUrl,
+        location: body?.location || trackingPayload?.location || {},
+      },
+      request,
+    );
 
     const settingsDoc = await Settings.findOne({}).sort({ updatedAt: -1 }).lean();
     const checkoutSettings = toServerCheckoutSettings(settingsDoc);
     const paymentMethod = paymentMethodResult.value;
     const customerDetails = customerDetailsResult.value;
+    const shouldCreateAccount = requestedCreateAccount && !authUser;
+
+    if (authUser) {
+      customerDetails.email = authUser.email || customerDetails.email;
+      customerDetails.name = authUser.name || customerDetails.name;
+      customerDetails.phone = authUser.phone || customerDetails.phone;
+    }
 
     const isAllowedMethod = isAllowedPaymentMethod({
       paymentMethod,
@@ -444,9 +566,22 @@ export async function POST(request) {
 
         unitPrice = Number(matchedVariation.price);
         selectedVariation = {
+          combinationKey: matchedVariation.combinationKey || "",
           sku: matchedVariation.sku || "",
           ram: matchedVariation.ram || "",
           storage: matchedVariation.storage || "",
+          options: Array.isArray(matchedVariation.options)
+            ? matchedVariation.options
+                .map((option) => ({
+                  code: normalizeVariationCode(option?.code),
+                  name:
+                    typeof option?.name === "string" && option.name.trim()
+                      ? option.name.trim()
+                      : normalizeVariationCode(option?.code),
+                  value: typeof option?.value === "string" ? option.value.trim() : "",
+                }))
+                .filter((option) => option.code && option.value)
+            : [],
         };
       }
 
@@ -494,13 +629,70 @@ export async function POST(request) {
       paymentStatus: "pending",
       orderStatus: "pending",
       customerDetails,
+      customerUserId: authUser?._id || null,
+      accountCreatedOnCheckout: Boolean(authUser?._id),
     });
+
+    const normalizedTrackingPayload = {
+      ...trackingPayload,
+      rfid: trackingContext.rfid || rfid,
+      sessionId: trackingContext.sessionId,
+      pageUrl: trackingContext.pageUrl || requestPageUrl,
+      location: trackingContext.location,
+      tracking: trackingContext.attribution,
+      metadata: {
+        orderNumber: order.orderNumber,
+        paymentMethod,
+        totalAmount,
+      },
+    };
 
     const accountInfo = await attachCheckoutAccount({
       order,
       customerDetails,
       shouldCreateAccount,
     });
+
+    try {
+      await recordVisitorEvent({
+        request,
+        eventType: "order_created",
+        payload: normalizedTrackingPayload,
+      });
+    } catch {
+      // Do not block order flow on tracking failures.
+    }
+
+    async function persistCrmConversion() {
+      try {
+        await upsertOrderCrmLead({
+          orderId: order?._id?.toString?.() || "",
+          orderNumber: order.orderNumber,
+          orderValue: order.totalAmount,
+          rfid: trackingContext.rfid || rfid,
+          sessionId: trackingContext.sessionId,
+          name: customerDetails.name,
+          mobile: customerDetails.phone,
+          email: customerDetails.email,
+          pageUrl: trackingContext.pageUrl || requestPageUrl,
+          location: trackingContext.location,
+          attribution: trackingContext.attribution,
+          metadata: {
+            paymentMethod,
+            paymentStatus: "pending",
+          },
+        });
+        await markRelatedLeadsConverted({
+          rfid: trackingContext.rfid || rfid,
+          mobile: customerDetails.phone,
+          orderId: order?._id?.toString?.() || "",
+          orderNumber: order.orderNumber,
+          orderValue: order.totalAmount,
+        });
+      } catch {
+        // Do not block order flow on CRM failures.
+      }
+    }
 
     if (paymentMethod === "phonepe") {
       const phonePeConfig = checkoutSettings.phonePe;
@@ -556,6 +748,7 @@ export async function POST(request) {
       await Order.findByIdAndUpdate(order._id, {
         $set: { phonePeMerchantTransactionId: merchantTransactionId },
       });
+      await persistCrmConversion();
 
       return NextResponse.json(
         {
@@ -571,6 +764,8 @@ export async function POST(request) {
         { status: 201 },
       );
     }
+
+    await persistCrmConversion();
 
     return NextResponse.json(
       {

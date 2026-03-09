@@ -25,7 +25,7 @@ function escapeRegex(value) {
 }
 
 export async function POST(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -59,8 +59,17 @@ export async function POST(request) {
     }
 
     if (error?.code === 11000) {
+      const duplicateField = Object.keys(error?.keyPattern || {})[0];
+      const message =
+        duplicateField === "slug"
+          ? "Attribute slug already exists."
+          : duplicateField === "code"
+            ? "Attribute code already exists."
+            : duplicateField === "source.wpTaxonomy"
+              ? "Attribute taxonomy already exists."
+              : "Duplicate key conflict. Please retry.";
       return NextResponse.json(
-        { success: false, message: "Attribute slug/taxonomy conflict. Please retry." },
+        { success: false, message },
         { status: 409 },
       );
     }
@@ -80,7 +89,7 @@ export async function POST(request) {
 }
 
 export async function GET(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -101,15 +110,37 @@ export async function GET(request) {
       filter.isDeleted = false;
     }
 
+    const type = searchParams.get("attributeType")?.trim().toLowerCase();
+    if (type) {
+      filter.attributeType = type;
+    }
+
+    const activeOnly = parseBooleanParam(searchParams.get("activeOnly"));
+    if (activeOnly === null) {
+      return NextResponse.json(
+        { success: false, message: "activeOnly must be true or false." },
+        { status: 400 },
+      );
+    }
+    if (activeOnly === true) {
+      filter.status = "active";
+      filter.isActive = true;
+    }
+
     const search = searchParams.get("search")?.trim();
     if (search) {
       const regex = new RegExp(escapeRegex(search), "i");
-      filter.$or = [{ name: regex }, { slug: regex }, { "source.wpTaxonomy": regex }];
+      filter.$or = [
+        { name: regex },
+        { slug: regex },
+        { code: regex },
+        { "source.wpTaxonomy": regex },
+      ];
     }
 
     await connectToDatabase();
 
-    const attributes = await Attribute.find(filter).sort({ createdAt: -1 }).lean();
+    const attributes = await Attribute.find(filter).sort({ sortOrder: 1, createdAt: -1 }).lean();
 
     return NextResponse.json({ success: true, attributes });
   } catch (error) {

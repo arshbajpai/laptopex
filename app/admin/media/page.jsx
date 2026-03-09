@@ -1,5 +1,6 @@
 "use client";
 
+import NextImage from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const SORT_OPTIONS = [
@@ -208,10 +209,12 @@ function ImageCard({
         className="relative block h-44 w-full overflow-hidden bg-slate-100"
       >
         {!loaded ? <div className="absolute inset-0 animate-pulse bg-slate-200" /> : null}
-        <img
+        <NextImage
           src={item.url}
           alt={item.fileName || "Media asset"}
-          loading="lazy"
+          width={600}
+          height={352}
+          unoptimized
           onLoad={() => setLoaded(true)}
           className={`h-full w-full object-cover transition-all duration-300 group-hover:scale-105 ${
             loaded ? "opacity-100" : "opacity-0"
@@ -227,6 +230,9 @@ function ImageCard({
         <div className="grid grid-cols-2 gap-2 text-xs text-slate-600">
           <span>Size: {formatBytes(item.sizeBytes)}</span>
           <span>Dim: {formatDimensions(item.width, item.height)}</span>
+          <span className="col-span-2 truncate" title={item.alt || ""}>
+            Alt: {item.alt || "-"}
+          </span>
           <span className="col-span-2">Uploaded: {formatDate(item.createdAt)}</span>
         </div>
         <div className="grid grid-cols-2 gap-2 pt-1">
@@ -283,7 +289,22 @@ function ConfirmModal({ open, title, message, busy, onCancel, onConfirm }) {
   );
 }
 
-function PreviewModal({ asset, deleting, onClose, onCopyUrl, onCopyTag, onDelete }) {
+function PreviewModal({
+  asset,
+  deleting,
+  savingAlt,
+  onClose,
+  onCopyUrl,
+  onCopyTag,
+  onDelete,
+  onSaveAlt,
+}) {
+  const [altText, setAltText] = useState("");
+
+  useEffect(() => {
+    setAltText(asset?.alt || "");
+  }, [asset?._id, asset?.alt]);
+
   if (!asset) {
     return null;
   }
@@ -306,7 +327,14 @@ function PreviewModal({ asset, deleting, onClose, onCopyUrl, onCopyTag, onDelete
 
         <div className="grid gap-0 lg:grid-cols-[1fr_320px]">
           <div className="flex min-h-[320px] items-center justify-center bg-slate-100 p-4">
-            <img src={asset.url} alt={asset.fileName} className="max-h-[70vh] w-auto max-w-full object-contain" />
+            <NextImage
+              src={asset.url}
+              alt={asset.fileName}
+              width={Math.max(Number(asset.width) || 1200, 1)}
+              height={Math.max(Number(asset.height) || 800, 1)}
+              unoptimized
+              className="max-h-[70vh] w-auto max-w-full object-contain"
+            />
           </div>
           <div className="space-y-3 border-t border-slate-200 p-5 lg:border-l lg:border-t-0">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
@@ -314,7 +342,28 @@ function PreviewModal({ asset, deleting, onClose, onCopyUrl, onCopyTag, onDelete
               <p><span className="font-semibold text-slate-900">Size:</span> {formatBytes(asset.sizeBytes)}</p>
               <p><span className="font-semibold text-slate-900">Dimensions:</span> {formatDimensions(asset.width, asset.height)}</p>
               <p><span className="font-semibold text-slate-900">Type:</span> {(asset.fileExtension || "-").toUpperCase()}</p>
+              <p><span className="font-semibold text-slate-900">Alt:</span> {asset.alt || "-"}</p>
               <p><span className="font-semibold text-slate-900">Uploaded:</span> {formatDate(asset.createdAt)}</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-3">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                Edit Alt Text
+              </label>
+              <input
+                type="text"
+                value={altText}
+                onChange={(event) => setAltText(event.target.value)}
+                placeholder="Describe this image for SEO"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
+              />
+              <button
+                type="button"
+                onClick={() => onSaveAlt(asset, altText)}
+                disabled={savingAlt}
+                className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-slate-400 disabled:opacity-60"
+              >
+                {savingAlt ? "Saving..." : "Save Alt Text"}
+              </button>
             </div>
 
             <button
@@ -359,7 +408,14 @@ function UploadQueue({ items, onCopy }) {
           <div key={item.id} className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
             <div className="h-24 bg-slate-100">
               {item.previewUrl ? (
-                <img src={item.previewUrl} alt={item.name} className="h-full w-full object-cover" />
+                <NextImage
+                  src={item.previewUrl}
+                  alt={item.name}
+                  width={320}
+                  height={96}
+                  unoptimized
+                  className="h-full w-full object-cover"
+                />
               ) : null}
             </div>
             <div className="space-y-1 p-2.5">
@@ -419,6 +475,7 @@ export default function AdminMediaPage() {
   const [dragActive, setDragActive] = useState(false);
   const [toasts, setToasts] = useState([]);
   const [confirmDialog, setConfirmDialog] = useState({ open: false, keys: [] });
+  const [savingAlt, setSavingAlt] = useState(false);
 
   const selectedAssets = useMemo(
     () => mediaItems.filter((item) => selectedIds.has(item._id)),
@@ -561,7 +618,7 @@ export default function AdminMediaPage() {
   }
 
   async function handleCopyTag(item) {
-    const tag = `<img src="${item.url}" alt="${item.fileName || "image"}" />`;
+    const tag = `<img src="${item.url}" alt="${item.alt || item.fileName || "image"}" />`;
     try {
       await copyText(tag);
       pushToast("<img> tag copied");
@@ -580,6 +637,65 @@ export default function AdminMediaPage() {
       pushToast(`${selectedAssets.length} URLs copied`);
     } catch {
       pushToast("Copy failed.", "error");
+    }
+  }
+
+  async function autoFillMissingAlt() {
+    setActionLoading(true);
+    try {
+      const response = await fetch("/api/admin/media", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "auto_alt_all" }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data?.success) {
+        pushToast(data?.message || "Alt backfill failed.", "error");
+        return;
+      }
+
+      await fetchMedia({ reset: true, nextPage: 1 });
+      pushToast(`Alt backfill complete (${data.updatedCount || 0} updated)`);
+    } catch {
+      pushToast("Alt backfill failed.", "error");
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function saveAltForAsset(asset, alt) {
+    if (!asset?._id) {
+      return;
+    }
+
+    setSavingAlt(true);
+    try {
+      const response = await fetch("/api/admin/media", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: asset._id, alt: String(alt || "").trim() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data?.success) {
+        pushToast(data?.message || "Failed to update alt.", "error");
+        return;
+      }
+
+      setMediaItems((previous) =>
+        previous.map((item) =>
+          item._id === asset._id ? { ...item, alt: data?.item?.alt || "" } : item,
+        ),
+      );
+      setPreviewAsset((previous) =>
+        previous && previous._id === asset._id
+          ? { ...previous, alt: data?.item?.alt || "" }
+          : previous,
+      );
+      pushToast("Alt text updated");
+    } catch {
+      pushToast("Failed to update alt.", "error");
+    } finally {
+      setSavingAlt(false);
     }
   }
 
@@ -871,6 +987,16 @@ export default function AdminMediaPage() {
           >
             Bulk Delete
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              void autoFillMissingAlt();
+            }}
+            disabled={actionLoading}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-slate-400 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {actionLoading ? "Processing..." : "Auto Fill Missing Alt"}
+          </button>
         </div>
       </div>
 
@@ -942,6 +1068,7 @@ export default function AdminMediaPage() {
       <PreviewModal
         asset={previewAsset}
         deleting={actionLoading}
+        savingAlt={savingAlt}
         onClose={() => setPreviewAsset(null)}
         onCopyUrl={(item) => {
           void handleCopyUrl(item);
@@ -950,6 +1077,9 @@ export default function AdminMediaPage() {
           void handleCopyTag(item);
         }}
         onDelete={(item) => openDeleteConfirm([item.key])}
+        onSaveAlt={(item, alt) => {
+          void saveAltForAsset(item, alt);
+        }}
       />
     </section>
   );

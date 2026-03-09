@@ -84,16 +84,23 @@ export default function HomeHeroSection({
             />
             <div className="mt-5 flex flex-wrap justify-center gap-4 md:justify-start">
               <a
-                href="//web.whatsapp.com/send?phone=918383950510&text=Hi%0A"
-                className="inline-flex rounded-md bg-[#006c3d] px-[18px] py-[10px] text-[15px] font-bold text-white transition hover:brightness-110"
+                href="https://wa.me/919999999999?text=Hi%20LaptopEx"
+                data-laptopex-whatsapp-link="1"
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-[#006c3d] px-[18px] py-[10px] text-[15px] font-bold leading-none text-white transition hover:brightness-110"
               >
-                Chat Now
+                <i className="fa-brands fa-whatsapp text-[17px] leading-none" aria-hidden="true" />
+                <span className="leading-none">Chat Now</span>
               </a>
               <a
-                href="#enquire"
-                className="inline-flex rounded-md bg-slate-100 px-[18px] py-[10px] text-[15px] font-bold text-black transition hover:bg-white"
+                href="#"
+                data-laptopex-enquiry-trigger="1"
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-100 px-[18px] py-[10px] text-[15px] font-bold leading-none text-black transition hover:bg-white"
               >
-                Enquire Now
+                <i
+                  className="fa-regular fa-comment-dots text-[17px] leading-none"
+                  aria-hidden="true"
+                />
+                <span className="leading-none">Enquire Now</span>
               </a>
             </div>
           </div>

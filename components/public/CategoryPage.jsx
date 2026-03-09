@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { fetchFromApi } from "@/utils/serverApi";
 
@@ -23,6 +24,38 @@ function getPositivePage(value) {
     return 1;
   }
   return parsed;
+}
+
+function normalizeAttributeCode(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_")
+    .replace(/[^a-z0-9_]/g, "");
+}
+
+function getDynamicAttributeFilters(searchParams) {
+  const filters = [];
+  if (!searchParams || typeof searchParams !== "object") {
+    return filters;
+  }
+
+  Object.entries(searchParams).forEach(([rawKey, rawValue]) => {
+    if (!rawKey.startsWith("attr_")) {
+      return;
+    }
+    const value = Array.isArray(rawValue) ? rawValue[0] : rawValue;
+    const text = typeof value === "string" ? value.trim() : "";
+    if (!text) {
+      return;
+    }
+    filters.push({
+      code: normalizeAttributeCode(rawKey.replace(/^attr_/, "")),
+      value: text,
+    });
+  });
+
+  return filters;
 }
 
 function formatCurrency(value) {
@@ -109,6 +142,12 @@ function getActiveFilterChips(filters) {
   if (filters.storage) {
     chips.push({ key: "storage", label: `Storage: ${filters.storage}` });
   }
+  (Array.isArray(filters.dynamicAttributes) ? filters.dynamicAttributes : []).forEach((item) => {
+    chips.push({
+      key: `dynamic-${item.code}`,
+      label: `${item.label || item.code}: ${item.value}`,
+    });
+  });
   if (filters.priceMin || filters.priceMax) {
     const minValue = filters.priceMin || "0";
     const maxValue = filters.priceMax || "Any";
@@ -142,6 +181,7 @@ export default async function CategoryPage({
     priceMin: getParamValue(searchParams, "priceMin"),
     priceMax: getParamValue(searchParams, "priceMax"),
   };
+  const dynamicAttributeFilters = getDynamicAttributeFilters(searchParams);
 
   const currentPage = getPositivePage(getParamValue(searchParams, "page"));
   const apiParams = new URLSearchParams();
@@ -158,6 +198,11 @@ export default async function CategoryPage({
       apiParams.set(key, value);
     }
   });
+  dynamicAttributeFilters.forEach((item) => {
+    if (item.code && item.value) {
+      apiParams.set(`attr_${item.code}`, item.value);
+    }
+  });
 
   const response = await fetchFromApi(`/api/products?${apiParams.toString()}`);
   const products = Array.isArray(response?.products) ? response.products : [];
@@ -165,16 +210,72 @@ export default async function CategoryPage({
     Number.isFinite(response?.totalPages) && response.totalPages > 0 ? response.totalPages : 1;
   const facets = response?.facets || {};
   const facetBrands = normalizeFacetOptions(facets.brands, filters.brand);
-  const facetProcessors = normalizeFacetOptions(facets.processors, filters.processor);
-  const facetRams = normalizeFacetOptions(facets.rams, filters.ram);
-  const facetStorages = normalizeFacetOptions(facets.storages, filters.storage);
+  const facetAttributeFilters = Array.isArray(facets.attributeFilters)
+    ? facets.attributeFilters.map((item) => ({
+        code: normalizeAttributeCode(item?.code),
+        name: typeof item?.name === "string" ? item.name.trim() : "",
+        options: normalizeFacetOptions(
+          item?.options,
+          dynamicAttributeFilters.find((entry) => entry.code === normalizeAttributeCode(item?.code))?.value || "",
+        ),
+      }))
+    : [];
+
+  const hasLegacyAttributeCode = (code) =>
+    facetAttributeFilters.some((item) => item.code === code);
+  if (!hasLegacyAttributeCode("processor") && Array.isArray(facets.processors)) {
+    facetAttributeFilters.unshift({
+      code: "processor",
+      name: "Processor",
+      options: normalizeFacetOptions(facets.processors, filters.processor),
+    });
+  }
+  if (!hasLegacyAttributeCode("ram") && Array.isArray(facets.rams)) {
+    facetAttributeFilters.push({
+      code: "ram",
+      name: "RAM",
+      options: normalizeFacetOptions(facets.rams, filters.ram),
+    });
+  }
+  if (!hasLegacyAttributeCode("storage") && Array.isArray(facets.storages)) {
+    facetAttributeFilters.push({
+      code: "storage",
+      name: "Storage",
+      options: normalizeFacetOptions(facets.storages, filters.storage),
+    });
+  }
   const priceRange = facets?.priceRange || { min: 0, max: 0 };
 
+  const dynamicFilterMap = new Map(dynamicAttributeFilters.map((item) => [item.code, item.value]));
+  const chipFilters = {
+    ...filters,
+    dynamicAttributes: dynamicAttributeFilters.map((item) => {
+      const definition = facetAttributeFilters.find((entry) => entry.code === item.code);
+      return {
+        code: item.code,
+        value: item.value,
+        label: definition?.name || item.code,
+      };
+    }),
+  };
+
   const previousPageUrl =
-    currentPage > 1 ? buildListUrl(basePath, { ...filters, page: currentPage - 1 }) : null;
+    currentPage > 1
+      ? buildListUrl(basePath, {
+          ...filters,
+          ...Object.fromEntries(dynamicAttributeFilters.map((item) => [`attr_${item.code}`, item.value])),
+          page: currentPage - 1,
+        })
+      : null;
   const nextPageUrl =
-    currentPage < totalPages ? buildListUrl(basePath, { ...filters, page: currentPage + 1 }) : null;
-  const activeFilterChips = getActiveFilterChips(filters);
+    currentPage < totalPages
+      ? buildListUrl(basePath, {
+          ...filters,
+          ...Object.fromEntries(dynamicAttributeFilters.map((item) => [`attr_${item.code}`, item.value])),
+          page: currentPage + 1,
+        })
+      : null;
+  const activeFilterChips = getActiveFilterChips(chipFilters);
   const heroTitle = getCategoryHeroTitle({ category, titleOverride });
   const heroDescription = getCategoryHeroDescription({ category, descriptionOverride });
 
@@ -184,11 +285,13 @@ export default async function CategoryPage({
         <div className="grid items-stretch gap-0 md:grid-cols-[300px_1fr]">
           <div className="relative flex items-center justify-center border-b border-slate-200 bg-slate-50 p-6 md:border-b-0 md:border-r">
             {category?.image ? (
-              <img
+              <Image
                 src={category.image}
                 alt={heroTitle}
+                width={208}
+                height={208}
+                unoptimized
                 className="h-48 w-48 object-contain md:h-52 md:w-52"
-                loading="lazy"
               />
             ) : (
               <div className="h-40 w-40 rounded-2xl bg-gradient-to-br from-[#0B3C5D] to-[#0f5a8a]" />
@@ -272,53 +375,23 @@ export default async function CategoryPage({
               </select>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Processor</label>
-              <select
-                name="processor"
-                defaultValue={filters.processor}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#0B3C5D] focus:outline-none focus:ring-2 focus:ring-[#0B3C5D]/20"
-              >
-                <option value="">All Processors</option>
-                {facetProcessors.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label} ({option.count})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">RAM</label>
-              <select
-                name="ram"
-                defaultValue={filters.ram}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#0B3C5D] focus:outline-none focus:ring-2 focus:ring-[#0B3C5D]/20"
-              >
-                <option value="">All RAM</option>
-                {facetRams.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label} ({option.count})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Storage</label>
-              <select
-                name="storage"
-                defaultValue={filters.storage}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#0B3C5D] focus:outline-none focus:ring-2 focus:ring-[#0B3C5D]/20"
-              >
-                <option value="">All Storage</option>
-                {facetStorages.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label} ({option.count})
-                  </option>
-                ))}
-              </select>
-            </div>
+            {facetAttributeFilters.map((facet) => (
+              <div key={`facet-${facet.code}`}>
+                <label className="mb-1 block text-xs font-medium text-slate-600">{facet.name}</label>
+                <select
+                  name={`attr_${facet.code}`}
+                  defaultValue={dynamicFilterMap.get(facet.code) || ""}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#0B3C5D] focus:outline-none focus:ring-2 focus:ring-[#0B3C5D]/20"
+                >
+                  <option value="">All {facet.name}</option>
+                  {facet.options.map((option) => (
+                    <option key={`${facet.code}-${option.value}`} value={option.value}>
+                      {option.label} ({option.count})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
 
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
               <p className="text-xs font-medium text-slate-600">Price Range</p>
@@ -382,20 +455,24 @@ export default async function CategoryPage({
                     <Link href={productHref} className="block">
                       {primaryImage ? (
                         <div className="relative mx-auto h-[210px] w-full max-w-[250px] overflow-hidden rounded-[6px] bg-white">
-                          <img
+                          <Image
                             src={primaryImage}
                             alt={product.title}
+                            fill
+                            sizes="250px"
+                            unoptimized
                             className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-300 ${
                               hasHoverImage ? "group-hover:opacity-0" : ""
                             }`}
-                            loading="lazy"
                           />
                           {hasHoverImage ? (
-                            <img
+                            <Image
                               src={secondaryImage}
                               alt={`${product.title} alternate image`}
+                              fill
+                              sizes="250px"
+                              unoptimized
                               className="absolute inset-0 h-full w-full object-contain opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-                              loading="lazy"
                             />
                           ) : null}
                         </div>
@@ -436,10 +513,12 @@ export default async function CategoryPage({
                       </Link>
                       <a
                         href={buildWhatsappProductLink(product.title)}
+                        data-laptopex-whatsapp-link="1"
                         target="_blank"
                         rel="noreferrer"
                         className="h-10 rounded-md bg-[#0a7c3a] px-2 py-2 text-center text-[14px] font-semibold text-white transition hover:bg-[#096a32]"
                       >
+                        <i className="fa-brands fa-whatsapp mr-1.5" aria-hidden="true" />
                         WhatsApp
                       </a>
                     </div>

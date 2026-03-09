@@ -5,7 +5,7 @@ import { SEO_FIELDS } from "../config/model-constants";
 const blogSchema = new mongoose.Schema(
   {
     title: { type: String, required: true, trim: true },
-    slug: { type: String, required: true, unique: true, index: true, trim: true },
+    slug: { type: String, required: true, unique: true, trim: true },
     excerpt: { type: String, default: "" },
     content: { type: String, default: "" },
     featuredImage: { type: String, default: "" },
@@ -17,7 +17,7 @@ const blogSchema = new mongoose.Schema(
     isDeleted: { type: Boolean, default: false, index: true },
     source: {
       platform: { type: String, trim: true, default: "manual" },
-      wpPostId: { type: Number, index: true },
+      wpPostId: { type: Number, unique: true, sparse: true },
     },
     seo: SEO_FIELDS,
     publishedAt: { type: Date },
@@ -61,8 +61,6 @@ blogSchema.pre("validate", async function blogPreValidate() {
   }
 });
 
-blogSchema.index({ slug: 1 }, { unique: true });
-blogSchema.index({ "source.wpPostId": 1 }, { unique: true, sparse: true });
 blogSchema.index({ isDeleted: 1, isActive: 1, publishedAt: -1 });
 blogSchema.index({ categorySlug: 1, publishedAt: -1 });
 

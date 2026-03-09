@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import SectionHeading from "@/components/public/common/SectionHeading";
 import { fetchFromApi } from "@/utils/serverApi";
@@ -207,20 +208,24 @@ export default async function ProductDataSetGridSection({
                   <Link href={`/product/${product.slug}`} className="block">
                     {primaryImage ? (
                       <div className="relative mx-auto h-[180px] w-full max-w-[230px] overflow-hidden rounded-[6px] bg-white">
-                        <img
+                        <Image
                           src={primaryImage}
                           alt={product.title}
+                          fill
+                          sizes="230px"
+                          unoptimized
                           className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-300 ${
                             hasHoverImage ? "group-hover:opacity-0" : ""
                           }`}
-                          loading="lazy"
                         />
                         {hasHoverImage ? (
-                          <img
+                          <Image
                             src={secondaryImage}
                             alt={`${product.title} alternate image`}
+                            fill
+                            sizes="230px"
+                            unoptimized
                             className="absolute inset-0 h-full w-full object-contain opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-                            loading="lazy"
                           />
                         ) : null}
                       </div>
@@ -253,18 +258,22 @@ export default async function ProductDataSetGridSection({
                   </div>
 
                   <div className="mt-4 grid grid-cols-2 gap-3">
-                    <a
-                      href="#enquire"
+                    <Link
+                      href={`/product/${product.slug}`}
                       className="h-10 rounded-md bg-black px-2 py-2 text-center text-[14px] font-semibold text-white transition hover:bg-[#111111]"
                     >
                       Buy Now
-                    </a>
+                    </Link>
                     <a
-                      href="https://wa.me/917303134098"
+                      href={`https://wa.me/919999999999?text=${encodeURIComponent(
+                        `Hi LaptopEx, I want details for ${product.title}`,
+                      )}`}
+                      data-laptopex-whatsapp-link="1"
                       target="_blank"
                       rel="noreferrer"
                       className="h-10 rounded-md bg-[#0a7c3a] px-2 py-2 text-center text-[14px] font-semibold text-white transition hover:bg-[#096a32]"
                     >
+                      <i className="fa-brands fa-whatsapp mr-1.5" aria-hidden="true" />
                       WhatsApp
                     </a>
                   </div>

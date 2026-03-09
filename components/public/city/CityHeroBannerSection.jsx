@@ -18,7 +18,7 @@ export default function CityHeroBannerSection({
   imageAlt = "Laptop Offer",
   callbackHref = "#callback",
   callbackLabel = "Get a Call Back",
-  chatHref = "//web.whatsapp.com/send?phone=918383950510&text=Hi%0A",
+  chatHref = "https://wa.me/919999999999?text=Hi%20LaptopEx",
   chatLabel = "Let's Chat",
   inlineEdit = null,
 }) {
@@ -78,6 +78,7 @@ export default function CityHeroBannerSection({
               </a>
               <a
                 href={chatHref}
+                data-laptopex-whatsapp-link="1"
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-2 rounded-[8px] border border-[#198754] bg-[#198754] px-4 py-2.5 text-[16px] font-semibold text-white transition hover:bg-[#157347]"

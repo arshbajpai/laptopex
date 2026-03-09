@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
+import connectToDatabase from "@/lib/mongodb";
+import User from "@/models/User";
+import { isAdminRole, isSuperAdminRole } from "@/config/user-access";
 import { verifyToken } from "@/utils/auth";
 
-export function authorizeAdminRequest(request) {
+export async function authorizeAdminRequest(request) {
   const token = request.cookies.get("admin_token")?.value;
 
   if (!token) {
@@ -24,7 +27,7 @@ export function authorizeAdminRequest(request) {
     };
   }
 
-  if (decoded.role !== "admin") {
+  if (!isAdminRole(decoded.role) || !decoded.id) {
     return {
       error: NextResponse.json(
         { success: false, message: "Forbidden." },
@@ -33,5 +36,41 @@ export function authorizeAdminRequest(request) {
     };
   }
 
-  return { admin: decoded };
+  try {
+    await connectToDatabase();
+    const user = await User.findById(decoded.id)
+      .select("_id name email role roleId roleName status isActive mobileNumber whatsappNumber")
+      .lean();
+
+    if (!user || !isAdminRole(user.role) || user.status === "inactive" || user.isActive === false) {
+      return {
+        error: NextResponse.json(
+          { success: false, message: "Account is inactive." },
+          { status: 403 },
+        ),
+      };
+    }
+
+    return {
+      admin: {
+        id: user._id?.toString() || "",
+        name: user.name || "",
+        email: user.email || "",
+        role: user.role || "",
+        roleId: user.roleId || "",
+        roleName: user.roleName || "",
+        status: user.status || "",
+        mobileNumber: user.mobileNumber || "",
+        whatsappNumber: user.whatsappNumber || "",
+        isSuperAdmin: isSuperAdminRole(user.role),
+      },
+    };
+  } catch {
+    return {
+      error: NextResponse.json(
+        { success: false, message: "Authentication failed." },
+        { status: 401 },
+      ),
+    };
+  }
 }

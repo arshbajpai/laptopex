@@ -12,8 +12,13 @@ function getJwtSecret() {
   return secret;
 }
 
-export function generateToken(payload) {
-  return jwt.sign(payload, getJwtSecret(), { expiresIn: JWT_EXPIRY });
+export function generateToken(payload, options = {}) {
+  const expiresIn =
+    typeof options?.expiresIn === "string" && options.expiresIn.trim()
+      ? options.expiresIn.trim()
+      : JWT_EXPIRY;
+
+  return jwt.sign(payload, getJwtSecret(), { expiresIn });
 }
 
 export function verifyToken(token) {

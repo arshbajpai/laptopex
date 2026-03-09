@@ -21,7 +21,7 @@ const productEntrySchema = new mongoose.Schema(
 const productDataSetSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
-    slug: { type: String, required: true, unique: true, index: true, trim: true },
+    slug: { type: String, required: true, unique: true, trim: true },
     products: { type: [productEntrySchema], default: [] },
     isActive: { type: Boolean, default: true, index: true },
     isDeleted: { type: Boolean, default: false, index: true },
@@ -85,7 +85,6 @@ productDataSetSchema.pre("validate", async function productDataSetPreValidate() 
   this.products = Array.from(seen.values()).sort((a, b) => a.priority - b.priority);
 });
 
-productDataSetSchema.index({ slug: 1 }, { unique: true });
 productDataSetSchema.index({ isDeleted: 1, createdAt: -1 });
 productDataSetSchema.index({ isActive: 1, isDeleted: 1 });
 

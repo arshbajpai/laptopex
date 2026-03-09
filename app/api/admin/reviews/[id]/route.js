@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import connectToDatabase from "@/lib/mongodb";
 import Review from "@/models/Review";
@@ -15,7 +15,7 @@ function normalizeText(value) {
 }
 
 export async function PUT(request, { params }) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -61,7 +61,7 @@ export async function PUT(request, { params }) {
     const review = await Review.findByIdAndUpdate(
       id,
       { $set: updates },
-      { new: true },
+      { returnDocument: "after" },
     )
       .populate({ path: "productId", select: "title slug" })
       .lean();

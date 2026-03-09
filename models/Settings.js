@@ -67,6 +67,29 @@ const businessFeatureSchema = new mongoose.Schema(
   { _id: false, strict: true },
 );
 
+const popupFormFieldSchema = new mongoose.Schema(
+  {
+    key: { type: String, trim: true, required: true },
+    purpose: {
+      type: String,
+      trim: true,
+      enum: ["name", "phone", "email", "message", "custom"],
+      default: "custom",
+    },
+    label: { type: String, trim: true, default: "" },
+    placeholder: { type: String, trim: true, default: "" },
+    inputType: {
+      type: String,
+      trim: true,
+      enum: ["text", "tel", "email", "textarea"],
+      default: "text",
+    },
+    required: { type: Boolean, default: false },
+    enabled: { type: Boolean, default: true },
+  },
+  { _id: false, strict: true },
+);
+
 const settingsSchema = new mongoose.Schema(
   {
     siteName: { type: String, trim: true, default: "" },
@@ -121,6 +144,35 @@ const settingsSchema = new mongoose.Schema(
     checkoutPhonePeSaltKey: { type: String, trim: true, default: "" },
     checkoutPhonePeSaltIndex: { type: String, trim: true, default: "1" },
     checkoutPhonePeEnvironment: { type: String, trim: true, default: "PRODUCTION" },
+    popupEnabled: { type: Boolean, default: false },
+    popupDelaySeconds: { type: Number, min: 0, max: 120, default: 5 },
+    popupAutoCloseSeconds: { type: Number, min: 0, max: 300, default: 0 },
+    popupMaxDisplayPerUser: { type: Number, min: 1, max: 20, default: 3 },
+    popupStopAfterSubmission: { type: Boolean, default: true },
+    popupDeviceMode: {
+      type: String,
+      trim: true,
+      enum: ["desktop", "mobile", "both"],
+      default: "both",
+    },
+    popupExitIntentEnabled: { type: Boolean, default: false },
+    popupScrollTriggerEnabled: { type: Boolean, default: false },
+    popupScrollTriggerPercent: { type: Number, min: 1, max: 95, default: 40 },
+    popupAllPages: { type: Boolean, default: true },
+    popupTargetHomePage: { type: Boolean, default: true },
+    popupTargetCategoryPages: { type: Boolean, default: true },
+    popupTargetProductPages: { type: Boolean, default: true },
+    popupUrlContainsRules: { type: [String], default: [] },
+    popupHeading: { type: String, trim: true, default: "" },
+    popupDescription: { type: String, trim: true, default: "" },
+    popupFormHeading: { type: String, trim: true, default: "" },
+    popupFormDescription: { type: String, trim: true, default: "" },
+    popupSubmitLabel: { type: String, trim: true, default: "" },
+    popupSubmittingLabel: { type: String, trim: true, default: "" },
+    popupBottomNote: { type: String, trim: true, default: "" },
+    popupRedirectPath: { type: String, trim: true, default: "/thank-you" },
+    popupTrustPoints: { type: [String], default: [] },
+    popupFormFields: { type: [popupFormFieldSchema], default: [] },
     homePageDraft: { type: mongoose.Schema.Types.Mixed, default: {} },
     homePagePublished: { type: mongoose.Schema.Types.Mixed, default: {} },
     homePageDraftUpdatedAt: { type: Date, default: null },

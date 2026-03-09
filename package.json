@@ -3,18 +3,24 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --turbo",
+    "dev": "next dev",
+    "dev:clean": "node -e \"try{require('fs').rmSync('.next',{recursive:true,force:true})}catch(e){}\" && next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "import:wp:categories": "node scripts/import-wp-categories.cjs",
     "import:wp:attributes": "node scripts/import-wp-attributes.cjs",
     "import:wp:products": "node scripts/import-wp-products.cjs",
+    "import:wp:city-pages": "node scripts/import-wp-city-pages.cjs",
     "sync:wp:product-slugs": "node scripts/sync-wp-product-slugs.cjs",
     "import:wp:blogs": "node scripts/import-wp-blogs.cjs",
     "import:wp:reviews": "node scripts/import-wp-reviews.cjs",
     "migrate:images:s3": "node scripts/migrate-laptopex-images-to-s3.cjs",
-    "backfill:media": "node scripts/backfill-media-assets.cjs"
+    "migrate:product-images:s3": "node scripts/migrate-product-images-to-s3.cjs",
+    "backfill:media": "node scripts/backfill-media-assets.cjs",
+    "cleanup:unused-media": "node scripts/cleanup-unused-media-assets.cjs",
+    "seed:business:attributes": "node scripts/seed-business-attributes.cjs",
+    "cleanup:legacy:attributes": "node scripts/cleanup-legacy-attributes.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.999.0",

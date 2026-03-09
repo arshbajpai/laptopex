@@ -22,6 +22,37 @@ function normalizeNumber(value, fallback = 0) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+function normalizeVariationCode(value) {
+  return normalizeText(value)
+    .toLowerCase()
+    .replace(/\s+/g, "_")
+    .replace(/[^a-z0-9_]/g, "");
+}
+
+function normalizeVariationOptions(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const options = [];
+  const seen = new Set();
+  value.forEach((item) => {
+    const code = normalizeVariationCode(item?.code);
+    const name = normalizeText(item?.name) || code.replaceAll("_", " ");
+    const optionValue = normalizeText(item?.value);
+    if (!code || !optionValue || seen.has(code)) {
+      return;
+    }
+    seen.add(code);
+    options.push({
+      code,
+      name,
+      value: optionValue,
+    });
+  });
+  return options;
+}
+
 function variationKey(selectedVariation) {
   if (!selectedVariation || typeof selectedVariation !== "object") {
     return "";
@@ -30,8 +61,18 @@ function variationKey(selectedVariation) {
   const sku = normalizeText(selectedVariation.sku);
   const ram = normalizeText(selectedVariation.ram);
   const storage = normalizeText(selectedVariation.storage);
+  const combinationKey = normalizeText(selectedVariation.combinationKey);
+  const optionsKey = normalizeVariationOptions(selectedVariation.options)
+    .map((item) => `${item.code}:${item.value.toLowerCase()}`)
+    .join("|");
 
-  return [sku.toLowerCase(), ram.toLowerCase(), storage.toLowerCase()].join("||");
+  return [
+    combinationKey.toLowerCase(),
+    sku.toLowerCase(),
+    ram.toLowerCase(),
+    storage.toLowerCase(),
+    optionsKey,
+  ].join("||");
 }
 
 function normalizeVariation(value) {
@@ -39,13 +80,22 @@ function normalizeVariation(value) {
     return {};
   }
 
+  const options = normalizeVariationOptions(value.options);
   const normalized = {
     sku: normalizeText(value.sku),
     ram: normalizeText(value.ram),
     storage: normalizeText(value.storage),
+    combinationKey: normalizeText(value.combinationKey),
+    options,
   };
 
-  if (!normalized.sku && !normalized.ram && !normalized.storage) {
+  if (
+    !normalized.sku &&
+    !normalized.ram &&
+    !normalized.storage &&
+    !normalized.combinationKey &&
+    normalized.options.length === 0
+  ) {
     return {};
   }
 

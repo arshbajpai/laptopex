@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -7,6 +8,19 @@ import {
   DEFAULT_HEADER_LOGO_URL,
 } from "@/config/header-settings-defaults";
 import { getCartCount, getCartUpdatedEventName } from "@/utils/cartClient";
+import AuthModal from "@/components/public/auth/AuthModal";
+import {
+  ensureLocationCookies,
+  getLocationUpdatedEventName,
+  readLocationFromCookies,
+  requestAndPersistGpsLocation,
+} from "@/utils/locationClient";
+import {
+  fetchCurrentCustomer,
+  getCustomerAuthRequiredEventName,
+  getCustomerAuthUpdatedEventName,
+  dispatchCustomerAuthUpdated,
+} from "@/utils/customerAuthClient";
 
 function normalizeMenuItems(menu) {
   if (!Array.isArray(menu)) {
@@ -104,13 +118,29 @@ function MenuDropdown({ menu }) {
   );
 }
 
+function firstName(value) {
+  const text = String(value || "").trim();
+  if (!text) {
+    return "User";
+  }
+  return text.split(/\s+/)[0] || "User";
+}
+
 export default function WebsiteHeader() {
   const [visible, setVisible] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState({});
   const [headerSettings, setHeaderSettings] = useState(DEFAULT_HEADER_SETTINGS);
   const [cartCount, setCartCount] = useState(0);
+  const [deliveryLocation, setDeliveryLocation] = useState(null);
+  const [updatingLocation, setUpdatingLocation] = useState(false);
+  const [customerUser, setCustomerUser] = useState(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState("login");
+  const [authIntent, setAuthIntent] = useState("");
+  const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
   const lastScrollY = useRef(0);
+  const accountMenuRef = useRef(null);
 
   useEffect(() => {
     function handleScroll() {
@@ -198,6 +228,149 @@ export default function WebsiteHeader() {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    function syncLocationFromCookies() {
+      if (cancelled) {
+        return;
+      }
+      setDeliveryLocation(readLocationFromCookies());
+    }
+
+    async function bootstrapLocation() {
+      syncLocationFromCookies();
+      if (readLocationFromCookies()) {
+        return;
+      }
+
+      setUpdatingLocation(true);
+      try {
+        const resolved = await ensureLocationCookies();
+        if (!cancelled && resolved) {
+          setDeliveryLocation(resolved);
+        }
+      } finally {
+        if (!cancelled) {
+          setUpdatingLocation(false);
+        }
+      }
+    }
+
+    bootstrapLocation();
+    window.addEventListener(getLocationUpdatedEventName(), syncLocationFromCookies);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener(getLocationUpdatedEventName(), syncLocationFromCookies);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function syncCustomer() {
+      const session = await fetchCurrentCustomer();
+      if (cancelled) {
+        return;
+      }
+      setCustomerUser(session.authenticated ? session.user : null);
+    }
+
+    function onAuthRequired(event) {
+      const nextMode =
+        typeof event?.detail?.mode === "string" && event.detail.mode.trim()
+          ? event.detail.mode.trim()
+          : "login";
+      const nextIntent =
+        typeof event?.detail?.intent === "string" ? event.detail.intent : "";
+
+      setAuthModalMode(nextMode);
+      setAuthIntent(nextIntent);
+      setAuthModalOpen(true);
+      setAccountDropdownOpen(false);
+    }
+
+    function onAuthUpdated(event) {
+      const detail = event?.detail || {};
+      if (detail.authenticated) {
+        setCustomerUser(detail.user || null);
+        return;
+      }
+      syncCustomer();
+    }
+
+    syncCustomer();
+    window.addEventListener(getCustomerAuthRequiredEventName(), onAuthRequired);
+    window.addEventListener(getCustomerAuthUpdatedEventName(), onAuthUpdated);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener(getCustomerAuthRequiredEventName(), onAuthRequired);
+      window.removeEventListener(getCustomerAuthUpdatedEventName(), onAuthUpdated);
+    };
+  }, []);
+
+  useEffect(() => {
+    function onOutsideClick(event) {
+      if (!accountMenuRef.current || accountMenuRef.current.contains(event.target)) {
+        return;
+      }
+      setAccountDropdownOpen(false);
+    }
+
+    window.addEventListener("mousedown", onOutsideClick);
+    return () => window.removeEventListener("mousedown", onOutsideClick);
+  }, []);
+
+  async function changeLocation() {
+    if (updatingLocation) {
+      return;
+    }
+
+    setUpdatingLocation(true);
+    try {
+      const result = await requestAndPersistGpsLocation({ fallbackToIp: false });
+      if (result?.location) {
+        setDeliveryLocation(result.location);
+      }
+    } finally {
+      setUpdatingLocation(false);
+    }
+  }
+
+  async function logoutCustomer() {
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+      });
+    } catch {
+      // Ignore network failure and clear local UI state.
+    } finally {
+      setCustomerUser(null);
+      setAccountDropdownOpen(false);
+      dispatchCustomerAuthUpdated({
+        authenticated: false,
+        user: null,
+      });
+    }
+  }
+
+  function openAuthModal(nextMode = "login", nextIntent = "") {
+    setAuthModalMode(nextMode);
+    setAuthIntent(nextIntent);
+    setAuthModalOpen(true);
+    setAccountDropdownOpen(false);
+  }
+
+  function onAccountAction() {
+    if (customerUser) {
+      setAccountDropdownOpen((previous) => !previous);
+      return;
+    }
+    openAuthModal("login");
+  }
+
   function toggleGroup(groupKey) {
     setOpenGroups((previous) => ({
       ...previous,
@@ -207,6 +380,7 @@ export default function WebsiteHeader() {
 
   function closeMobileMenu() {
     setMobileOpen(false);
+    setAccountDropdownOpen(false);
   }
 
   return (
@@ -227,9 +401,13 @@ export default function WebsiteHeader() {
           </button>
 
           <Link href="/" className="shrink-0">
-            <img
+            <Image
               src={headerSettings.logoUrl || DEFAULT_HEADER_LOGO_URL}
               alt="LaptopEx"
+              width={180}
+              height={32}
+              unoptimized
+              priority
               className="h-6 w-auto"
             />
           </Link>
@@ -254,16 +432,81 @@ export default function WebsiteHeader() {
                 </span>
               ) : null}
             </Link>
-            <Link
-              href={headerSettings.accountHref || DEFAULT_HEADER_SETTINGS.accountHref}
-              aria-label="My Account"
-              title="My Account"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/30 text-[16px] text-white transition hover:bg-white hover:text-black"
-            >
-              <i className="fa-regular fa-user" aria-hidden="true" />
-            </Link>
+            <div className="relative" ref={accountMenuRef}>
+              <button
+                type="button"
+                onClick={onAccountAction}
+                aria-label={customerUser ? "Account menu" : "Login"}
+                title={customerUser ? "Account menu" : "Login"}
+                className={`inline-flex items-center justify-center rounded-full border border-white/30 text-white transition hover:bg-white hover:text-black ${
+                  customerUser ? "h-9 px-3 text-xs font-semibold" : "h-9 w-9 text-[16px]"
+                }`}
+              >
+                {customerUser ? `Hello, ${firstName(customerUser.name)}` : <i className="fa-regular fa-user" aria-hidden="true" />}
+              </button>
+
+              {customerUser && accountDropdownOpen ? (
+                <div className="absolute right-0 top-[calc(100%+10px)] z-50 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_20px_40px_rgba(15,23,42,0.18)]">
+                  <Link
+                    href="/my-orders"
+                    onClick={() => setAccountDropdownOpen(false)}
+                    className="block px-4 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50"
+                  >
+                    My Orders
+                  </Link>
+                  <Link
+                    href="/my-account"
+                    onClick={() => setAccountDropdownOpen(false)}
+                    className="block px-4 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50"
+                  >
+                    My Account
+                  </Link>
+                  <Link
+                    href="/warranty"
+                    onClick={() => setAccountDropdownOpen(false)}
+                    className="block px-4 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50"
+                  >
+                    Warranty
+                  </Link>
+                  <Link
+                    href="/support"
+                    onClick={() => setAccountDropdownOpen(false)}
+                    className="block px-4 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50"
+                  >
+                    Support
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={logoutCustomer}
+                    className="block w-full border-t border-slate-200 px-4 py-2.5 text-left text-sm font-semibold text-rose-600 transition hover:bg-rose-50"
+                  >
+                    Logout
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
+        {deliveryLocation ? (
+          <div className="border-t border-slate-800 bg-[#0a0a0a]">
+            <div className="mx-auto flex min-h-8 max-w-full items-center justify-between gap-2 px-[15px] py-1 text-[11px] text-slate-300 md:px-[30px]">
+              <p className="truncate">
+                Delivering to{" "}
+                <span className="font-semibold text-white">
+                  {deliveryLocation.city} - {deliveryLocation.pincode}
+                </span>
+              </p>
+              <button
+                type="button"
+                onClick={changeLocation}
+                disabled={updatingLocation}
+                className="shrink-0 rounded border border-slate-700 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-100 transition hover:border-slate-500 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {updatingLocation ? "Updating..." : "Change Location"}
+              </button>
+            </div>
+          </div>
+        ) : null}
       </header>
 
       <div
@@ -280,9 +523,12 @@ export default function WebsiteHeader() {
           onClick={(event) => event.stopPropagation()}
         >
           <div className="mb-4 flex items-center justify-between">
-            <img
+            <Image
               src={headerSettings.logoUrl || DEFAULT_HEADER_LOGO_URL}
               alt="LaptopEx"
+              width={180}
+              height={32}
+              unoptimized
               className="h-6 w-auto"
             />
             <button
@@ -361,16 +607,65 @@ export default function WebsiteHeader() {
                 </span>
               ) : null}
             </Link>
-            <Link
-              href={headerSettings.accountHref || DEFAULT_HEADER_SETTINGS.accountHref}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/30 text-white transition hover:bg-white hover:text-black"
-              aria-label="My Account"
-            >
-              <i className="fa-regular fa-user" aria-hidden="true" />
-            </Link>
+            {customerUser ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/my-orders"
+                  onClick={closeMobileMenu}
+                  className="rounded-full border border-slate-700 px-3 py-1 text-xs font-semibold text-slate-100 transition hover:bg-slate-900"
+                >
+                  My Orders
+                </Link>
+                <Link
+                  href="/my-account"
+                  onClick={closeMobileMenu}
+                  className="rounded-full border border-slate-700 px-3 py-1 text-xs font-semibold text-slate-100 transition hover:bg-slate-900"
+                >
+                  {firstName(customerUser.name)}
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMobileMenu();
+                    logoutCustomer();
+                  }}
+                  className="rounded-full border border-rose-400/50 px-3 py-1 text-xs font-semibold text-rose-300 transition hover:bg-rose-900/20"
+                >
+                  Logout
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  closeMobileMenu();
+                  openAuthModal("login");
+                }}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/30 text-white transition hover:bg-white hover:text-black"
+                aria-label="Login"
+              >
+                <i className="fa-regular fa-user" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </aside>
       </div>
+
+      <AuthModal
+        open={authModalOpen}
+        mode={authModalMode}
+        intent={authIntent}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthIntent("");
+        }}
+        onModeChange={(nextMode) => setAuthModalMode(nextMode)}
+        onAuthenticated={({ user }) => {
+          setCustomerUser(user || null);
+          setAuthModalOpen(false);
+          setAuthIntent("");
+        }}
+      />
     </>
   );
 }

@@ -7,8 +7,17 @@ import { deleteFromS3, uploadBufferToS3 } from "@/utils/s3Storage";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
+function deriveAltFromFileName(fileName = "") {
+  const cleaned = String(fileName || "")
+    .replace(/\.[a-z0-9]+$/i, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned;
+}
+
 export async function POST(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }
@@ -17,6 +26,7 @@ export async function POST(request) {
     const formData = await request.formData();
     const file = formData.get("file");
     const folder = formData.get("folder") || "images";
+    const rawAlt = formData.get("alt");
     const width = Number.parseInt(String(formData.get("width") || "0"), 10);
     const height = Number.parseInt(String(formData.get("height") || "0"), 10);
 
@@ -47,6 +57,10 @@ export async function POST(request) {
     await connectToDatabase();
 
     const extension = extname(file.name || "").toLowerCase().replace(/^\./, "");
+    const alt =
+      typeof rawAlt === "string" && rawAlt.trim()
+        ? rawAlt.trim()
+        : deriveAltFromFileName(file.name || "upload");
     const media = await MediaAsset.findOneAndUpdate(
       { key: uploaded.key },
       {
@@ -60,11 +74,12 @@ export async function POST(request) {
           width: Number.isFinite(width) && width > 0 ? width : 0,
           height: Number.isFinite(height) && height > 0 ? height : 0,
           folder: typeof folder === "string" ? folder.trim() || "images" : "images",
+          alt,
           uploadedBy: auth.admin?.id || "",
         },
       },
       {
-        new: true,
+        returnDocument: "after",
         upsert: true,
         setDefaultsOnInsert: true,
       },
@@ -84,7 +99,7 @@ export async function POST(request) {
 }
 
 export async function DELETE(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
   }

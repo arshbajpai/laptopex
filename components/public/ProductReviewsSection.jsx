@@ -1,5 +1,6 @@
-﻿"use client";
+"use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 const CATEGORY_KEYS = [
@@ -204,7 +205,7 @@ function MediaLightbox({ open, items, index, title, onClose, onNext, onPrevious 
           {activeItem?.type === "video" ? (
             <video src={activeItem.url} controls className="h-[60vh] w-full bg-black object-contain" />
           ) : (
-            <img src={activeItem?.url} alt={activeItem?.fileName || "Review media"} className="h-[60vh] w-full object-contain" loading="lazy" />
+            <Image src={activeItem?.url} alt={activeItem?.fileName || "Review media"} width={640} height={360} unoptimized className="h-[60vh] w-full object-contain" />
           )}
         </div>
 
@@ -221,7 +222,7 @@ function MediaLightbox({ open, items, index, title, onClose, onNext, onPrevious 
 
         {activeItem ? (
           <p className="mt-3 text-xs text-slate-500">
-            {activeItem.fileName || "Media"} {activeItem.sizeBytes ? `• ${formatFileSize(activeItem.sizeBytes)}` : ""}
+            {activeItem.fileName || "Media"} {activeItem.sizeBytes ? `Ã¢â‚¬Â¢ ${formatFileSize(activeItem.sizeBytes)}` : ""}
           </p>
         ) : null}
       </div>
@@ -517,7 +518,7 @@ export default function ProductReviewsSection({ productId, productTitle, initial
           <div className="mt-3 flex gap-3 overflow-x-auto pb-2">
             {gallery.map((item, index) => (
               <button type="button" key={`${item.url}-${index}`} onClick={() => openMediaModal(gallery, index, "Customer Media")} className="group relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 transition hover:scale-[1.03]">
-                {item.type === "video" ? <video src={item.url} className="h-full w-full object-cover" muted /> : <img src={item.url} alt={item.fileName || "Customer media"} className="h-full w-full object-cover" loading="lazy" />}
+                {item.type === "video" ? <video src={item.url} className="h-full w-full object-cover" muted /> : <Image src={item.url} alt={item.fileName || "Customer media"} width={640} height={360} unoptimized className="h-full w-full object-cover" />}
                 <span className="absolute inset-0 bg-slate-900/0 transition group-hover:bg-slate-900/20" />
               </button>
             ))}
@@ -577,7 +578,7 @@ export default function ProductReviewsSection({ productId, productTitle, initial
               <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
                 {imagePreviewUrls.map((item, index) => (
                   <div key={`${item.file.name}-${index}`} className="relative overflow-hidden rounded-lg border border-slate-200 bg-white">
-                    <img src={item.url} alt={item.file.name} className="h-16 w-full object-cover" />
+                    <Image src={item.url} alt={item.file.name} width={640} height={360} unoptimized className="h-16 w-full object-cover" />
                     <button type="button" onClick={() => setImageFiles((previous) => previous.filter((_, itemIndex) => itemIndex !== index))} className="absolute right-1 top-1 rounded-full bg-slate-900/80 px-1.5 py-0.5 text-[10px] text-white">X</button>
                   </div>
                 ))}
@@ -638,7 +639,7 @@ export default function ProductReviewsSection({ productId, productTitle, initial
                     {review.customFeedback.valueForMoney ? <p>Value for money: <span className="font-semibold text-slate-800">{review.customFeedback.valueForMoney}</span></p> : null}
                   </div>
                   {review.comment ? <p className="mt-3 whitespace-pre-line text-sm leading-6 text-slate-700">{review.comment}</p> : null}
-                  {review.media.length > 0 ? <div className="mt-3 grid grid-cols-2 gap-2">{review.media.map((media, mediaIndex) => <button type="button" key={`${media.url}-${mediaIndex}`} onClick={() => openMediaModal(review.media, mediaIndex, `Review by ${review.name}`)} className="group relative overflow-hidden rounded-lg border border-slate-200 bg-white">{media.type === "video" ? <video src={media.url} className="h-28 w-full object-cover" muted /> : <img src={media.url} alt={media.fileName || "Review media"} className="h-28 w-full object-cover" loading="lazy" />}<span className="absolute inset-0 bg-slate-900/0 transition group-hover:bg-slate-900/15" /></button>)}</div> : null}
+                  {review.media.length > 0 ? <div className="mt-3 grid grid-cols-2 gap-2">{review.media.map((media, mediaIndex) => <button type="button" key={`${media.url}-${mediaIndex}`} onClick={() => openMediaModal(review.media, mediaIndex, `Review by ${review.name}`)} className="group relative overflow-hidden rounded-lg border border-slate-200 bg-white">{media.type === "video" ? <video src={media.url} className="h-28 w-full object-cover" muted /> : <Image src={media.url} alt={media.fileName || "Review media"} width={640} height={360} unoptimized className="h-28 w-full object-cover" />}<span className="absolute inset-0 bg-slate-900/0 transition group-hover:bg-slate-900/15" /></button>)}</div> : null}
                 </article>
               ))}
               {!loading && reviews.length === 0 ? <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-600">No reviews found for selected filters.</div> : null}
@@ -660,4 +661,7 @@ export default function ProductReviewsSection({ productId, productTitle, initial
     </section>
   );
 }
+
+
+
 

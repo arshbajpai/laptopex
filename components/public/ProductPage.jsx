@@ -1,4 +1,5 @@
-﻿"use client";
+"use client";
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -117,11 +118,61 @@ const DEFAULT_DETAILED_DESCRIPTION_BOXES = [
     ],
   },
 ];
+const LEGACY_ATTRIBUTE_CODE_ALIAS = {
+  screensize: "display_size",
+  screen_size: "display_size",
+  standing_screen_display_size: "display_size",
+  pa_standing_screen_display_size: "display_size",
+  storage: "ssd",
+};
 
 function normalizeWhitespace(value) {
   return String(value || "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function normalizeAttributeCode(value) {
+  return normalizeWhitespace(value)
+    .toLowerCase()
+    .replace(/\s+/g, "_")
+    .replace(/[^a-z0-9_]/g, "");
+}
+
+function normalizeCanonicalAttributeCode(value) {
+  const normalized = normalizeAttributeCode(value);
+  if (!normalized) {
+    return "";
+  }
+  return LEGACY_ATTRIBUTE_CODE_ALIAS[normalized] || normalized;
+}
+
+function normalizeDynamicAttributeItems(items) {
+  if (!Array.isArray(items)) {
+    return [];
+  }
+
+  return items
+    .map((item) => ({
+      code: normalizeCanonicalAttributeCode(item?.code),
+      name:
+        normalizeWhitespace(item?.name) ||
+        normalizeCanonicalAttributeCode(item?.code).replaceAll("_", " "),
+      value: normalizeWhitespace(item?.value),
+    }))
+    .filter((item) => item.code && item.value);
+}
+
+function toAttributeLabel(code) {
+  const normalizedCode = normalizeCanonicalAttributeCode(code);
+  if (!normalizedCode) {
+    return "";
+  }
+  return normalizedCode
+    .split("_")
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
 }
 
 function isExternalHref(href) {
@@ -273,15 +324,104 @@ function getResolvedAboutProductData(product) {
         .filter((item) => item.label && item.value)
     : [];
 
-  if (configuredFeatures.length > 0) {
-    return {
-      title: normalizeWhitespace(product?.aboutProduct?.title) || DEFAULT_ABOUT_PRODUCT_TITLE,
-      specs: configuredFeatures,
-      paragraphs: [],
-    };
+  const dynamicProductAttributes = normalizeDynamicAttributeItems(product?.productAttributes);
+  const dynamicSpecificationAttributes = normalizeDynamicAttributeItems(
+    product?.specificationAttributes,
+  );
+
+  const dynamicSpecs = [...dynamicProductAttributes, ...dynamicSpecificationAttributes].map((item) => ({
+    label: item.name,
+    value: item.value,
+  }));
+
+  const mergedSpecsMap = new Map();
+  [...configuredFeatures, ...dynamicSpecs].forEach((item) => {
+    const key = normalizeAttributeCode(item.label);
+    if (!key || !item.value || mergedSpecsMap.has(key)) {
+      return;
+    }
+    mergedSpecsMap.set(key, item);
+  });
+  const mergedSpecs = Array.from(mergedSpecsMap.values());
+
+  if (mergedSpecs.length === 0) {
+    return null;
   }
 
-  return null;
+  return {
+    title: normalizeWhitespace(product?.aboutProduct?.title) || DEFAULT_ABOUT_PRODUCT_TITLE,
+    specs: mergedSpecs,
+    paragraphs: [],
+  };
+}
+
+function getResolvedAttributeSectionData(product, selectedVariation) {
+  const coreMap = new Map();
+  const technicalMap = new Map();
+
+  const pushAttribute = (targetMap, item, options = {}) => {
+    const code = normalizeCanonicalAttributeCode(item?.code);
+    const value = normalizeWhitespace(item?.value);
+    if (!code || !value) {
+      return;
+    }
+
+    if (!options.override && targetMap.has(code)) {
+      return;
+    }
+
+    targetMap.set(code, {
+      code,
+      name: normalizeWhitespace(item?.name) || toAttributeLabel(code),
+      value,
+    });
+  };
+
+  normalizeDynamicAttributeItems(product?.productAttributes).forEach((item) => {
+    pushAttribute(coreMap, item);
+  });
+
+  if (coreMap.size === 0) {
+    const legacy = product?.attributes && typeof product.attributes === "object" ? product.attributes : {};
+    [
+      { code: "processor", name: "Processor", value: legacy.processor },
+      { code: "generation", name: "Generation", value: legacy.generation },
+      { code: "display_size", name: "Display Size", value: legacy.screenSize },
+      { code: "ram", name: "RAM", value: legacy.ram },
+      { code: "ssd", name: "SSD", value: legacy.storage },
+    ].forEach((item) => pushAttribute(coreMap, item));
+  }
+
+  if (Array.isArray(selectedVariation?.options) && selectedVariation.options.length > 0) {
+    selectedVariation.options.forEach((item) => {
+      pushAttribute(coreMap, item, { override: true });
+    });
+  } else if (Array.isArray(product?.variantAttributes)) {
+    product.variantAttributes.forEach((variantRow) => {
+      const firstValue = Array.isArray(variantRow?.values) ? variantRow.values[0] : "";
+      pushAttribute(coreMap, {
+        code: variantRow?.code,
+        name: variantRow?.name,
+        value: firstValue,
+      });
+    });
+  }
+
+  normalizeDynamicAttributeItems(product?.specificationAttributes).forEach((item) => {
+    pushAttribute(technicalMap, item);
+  });
+
+  const core = Array.from(coreMap.values());
+  const technical = Array.from(technicalMap.values());
+  if (core.length === 0 && technical.length === 0) {
+    return null;
+  }
+
+  return {
+    title: "Product Attributes",
+    core,
+    technical,
+  };
 }
 
 function getResolvedProductHighlightsData(product) {
@@ -386,8 +526,22 @@ function formatCurrency(value) {
 }
 
 function normalizeVariation(variation, index) {
-  const ram = typeof variation?.ram === "string" ? variation.ram.trim() : "";
-  const storage = typeof variation?.storage === "string" ? variation.storage.trim() : "";
+  const options = Array.isArray(variation?.options)
+    ? variation.options
+        .map((item) => ({
+          code: normalizeCanonicalAttributeCode(item?.code),
+          name:
+            normalizeWhitespace(item?.name) ||
+            normalizeCanonicalAttributeCode(item?.code).replaceAll("_", " "),
+          value: normalizeWhitespace(item?.value),
+        }))
+        .filter((item) => item.code && item.value)
+    : [];
+  const optionMap = new Map(options.map((item) => [item.code, item.value]));
+  const ram = normalizeWhitespace(variation?.ram || optionMap.get("ram"));
+  const storage = normalizeWhitespace(
+    variation?.storage || optionMap.get("storage") || optionMap.get("ssd"),
+  );
   const sku = typeof variation?.sku === "string" ? variation.sku.trim() : "";
   const price = Number(variation?.price) || 0;
   const comparePrice = Number(variation?.comparePrice) || 0;
@@ -396,11 +550,18 @@ function normalizeVariation(variation, index) {
     stock: variation?.stock,
   });
 
-  const labelParts = [ram, storage].filter(Boolean);
+  const labelParts =
+    options.length > 0
+      ? options.map((item) => item.value).filter(Boolean)
+      : [ram, storage].filter(Boolean);
   const label = labelParts.length > 0 ? labelParts.join(" / ") : sku || `Variant ${index + 1}`;
 
   return {
-    key: `${sku || "variant"}-${index}`,
+    key: normalizeWhitespace(variation?.combinationKey) || `${sku || "variant"}-${index}`,
+    combinationKey:
+      normalizeWhitespace(variation?.combinationKey) ||
+      options.map((item) => `${item.code}:${item.value}`).join("|"),
+    options,
     ram,
     storage,
     sku,
@@ -414,6 +575,13 @@ function normalizeVariation(variation, index) {
 function getVariationBadgeText(variation) {
   if (!variation) {
     return "";
+  }
+
+  if (Array.isArray(variation.options) && variation.options.length > 0) {
+    return variation.options
+      .map((item) => `${item.name || item.code}: ${item.value}`)
+      .filter(Boolean)
+      .join(" | ");
   }
 
   const pieces = [];
@@ -458,13 +626,25 @@ function getStockState(stockStatus) {
 export default function ProductPage({ product, relatedProducts = [] }) {
   const router = useRouter();
 
-  const images = useMemo(
-    () =>
-      Array.isArray(product?.images)
-        ? product.images.filter((item) => typeof item === "string" && item.trim())
-        : [],
-    [product?.images],
-  );
+  const imageItems = useMemo(() => {
+    const fromAssets = Array.isArray(product?.imageAssets)
+      ? product.imageAssets
+          .map((item) => ({
+            url: String(item?.url || "").trim(),
+            alt: String(item?.alt || "").trim(),
+          }))
+          .filter((item) => item.url)
+      : [];
+    if (fromAssets.length > 0) {
+      return fromAssets;
+    }
+    return Array.isArray(product?.images)
+      ? product.images
+          .filter((item) => typeof item === "string" && item.trim())
+          .map((url) => ({ url: String(url).trim(), alt: "" }))
+      : [];
+  }, [product?.imageAssets, product?.images]);
+  const images = useMemo(() => imageItems.map((item) => item.url), [imageItems]);
   const resolvedUspData = useMemo(
     () => getResolvedUspData(product),
     [product],
@@ -545,7 +725,13 @@ export default function ProductPage({ product, relatedProducts = [] }) {
 
   const selectedVariation =
     variations.length > 0 ? variations[selectedVariationIndex] || variations[0] : null;
-  const selectedImage = images[selectedImageIndex] || images[0] || "";
+  const resolvedAttributeSectionData = useMemo(
+    () => getResolvedAttributeSectionData(product, selectedVariation),
+    [product, selectedVariation],
+  );
+  const selectedImageAsset = imageItems[selectedImageIndex] || imageItems[0] || null;
+  const selectedImage = selectedImageAsset?.url || "";
+  const selectedImageAlt = selectedImageAsset?.alt || product?.title || "Product image";
 
   const currentPrice = selectedVariation ? selectedVariation.price : Number(product?.basePrice) || 0;
   const currentComparePrice = selectedVariation
@@ -574,13 +760,31 @@ export default function ProductPage({ product, relatedProducts = [] }) {
       return undefined;
     }
 
+    const options = Array.isArray(selectedVariation.options)
+      ? selectedVariation.options
+          .map((item) => ({
+            code: normalizeCanonicalAttributeCode(item?.code),
+            name: normalizeWhitespace(item?.name) || normalizeCanonicalAttributeCode(item?.code),
+            value: normalizeWhitespace(item?.value),
+          }))
+          .filter((item) => item.code && item.value)
+      : [];
+
     const payload = {
       sku: selectedVariation.sku || "",
       ram: selectedVariation.ram || "",
       storage: selectedVariation.storage || "",
+      combinationKey: selectedVariation.combinationKey || "",
+      options,
     };
 
-    if (!payload.sku && !payload.ram && !payload.storage) {
+    if (
+      !payload.sku &&
+      !payload.ram &&
+      !payload.storage &&
+      !payload.combinationKey &&
+      payload.options.length === 0
+    ) {
       return undefined;
     }
 
@@ -671,9 +875,12 @@ export default function ProductPage({ product, relatedProducts = [] }) {
           >
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 md:rounded-2xl">
               {selectedImage ? (
-                <img
-                  src={selectedImage}
-                  alt={product?.title || "Product image"}
+                  <Image
+                    src={selectedImage}
+                    alt={selectedImageAlt}
+                    width={860}
+                    height={860}
+                    unoptimized
                   className="h-[240px] w-full object-contain p-2 sm:h-[300px] sm:p-3 md:h-[430px]"
                 />
               ) : (
@@ -694,7 +901,14 @@ export default function ProductPage({ product, relatedProducts = [] }) {
                         : "border-slate-200 hover:border-slate-400"
                     }`}
                   >
-                    <img src={image} alt={`${product?.title || "Product"} ${index + 1}`} className="h-full w-full object-cover" />
+                    <Image
+                      src={image}
+                      alt={imageItems[index]?.alt || `${product?.title || "Product"} ${index + 1}`}
+                      width={96}
+                      height={96}
+                      unoptimized
+                      className="h-full w-full object-cover"
+                    />
                   </button>
                 ))}
               </div>
@@ -715,7 +929,7 @@ export default function ProductPage({ product, relatedProducts = [] }) {
 
             <p className={`text-sm font-semibold ${stockState.className}`}>{stockState.label}</p>
             <div className="flex items-center gap-2">
-              <p className="text-sm font-semibold text-slate-800">★ {reviewSummary.label}</p>
+              <p className="text-sm font-semibold text-slate-800">? {reviewSummary.label}</p>
               <button
                 type="button"
                 onClick={scrollToReviews}
@@ -867,6 +1081,7 @@ export default function ProductPage({ product, relatedProducts = [] }) {
                 type="button"
                 onClick={() => addToCart({ redirectToCheckout: true })}
                 disabled={!canAddToCart}
+                data-track-event="add_to_cart"
                 className="inline-flex w-full justify-center rounded-lg bg-[#0B3C5D] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#082d45] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 Add To Cart
@@ -875,6 +1090,7 @@ export default function ProductPage({ product, relatedProducts = [] }) {
                 type="button"
                 onClick={buyNow}
                 disabled={!canAddToCart}
+                data-track-event="buy_now"
                 className="inline-flex w-full justify-center rounded-lg border border-[#0B3C5D] bg-white px-5 py-2.5 text-sm font-semibold text-[#0B3C5D] transition hover:bg-[#0B3C5D] hover:text-white disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 Buy Now
@@ -900,6 +1116,53 @@ export default function ProductPage({ product, relatedProducts = [] }) {
         </div>
       </section>
 
+      {resolvedAttributeSectionData ? (
+        <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:rounded-2xl md:p-8">
+          <h2 className="text-xl font-semibold text-slate-900 sm:text-2xl">
+            {resolvedAttributeSectionData.title}
+          </h2>
+          <div className="mt-5 grid gap-4 md:grid-cols-2">
+            {resolvedAttributeSectionData.core.length > 0 ? (
+              <article className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+                <h3 className="text-base font-semibold text-slate-900">Core Configuration</h3>
+                <dl className="mt-3 grid gap-3">
+                  {resolvedAttributeSectionData.core.map((item) => (
+                    <div
+                      key={`core-attr-${item.code}`}
+                      className="grid grid-cols-[minmax(120px,1fr)_2fr] items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                    >
+                      <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        {item.name}
+                      </dt>
+                      <dd className="text-sm font-medium text-slate-800">{item.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </article>
+            ) : null}
+
+            {resolvedAttributeSectionData.technical.length > 0 ? (
+              <article className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+                <h3 className="text-base font-semibold text-slate-900">Technical Specifications</h3>
+                <dl className="mt-3 grid gap-3">
+                  {resolvedAttributeSectionData.technical.map((item) => (
+                    <div
+                      key={`tech-attr-${item.code}`}
+                      className="grid grid-cols-[minmax(120px,1fr)_2fr] items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                    >
+                      <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        {item.name}
+                      </dt>
+                      <dd className="text-sm font-medium text-slate-800">{item.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </article>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
       {resolvedProductHighlightsData?.cards?.length > 0 ? (
         <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:rounded-2xl md:p-8">
           <h2 className="text-xl font-semibold text-slate-900 sm:text-2xl">
@@ -912,11 +1175,13 @@ export default function ProductPage({ product, relatedProducts = [] }) {
                 className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center"
               >
                 {item.image ? (
-                  <img
+                  <Image
                     src={item.image}
                     alt={item.title}
+                    width={96}
+                    height={96}
+                    unoptimized
                     className="mx-auto h-24 w-24 rounded-xl border border-slate-200 bg-white object-contain p-2"
-                    loading="lazy"
                   />
                 ) : null}
                 <h3 className="mt-3 text-lg font-semibold text-slate-900">{item.title}</h3>
@@ -1006,11 +1271,13 @@ export default function ProductPage({ product, relatedProducts = [] }) {
               >
                 <div className="overflow-hidden rounded-lg bg-slate-50">
                   {item.images?.[0] ? (
-                    <img
+                    <Image
                       src={item.images[0]}
                       alt={item.title}
+                      width={420}
+                      height={240}
+                      unoptimized
                       className="h-32 w-full object-contain p-2 transition duration-300 group-hover:scale-105 sm:h-40 sm:p-0 sm:object-cover"
-                      loading="lazy"
                     />
                   ) : (
                     <div className="h-40 bg-slate-100" />
@@ -1028,3 +1295,6 @@ export default function ProductPage({ product, relatedProducts = [] }) {
     </main>
   );
 }
+
+
+

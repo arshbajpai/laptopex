@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import SeoSettings from "@/models/SeoSettings";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
+import { canManageSeoRedirects } from "@/config/user-access";
 
 function normalizeRobotsContent(value) {
   if (typeof value !== "string") {
@@ -12,9 +13,15 @@ function normalizeRobotsContent(value) {
 }
 
 export async function GET(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
+  }
+  if (!canManageSeoRedirects(auth?.admin?.role)) {
+    return NextResponse.json(
+      { success: false, message: "You do not have permission to manage SEO settings." },
+      { status: 403 },
+    );
   }
 
   try {
@@ -35,9 +42,15 @@ export async function GET(request) {
 }
 
 export async function PUT(request) {
-  const auth = authorizeAdminRequest(request);
+  const auth = await authorizeAdminRequest(request);
   if (auth.error) {
     return auth.error;
+  }
+  if (!canManageSeoRedirects(auth?.admin?.role)) {
+    return NextResponse.json(
+      { success: false, message: "You do not have permission to manage SEO settings." },
+      { status: 403 },
+    );
   }
 
   try {
@@ -56,7 +69,7 @@ export async function PUT(request) {
     const settings = await SeoSettings.findOneAndUpdate(
       {},
       { $set: { robotsContent: robotsContentResult.value } },
-      { new: true, upsert: true, setDefaultsOnInsert: true },
+      { returnDocument: "after", upsert: true, setDefaultsOnInsert: true },
     ).lean();
 
     return NextResponse.json({

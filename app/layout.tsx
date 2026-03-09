@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { Suspense } from "react";
 import "./globals.css";
+import LeadCapturePopup from "@/components/public/popup/LeadCapturePopup";
+import FloatingLeadActions from "@/components/public/layout/FloatingLeadActions";
+import WhatsAppLeadClient from "@/components/public/whatsapp/WhatsAppLeadClient";
+import VisitorTrackingClient from "@/components/public/tracking/VisitorTrackingClient";
 
 const lato = localFont({
   src: [
@@ -44,6 +49,12 @@ export default function RootLayout({
       </head>
       <body className={`${lato.variable} antialiased`}>
         {children}
+        <Suspense fallback={null}>
+          <VisitorTrackingClient />
+        </Suspense>
+        <WhatsAppLeadClient />
+        <FloatingLeadActions />
+        <LeadCapturePopup />
       </body>
     </html>
   );
