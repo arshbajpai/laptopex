@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
+function normalizeText(value) {
+  return String(value || "").trim();
+}
+
 function normalizeStockStatus(status) {
   return status === "out_of_stock" ? "out_of_stock" : "in_stock";
 }
