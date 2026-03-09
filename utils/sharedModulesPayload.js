@@ -30,6 +30,15 @@ function normalizeUrl(value) {
   return "";
 }
 
+function normalizeInstagramProfileUrl(value) {
+  const url = normalizeUrl(value);
+  if (!url) {
+    return "";
+  }
+
+  return /instagram\.com/i.test(url) ? url : "";
+}
+
 function normalizeShopByPriceItems(items) {
   if (!Array.isArray(items)) {
     return [];
@@ -86,20 +95,6 @@ function normalizeBusinessFeatures(items) {
     .filter(Boolean);
 }
 
-function normalizeProfileUrl(value, usernameFallback) {
-  const input = normalizeText(value);
-  if (/^https?:\/\//i.test(input)) {
-    return input;
-  }
-
-  const username = normalizeText(usernameFallback);
-  if (!username) {
-    return "";
-  }
-
-  return `https://www.instagram.com/${username.replace(/^@/, "")}/`;
-}
-
 export function buildSharedModulesPayload(body) {
   const shopByBrandTitle = normalizeText(body?.shopByBrandTitle);
   const shopByBrandItems = normalizeShopByBrandItems(body?.shopByBrandItems);
@@ -112,11 +107,6 @@ export function buildSharedModulesPayload(body) {
   const businessTitlePrefix = normalizeText(body?.businessTitlePrefix);
   const businessTitleHighlight = normalizeText(body?.businessTitleHighlight);
   const businessFeatures = normalizeBusinessFeatures(body?.businessFeatures);
-  const happyCustomersTitle = normalizeText(body?.happyCustomersTitle);
-  const instagramAccessToken = normalizeText(body?.instagramAccessToken);
-  const instagramUserId = normalizeText(body?.instagramUserId);
-  const instagramUsername = normalizeText(body?.instagramUsername).replace(/^@/, "");
-  const instagramProfileUrl = normalizeProfileUrl(body?.instagramProfileUrl, instagramUsername);
 
   if (!shopByBrandTitle) {
     return { error: "Shop By Brand title is required." };
@@ -145,42 +135,50 @@ export function buildSharedModulesPayload(body) {
   if (businessFeatures.length === 0) {
     return { error: "Add at least one business feature row." };
   }
-  if (!happyCustomersTitle) {
-    return { error: "Happy customers title is required." };
+
+  const payload = {
+    sharedShopByBrandTitle: shopByBrandTitle,
+    sharedShopByBrandItems: shopByBrandItems,
+    sharedShopByPriceTitle: shopByPriceTitle,
+    sharedShopByPriceItems: shopByPriceItems,
+    sharedGoogleReviewsLogoUrl: googleReviewsLogoUrl,
+    sharedGoogleReviewsSubtitle: googleReviewsSubtitle,
+    sharedGoogleReviewsSourceUrl: googleReviewsSourceUrl,
+    sharedGoogleReviewsWriteReviewUrl: googleReviewsWriteReviewUrl,
+    sharedBusinessTitlePrefix: businessTitlePrefix,
+    sharedBusinessTitleHighlight: businessTitleHighlight,
+    sharedBusinessFeatures: businessFeatures,
+  };
+
+  const hasHappyTitle = Object.prototype.hasOwnProperty.call(body || {}, "happyCustomersTitle");
+  const hasHappyProfile = Object.prototype.hasOwnProperty.call(
+    body || {},
+    "happyCustomersProfileUrl",
+  );
+
+  if (hasHappyTitle) {
+    payload.sharedHappyCustomersTitle =
+      normalizeText(body?.happyCustomersTitle) || DEFAULT_SHARED_MODULE_SETTINGS.happyCustomersTitle;
   }
-  if (!instagramUsername) {
-    return { error: "Instagram username is required." };
+  if (hasHappyProfile) {
+    payload.sharedHappyCustomersProfileUrl =
+      normalizeInstagramProfileUrl(body?.happyCustomersProfileUrl) ||
+      DEFAULT_SHARED_MODULE_SETTINGS.happyCustomersProfileUrl;
   }
 
-  return {
-    value: {
-      sharedShopByBrandTitle: shopByBrandTitle,
-      sharedShopByBrandItems: shopByBrandItems,
-      sharedShopByPriceTitle: shopByPriceTitle,
-      sharedShopByPriceItems: shopByPriceItems,
-      sharedGoogleReviewsLogoUrl: googleReviewsLogoUrl,
-      sharedGoogleReviewsSubtitle: googleReviewsSubtitle,
-      sharedGoogleReviewsSourceUrl: googleReviewsSourceUrl,
-      sharedGoogleReviewsWriteReviewUrl: googleReviewsWriteReviewUrl,
-      sharedBusinessTitlePrefix: businessTitlePrefix,
-      sharedBusinessTitleHighlight: businessTitleHighlight,
-      sharedBusinessFeatures: businessFeatures,
-      sharedHappyCustomersTitle: happyCustomersTitle,
-      sharedInstagramAccessToken: instagramAccessToken,
-      sharedInstagramUserId: instagramUserId,
-      sharedInstagramUsername: instagramUsername,
-      sharedInstagramProfileUrl: instagramProfileUrl,
-    },
-  };
+  return { value: payload };
 }
 
 function buildBaseSharedSettings(settingsDoc) {
   const shopByBrandItems = normalizeShopByBrandItems(settingsDoc?.sharedShopByBrandItems);
   const shopByPriceItems = normalizeShopByPriceItems(settingsDoc?.sharedShopByPriceItems);
   const businessFeatures = normalizeBusinessFeatures(settingsDoc?.sharedBusinessFeatures);
-  const instagramUsername =
-    normalizeText(settingsDoc?.sharedInstagramUsername).replace(/^@/, "") ||
-    DEFAULT_SHARED_MODULE_SETTINGS.instagramUsername;
+  const happyCustomersTitle =
+    normalizeText(settingsDoc?.sharedHappyCustomersTitle) ||
+    DEFAULT_SHARED_MODULE_SETTINGS.happyCustomersTitle;
+  const happyCustomersProfileUrl =
+    normalizeInstagramProfileUrl(settingsDoc?.sharedHappyCustomersProfileUrl) ||
+    DEFAULT_SHARED_MODULE_SETTINGS.happyCustomersProfileUrl;
 
   return {
     shopByBrandTitle:
@@ -209,14 +207,8 @@ function buildBaseSharedSettings(settingsDoc) {
       DEFAULT_SHARED_MODULE_SETTINGS.businessTitleHighlight,
     businessFeatures:
       businessFeatures.length > 0 ? businessFeatures : DEFAULT_SHARED_MODULE_SETTINGS.businessFeatures,
-    happyCustomersTitle:
-      normalizeText(settingsDoc?.sharedHappyCustomersTitle) ||
-      DEFAULT_SHARED_MODULE_SETTINGS.happyCustomersTitle,
-    instagramUserId: normalizeText(settingsDoc?.sharedInstagramUserId),
-    instagramUsername,
-    instagramProfileUrl:
-      normalizeProfileUrl(settingsDoc?.sharedInstagramProfileUrl, instagramUsername) ||
-      DEFAULT_SHARED_MODULE_SETTINGS.instagramProfileUrl,
+    happyCustomersTitle,
+    happyCustomersProfileUrl,
   };
 }
 
@@ -225,9 +217,5 @@ export function toPublicSharedModulesSettings(settingsDoc) {
 }
 
 export function toAdminSharedModulesSettings(settingsDoc) {
-  const base = buildBaseSharedSettings(settingsDoc);
-  return {
-    ...base,
-    instagramAccessToken: normalizeText(settingsDoc?.sharedInstagramAccessToken),
-  };
+  return buildBaseSharedSettings(settingsDoc);
 }

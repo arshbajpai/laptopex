@@ -10,25 +10,17 @@ import MissionSection from "@/components/public/home/MissionSection";
 import QuoteFaqSection from "@/components/public/home/QuoteFaqSection";
 import HomeBlogsSection from "@/components/public/home/HomeBlogsSection";
 import HomeHeroSection from "@/components/public/home/HomeHeroSection";
-import { getWordpressHomeContent } from "@/utils/wordpressHomeContent";
 
 /**
  * @param {{ homePage?: Record<string, unknown>, inlineEdit?: Record<string, unknown> | null }} props
  */
 export default async function StaticHomeContent({ homePage, inlineEdit = null }) {
-  const wordpressHomeContent = await getWordpressHomeContent();
   const safeHomePage = homePage && typeof homePage === "object" ? homePage : {};
   const content = safeHomePage?.content || {};
   const hero = content?.hero || {};
   const sections = content?.sections || {};
-  const missionContent =
-    content?.mission && typeof content.mission === "object"
-      ? content.mission
-      : wordpressHomeContent?.mission || {};
-  const faqItems =
-    Array.isArray(content?.faqItems) && content.faqItems.length > 0
-      ? content.faqItems
-      : wordpressHomeContent?.faqItems;
+  const missionContent = content?.mission && typeof content.mission === "object" ? content.mission : {};
+  const faqItems = Array.isArray(content?.faqItems) ? content.faqItems : [];
   const datasets = safeHomePage?.datasets || {};
 
   return (

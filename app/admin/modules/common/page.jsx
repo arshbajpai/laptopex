@@ -83,11 +83,6 @@ const INITIAL_FORM = {
   businessTitlePrefix: "Looking For Refurbished Laptops",
   businessTitleHighlight: "For Your Business?",
   businessFeatures: [],
-  happyCustomersTitle: "#HappyCustomers",
-  instagramAccessToken: "",
-  instagramUserId: "",
-  instagramUsername: "laptopexprime",
-  instagramProfileUrl: "https://www.instagram.com/laptopexprime/",
 };
 
 export default function AdminCommonModulesPage() {
@@ -134,11 +129,6 @@ export default function AdminCommonModulesPage() {
         businessTitlePrefix: settings.businessTitlePrefix || "Looking For Refurbished Laptops",
         businessTitleHighlight: settings.businessTitleHighlight || "For Your Business?",
         businessFeatures: toEditableBusinessFeatures(settings.businessFeatures),
-        happyCustomersTitle: settings.happyCustomersTitle || "#HappyCustomers",
-        instagramAccessToken: settings.instagramAccessToken || "",
-        instagramUserId: settings.instagramUserId || "",
-        instagramUsername: settings.instagramUsername || "laptopexprime",
-        instagramProfileUrl: settings.instagramProfileUrl || "",
       });
     } catch {
       setError("Failed to load common module settings.");
@@ -313,11 +303,6 @@ export default function AdminCommonModulesPage() {
           businessTitlePrefix: form.businessTitlePrefix,
           businessTitleHighlight: form.businessTitleHighlight,
           businessFeatures: toPayloadBusinessFeatures(form.businessFeatures),
-          happyCustomersTitle: form.happyCustomersTitle,
-          instagramAccessToken: form.instagramAccessToken,
-          instagramUserId: form.instagramUserId,
-          instagramUsername: form.instagramUsername,
-          instagramProfileUrl: form.instagramProfileUrl,
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -617,60 +602,6 @@ export default function AdminCommonModulesPage() {
                 ))}
               </div>
             )}
-          </section>
-
-          <section className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <h2 className="text-sm font-semibold text-slate-900">#HappyCustomers / Instagram</h2>
-            <div className="grid gap-3 md:grid-cols-2">
-              <input
-                type="text"
-                value={form.happyCustomersTitle}
-                onChange={(event) =>
-                  setForm((previous) => ({ ...previous, happyCustomersTitle: event.target.value }))
-                }
-                placeholder="#HappyCustomers title"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
-              />
-              <input
-                type="text"
-                value={form.instagramUsername}
-                onChange={(event) =>
-                  setForm((previous) => ({ ...previous, instagramUsername: event.target.value }))
-                }
-                placeholder="Instagram username"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
-              />
-              <input
-                type="text"
-                value={form.instagramUserId}
-                onChange={(event) =>
-                  setForm((previous) => ({ ...previous, instagramUserId: event.target.value }))
-                }
-                placeholder="Instagram user id (optional)"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
-              />
-              <input
-                type="text"
-                value={form.instagramProfileUrl}
-                onChange={(event) =>
-                  setForm((previous) => ({ ...previous, instagramProfileUrl: event.target.value }))
-                }
-                placeholder="Instagram profile URL (optional)"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
-              />
-              <input
-                type="text"
-                value={form.instagramAccessToken}
-                onChange={(event) =>
-                  setForm((previous) => ({ ...previous, instagramAccessToken: event.target.value }))
-                }
-                placeholder="Instagram access token"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 md:col-span-2"
-              />
-            </div>
-            <p className="text-xs text-slate-500">
-              Instagram access token saved here will override `.env` token for public feed API.
-            </p>
           </section>
 
           {error ? (

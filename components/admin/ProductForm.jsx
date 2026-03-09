@@ -1835,7 +1835,7 @@ export default function ProductForm({ mode = "create", productId = null }) {
               />
               {errors.slug ? <p className="mt-1 text-xs text-rose-600">{errors.slug}</p> : null}
               <p className="mt-1 text-xs text-slate-500">
-                Keep this same as WordPress URL for SEO. Example: <code>second-hand-dell-latitude-e7470-i7</code>
+                Keep this same as old live URL for SEO continuity. Example: <code>second-hand-dell-latitude-e7470-i7</code>
               </p>
             </div>
 

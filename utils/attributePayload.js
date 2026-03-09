@@ -156,7 +156,7 @@ function normalizeSource(value) {
     if (platformResult.error) {
       return platformResult;
     }
-    source.platform = platformResult.value || "wordpress";
+    source.platform = platformResult.value || "legacy-import";
   }
 
   if (value.wpTaxonomy !== undefined) {
@@ -326,4 +326,3 @@ export function buildAttributePayload(body, { partial = false } = {}) {
 
   return { value: payload };
 }
-

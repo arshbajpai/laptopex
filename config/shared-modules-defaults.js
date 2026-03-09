@@ -19,8 +19,5 @@ export const DEFAULT_SHARED_MODULE_SETTINGS = {
   businessTitleHighlight: "For Your Business?",
   businessFeatures: BUSINESS_FEATURES,
   happyCustomersTitle: "#HappyCustomers",
-  instagramAccessToken: "",
-  instagramUserId: "",
-  instagramUsername: "laptopexprime",
-  instagramProfileUrl: "https://www.instagram.com/laptopexprime/",
+  happyCustomersProfileUrl: "https://www.instagram.com/laptopexprime/",
 };

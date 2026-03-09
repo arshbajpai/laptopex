@@ -36,7 +36,6 @@ export default function AdminCheckoutModulePage() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
@@ -84,28 +83,6 @@ export default function AdminCheckoutModulePage() {
   useEffect(() => {
     loadSettings();
   }, []);
-
-  async function importFromWordpress() {
-    setImporting(true);
-    setError("");
-    setSuccessMessage("");
-    try {
-      const response = await fetch("/api/admin/settings/checkout/import-wordpress", {
-        method: "POST",
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setError(data?.message || "Failed to import PhonePe settings.");
-        return;
-      }
-      setSuccessMessage(data?.message || "Imported successfully.");
-      await loadSettings();
-    } catch {
-      setError("Failed to import PhonePe settings.");
-    } finally {
-      setImporting(false);
-    }
-  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -236,14 +213,6 @@ export default function AdminCheckoutModulePage() {
           <section className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-900">PhonePe Gateway</h2>
-              <button
-                type="button"
-                onClick={importFromWordpress}
-                disabled={importing}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
-              >
-                {importing ? "Importing..." : "Import from WordPress"}
-              </button>
             </div>
             <label className="inline-flex items-center gap-2 text-sm text-slate-700">
               <input

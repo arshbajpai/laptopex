@@ -51,7 +51,7 @@ const attributeSchema = new mongoose.Schema(
       index: true,
     },
     source: {
-      platform: { type: String, trim: true, default: "wordpress" },
+      platform: { type: String, trim: true, default: "legacy-import" },
       wpAttributeId: { type: Number },
       wpTaxonomy: { type: String, trim: true, default: "" },
     },

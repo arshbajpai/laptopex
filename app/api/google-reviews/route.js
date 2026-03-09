@@ -8,12 +8,14 @@ import { DEFAULT_SHARED_MODULE_SETTINGS } from "@/config/shared-modules-defaults
 
 const DEFAULT_LIMIT = 8;
 const MAX_LIMIT = 12;
+const GOOGLE_CACHE_FILE = path.resolve(process.cwd(), "content", "google-reviews-cache.json");
 
 const FALLBACK_PAGE_DETAILS = {
   name: "Laptopex- Certified Refurbished Laptop Provider",
   ratingScore: "4.7",
   ratingNumber: "171",
-  writeReviewUrl: "https://www.google.com/maps/place//data=!4m3!3m2!1s0x390d1962f4fe40c1:0x7043d83b9ba3b948!12e1",
+  writeReviewUrl:
+    "https://www.google.com/maps/place//data=!4m3!3m2!1s0x390d1962f4fe40c1:0x7043d83b9ba3b948!12e1",
   avatarUrl:
     "https://lh5.googleusercontent.com/p/AF1QipPkysqOBQigW_4cIdOY-s0Ax4HP4WGlPTZAB110=w900-h900-k-no-p",
 };
@@ -58,35 +60,7 @@ function getSafeLimit(value) {
   if (!Number.isFinite(parsed) || parsed <= 0) {
     return DEFAULT_LIMIT;
   }
-
   return Math.min(Math.floor(parsed), MAX_LIMIT);
-}
-
-function normalizeUrl(url) {
-  return (url || "").trim().replace(/\/+$/, "");
-}
-
-function decodeHtmlEntities(value) {
-  if (!value) {
-    return "";
-  }
-
-  return value
-    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#039;/gi, "'")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">");
-}
-
-function cleanText(value) {
-  return decodeHtmlEntities(String(value || ""))
-    .replace(/<br\s*\/?>/gi, " ")
-    .replace(/<[^>]*>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 function buildRelativeTime(unixTimestamp) {
@@ -124,134 +98,51 @@ function buildRelativeTime(unixTimestamp) {
   return "today";
 }
 
-function parseSerializedPageDetails(serialized) {
-  if (!serialized) {
-    return null;
-  }
-
-  const map = {
-    name: /s:\d+:"name";s:\d+:"([\s\S]*?)";/,
-    avatarUrl: /s:\d+:"avatar_url";s:\d+:"([\s\S]*?)";/,
-    writeReviewUrl: /s:\d+:"write_review_url";s:\d+:"([\s\S]*?)";/,
-    ratingNumber: /s:\d+:"rating_number";s:\d+:"([\s\S]*?)";/,
-    ratingScore: /s:\d+:"rating_score";s:\d+:"([\s\S]*?)";/,
+function normalizeCachedReview(item, index) {
+  return {
+    id: String(item?.id || `cached-${index}`),
+    name: String(item?.name || "LaptopEx Customer"),
+    imageUrl: String(item?.imageUrl || ""),
+    timestamp: Number(item?.timestamp) || 0,
+    rating: Number(item?.rating) || 5,
+    text: String(item?.text || "").trim(),
   };
-
-  const details = {};
-  for (const [key, pattern] of Object.entries(map)) {
-    const match = serialized.match(pattern);
-    if (!match) {
-      continue;
-    }
-    details[key] = cleanText(match[1]).replace(/^"+|"+$/g, "");
-  }
-
-  if (!details.name) {
-    return null;
-  }
-
-  return details;
 }
 
-async function readPageDetails() {
-  const fileCandidates = [
-    path.resolve(process.cwd(), "..", "_ti_page_details.txt"),
-    path.resolve(process.cwd(), "_ti_page_details.txt"),
-  ];
-
-  for (const filePath of fileCandidates) {
-    try {
-      const raw = await fs.readFile(filePath, "utf8");
-      const parsed = parseSerializedPageDetails(raw);
-      if (parsed) {
-        return { ...FALLBACK_PAGE_DETAILS, ...parsed };
-      }
-    } catch {
-      // Try next file.
-    }
-  }
-
-  return FALLBACK_PAGE_DETAILS;
-}
-
-function parseReviewsFromHtml(html) {
-  if (!html) {
-    return [];
-  }
-
-  const templateMatch = html.match(
-    /<template id="trustindex-google-widget-html">([\s\S]*?)<\/template>/i,
-  );
-  const scope = templateMatch?.[1] || html;
-
-  const reviewPattern =
-    /<div[^>]*class="ti-review-item[^"]*"[^>]*data-time="(\d+)"[^>]*>[\s\S]*?<div class="ti-profile-img">[\s\S]*?data-imgurl="([^"]*)"[\s\S]*?<div class="ti-name">\s*([^<]+?)\s*<\/div>[\s\S]*?<div class="ti-review-text-container ti-review-content">([\s\S]*?)<\/div>/gi;
-
-  const reviews = [];
-  let match = reviewPattern.exec(scope);
-  while (match) {
-    const timestamp = Number(match[1]);
-    const imageUrl = cleanText(match[2]);
-    const name = cleanText(match[3]);
-    const text = cleanText(match[4]);
-
-    if (name && text) {
-      const key = `${name.toLowerCase()}-${timestamp}-${text.slice(0, 20).toLowerCase()}`;
-      reviews.push({
-        id: key,
-        name,
-        imageUrl,
-        timestamp,
-        rating: 5,
-        text,
-      });
-    }
-
-    match = reviewPattern.exec(scope);
-  }
-
-  if (reviews.length === 0) {
-    return [];
-  }
-
-  const deduped = [];
-  const seen = new Set();
-
-  for (const review of reviews) {
-    if (seen.has(review.id)) {
-      continue;
-    }
-    seen.add(review.id);
-    deduped.push(review);
-  }
-
-  return deduped;
-}
-
-async function fetchHtmlFromSource(sourceUrl) {
+async function readCachedGoogleReviews() {
   try {
-    const response = await fetch(sourceUrl, {
-      cache: "no-store",
-      headers: {
-        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-      },
-    });
+    const raw = await fs.readFile(GOOGLE_CACHE_FILE, "utf8");
+    const parsed = JSON.parse(raw);
+    const reviews = Array.isArray(parsed?.reviews)
+      ? parsed.reviews.map(normalizeCachedReview).filter((item) => item.text)
+      : [];
+    const pageDetails = parsed?.pageDetails && typeof parsed.pageDetails === "object"
+      ? {
+          ...FALLBACK_PAGE_DETAILS,
+          ...parsed.pageDetails,
+        }
+      : FALLBACK_PAGE_DETAILS;
 
-    if (!response.ok) {
-      return null;
+    if (reviews.length === 0) {
+      return {
+        source: "fallback",
+        pageDetails,
+        reviews: FALLBACK_REVIEWS,
+      };
     }
 
-    return response.text();
+    return {
+      source: parsed?.source || "local-cache",
+      pageDetails,
+      reviews,
+    };
   } catch {
-    return null;
+    return {
+      source: "fallback",
+      pageDetails: FALLBACK_PAGE_DETAILS,
+      reviews: FALLBACK_REVIEWS,
+    };
   }
-}
-
-function getSources(preferredSourceUrl = "") {
-  const preferred = normalizeUrl(preferredSourceUrl);
-  const fromEnv = normalizeUrl(process.env.WORDPRESS_SITE_URL);
-  const defaults = [preferred, fromEnv, "http://localhost/laptopex", "https://www.laptopex.com"];
-  return [...new Set(defaults.filter(Boolean))];
 }
 
 async function getSharedModuleSettings() {
@@ -269,36 +160,23 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const limit = getSafeLimit(searchParams.get("limit"));
     const sharedSettings = await getSharedModuleSettings();
+    const cached = await readCachedGoogleReviews();
 
-    let reviews = [];
-    let source = "";
-    for (const sourceUrl of getSources(sharedSettings?.googleReviewsSourceUrl)) {
-      const html = await fetchHtmlFromSource(sourceUrl);
-      const parsed = parseReviewsFromHtml(html);
-      if (parsed.length > 0) {
-        reviews = parsed;
-        source = sourceUrl;
-        break;
-      }
-    }
+    const pageDetails = {
+      ...cached.pageDetails,
+      ...(sharedSettings?.googleReviewsWriteReviewUrl
+        ? { writeReviewUrl: sharedSettings.googleReviewsWriteReviewUrl }
+        : {}),
+    };
 
-    if (reviews.length === 0) {
-      reviews = FALLBACK_REVIEWS;
-      source = "fallback";
-    }
-
-    const pageDetails = await readPageDetails();
-    if (sharedSettings?.googleReviewsWriteReviewUrl) {
-      pageDetails.writeReviewUrl = sharedSettings.googleReviewsWriteReviewUrl;
-    }
-    const payloadReviews = reviews.slice(0, limit).map((review) => ({
+    const payloadReviews = cached.reviews.slice(0, limit).map((review) => ({
       ...review,
       relativeTime: buildRelativeTime(Number(review.timestamp)),
     }));
 
     return NextResponse.json({
       success: true,
-      source,
+      source: cached.source,
       pageDetails,
       reviewLogoUrl:
         sharedSettings?.googleReviewsLogoUrl || DEFAULT_SHARED_MODULE_SETTINGS.googleReviewsLogoUrl,
@@ -306,7 +184,7 @@ export async function GET(request) {
         sharedSettings?.googleReviewsSubtitle || DEFAULT_SHARED_MODULE_SETTINGS.googleReviewsSubtitle,
       writeReviewUrlOverride: sharedSettings?.googleReviewsWriteReviewUrl || "",
       reviews: payloadReviews,
-      totalCount: reviews.length,
+      totalCount: cached.reviews.length,
     });
   } catch {
     return NextResponse.json(
@@ -323,3 +201,4 @@ export async function GET(request) {
     );
   }
 }
+

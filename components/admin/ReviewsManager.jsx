@@ -157,8 +157,8 @@ export default function ReviewsManager() {
                       {review.productTitle || "View Product"}
                     </Link>
                   </p>
-                  {review?.source?.platform === "wordpress" && review?.source?.wpCommentId ? (
-                    <p className="mt-1 text-xs text-slate-500">Source: WordPress #{review.source.wpCommentId}</p>
+                  {review?.source?.wpCommentId ? (
+                    <p className="mt-1 text-xs text-slate-500">Source: Legacy Import #{review.source.wpCommentId}</p>
                   ) : null}
                 </div>
 

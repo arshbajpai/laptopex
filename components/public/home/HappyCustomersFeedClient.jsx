@@ -43,7 +43,7 @@ export default function HappyCustomersFeedClient({
       });
 
       if (!response.ok) {
-        throw new Error("Failed to load more Instagram posts.");
+        throw new Error("Failed to load more customer posts.");
       }
 
       const payload = await response.json();
@@ -52,7 +52,7 @@ export default function HappyCustomersFeedClient({
       setItems((currentItems) => mergeById(currentItems, nextItems));
       setHasMore(Boolean(payload?.hasMore));
     } catch {
-      setError("Unable to load more posts right now.");
+      setError("Unable to load more customer posts right now.");
     } finally {
       setIsLoading(false);
     }
@@ -67,13 +67,15 @@ export default function HappyCustomersFeedClient({
               key={item.id}
               href={item.permalink || profileUrl}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="group block overflow-hidden rounded-[4px] bg-white"
-              aria-label="Open Instagram post"
+              aria-label="Open customer post"
             >
               <img
                 src={item.imageUrl}
-                alt={item.caption || "Instagram post"}
+                alt={item.altText || item.caption || "Happy customer with LaptopEx"}
+                width={Number(item.imageWidth) || 560}
+                height={Number(item.imageHeight) || 560}
                 className="h-[280px] w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                 loading="lazy"
               />
@@ -82,7 +84,7 @@ export default function HappyCustomersFeedClient({
         </div>
       ) : (
         <p className="mt-6 text-center text-[15px] text-slate-600">
-          Instagram feed will appear once the token is active.
+          Customer stories will appear soon.
         </p>
       )}
 
@@ -103,7 +105,7 @@ export default function HappyCustomersFeedClient({
         <a
           href={profileUrl}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className="inline-flex items-center justify-center rounded-md bg-[#333333] px-6 py-2 text-[15px] font-semibold text-white transition hover:bg-[#222222]"
         >
           View More Instagram

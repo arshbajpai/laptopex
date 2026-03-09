@@ -12,6 +12,7 @@
     "import:wp:attributes": "node scripts/import-wp-attributes.cjs",
     "import:wp:products": "node scripts/import-wp-products.cjs",
     "import:wp:city-pages": "node scripts/import-wp-city-pages.cjs",
+    "sync:city-menu-links": "node scripts/sync-city-links-to-menu.cjs",
     "sync:wp:product-slugs": "node scripts/sync-wp-product-slugs.cjs",
     "import:wp:blogs": "node scripts/import-wp-blogs.cjs",
     "import:wp:reviews": "node scripts/import-wp-reviews.cjs",
@@ -20,7 +21,9 @@
     "backfill:media": "node scripts/backfill-media-assets.cjs",
     "cleanup:unused-media": "node scripts/cleanup-unused-media-assets.cjs",
     "seed:business:attributes": "node scripts/seed-business-attributes.cjs",
-    "cleanup:legacy:attributes": "node scripts/cleanup-legacy-attributes.cjs"
+    "cleanup:legacy:attributes": "node scripts/cleanup-legacy-attributes.cjs",
+    "sync:social-cache": "node scripts/sync-social-cache.cjs",
+    "import:happy-customers:cache": "node scripts/import-happy-customers-from-cache.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.999.0",
@@ -33,7 +36,8 @@
     "next": "^14.2.35",
     "postcss": "^8.4.38",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react-dom": "^18.2.0",
+    "sharp": "^0.34.5"
   },
   "devDependencies": {
     "@types/node": "^20",
