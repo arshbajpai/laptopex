@@ -132,7 +132,6 @@ function buildSessionUpdate(eventDoc) {
       firstPageUrl: eventDoc.pageUrl || eventDoc.pagePath,
     },
     $set: {
-      rfid: eventDoc.rfid,
       lastSeenAt: eventDoc.eventAt,
       lastPageUrl: eventDoc.pageUrl || eventDoc.pagePath,
       pagePath: eventDoc.pagePath,
@@ -141,6 +140,9 @@ function buildSessionUpdate(eventDoc) {
       visitor: eventDoc.visitor,
     },
   };
+  if (eventDoc.rfid) {
+    update.$set.rfid = eventDoc.rfid;
+  }
 
   if (eventDoc.eventType === "page_view") {
     update.$inc = {
@@ -165,14 +167,23 @@ function buildSessionUpdate(eventDoc) {
 }
 
 async function writeEventDoc(db, eventDoc) {
+  const existingSession = await db
+    .collection("visitorsessions")
+    .findOne({ sessionId: eventDoc.sessionId }, { projection: { _id: 0, rfid: 1 } });
+  const resolvedRfid = normalizeText(eventDoc.rfid || existingSession?.rfid).toUpperCase();
+  const normalizedDoc = {
+    ...eventDoc,
+    rfid: resolvedRfid,
+  };
+
   await db.collection("visitorsessions").updateOne(
-    { sessionId: eventDoc.sessionId },
-    buildSessionUpdate(eventDoc),
+    { sessionId: normalizedDoc.sessionId },
+    buildSessionUpdate(normalizedDoc),
     { upsert: true },
   );
 
   await db.collection("visitorevents").insertOne({
-    ...eventDoc,
+    ...normalizedDoc,
     createdAt: new Date(),
     updatedAt: new Date(),
   });

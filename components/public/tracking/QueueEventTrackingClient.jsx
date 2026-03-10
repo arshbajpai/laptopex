@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { getCartUpdatedEventName } from "@/utils/cartClient";
+import { ensureRfidCookie } from "@/utils/rfidClient";
 import {
   registerTrackingUnloadHandlers,
   trackWebsiteEvent,
@@ -43,6 +44,7 @@ export default function QueueEventTrackingClient() {
     if (!pathname || pathname.startsWith("/admin") || pathname.startsWith("/api")) {
       return;
     }
+    ensureRfidCookie();
     return registerTrackingUnloadHandlers();
   }, [pathname]);
 

@@ -342,6 +342,9 @@ export async function GET(request) {
     for (const session of sessions) {
       const rfid = normalizeText(session?.rfid).toUpperCase();
       const sessionId = normalizeText(session?.sessionId).toUpperCase();
+      if (!rfid) {
+        continue;
+      }
       const visitorKey = rfid || (sessionId ? `session:${sessionId}` : "");
       if (!visitorKey) {
         continue;
