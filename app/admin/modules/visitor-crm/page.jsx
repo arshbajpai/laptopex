@@ -157,6 +157,7 @@ export default function AdminVisitorCrmPage() {
   const [page, setPage] = useState(1);
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [selectedSessionId, setSelectedSessionId] = useState("");
   const [sessionTimeline, setSessionTimeline] = useState(null);
@@ -178,9 +179,13 @@ export default function AdminVisitorCrmPage() {
     return params.toString();
   }, [filters, page, range]);
 
-  const loadAnalytics = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const loadAnalytics = useCallback(async ({ silent = false } = {}) => {
+    if (silent) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+      setError("");
+    }
     try {
       const response = await fetch(`/api/admin/modules/visitor-crm?${queryString}`, {
         method: "GET",
@@ -188,14 +193,22 @@ export default function AdminVisitorCrmPage() {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload?.success) {
-        setError(normalizeText(payload?.message) || "Failed to load visitor analytics.");
+        if (!silent) {
+          setError(normalizeText(payload?.message) || "Failed to load visitor analytics.");
+        }
         return;
       }
       setAnalytics(payload);
     } catch {
-      setError("Failed to load visitor analytics.");
+      if (!silent) {
+        setError("Failed to load visitor analytics.");
+      }
     } finally {
-      setLoading(false);
+      if (silent) {
+        setRefreshing(false);
+      } else {
+        setLoading(false);
+      }
     }
   }, [queryString]);
 
@@ -237,7 +250,7 @@ export default function AdminVisitorCrmPage() {
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
-      loadAnalytics();
+      loadAnalytics({ silent: true });
     }, 30_000);
     return () => window.clearInterval(intervalId);
   }, [loadAnalytics]);
@@ -259,6 +272,7 @@ export default function AdminVisitorCrmPage() {
           <p className="mt-1 text-sm text-slate-600">
             RFID-based source, campaign, keyword, location and lead-quality analytics.
           </p>
+          {refreshing ? <p className="mt-1 text-xs text-slate-400">Updating data...</p> : null}
         </div>
         <div className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
           {RANGE_OPTIONS.map((item) => (
