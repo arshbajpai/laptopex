@@ -63,6 +63,10 @@ function normalizeTopRows(rows = [], keyName = "name") {
   }));
 }
 
+function toSafeSeconds(ms) {
+  return Math.max(0, Math.round((Number(ms) || 0) / 1000));
+}
+
 export async function GET(request) {
   const auth = await authorizeAdminRequest(request);
   if (auth.error) {
@@ -80,10 +84,12 @@ export async function GET(request) {
     const fromDate = getStartDate(range);
     await connectToDatabase();
 
-    const [sessionCount, uniqueRfidCount, leadCount, conversionCount, orderLeadCount] =
+    const liveSince = new Date(Date.now() - 15 * 60 * 1000);
+
+    const [sessionCount, uniqueRfidCount, leadCount, conversionCount, orderLeadCount, liveVisitorCount, organicSessionCount, campaignSessionCount] =
       await Promise.all([
-        VisitorSession.countDocuments({ firstSeenAt: { $gte: fromDate } }),
-        VisitorSession.distinct("rfid", { firstSeenAt: { $gte: fromDate }, rfid: { $ne: "" } }).then(
+        VisitorSession.countDocuments({ lastSeenAt: { $gte: fromDate } }),
+        VisitorSession.distinct("rfid", { lastSeenAt: { $gte: fromDate }, rfid: { $ne: "" } }).then(
           (items) => items.length,
         ),
         CrmLead.countDocuments({ createdAt: { $gte: fromDate } }),
@@ -92,6 +98,19 @@ export async function GET(request) {
           $or: [{ leadStatus: "converted" }, { "conversion.isConverted": true }],
         }),
         CrmLead.countDocuments({ source: "order", createdAt: { $gte: fromDate } }),
+        VisitorEvent.distinct("sessionId", {
+          eventAt: { $gte: liveSince },
+          sessionId: { $ne: "" },
+          eventType: { $in: ["page_view", "product_view", "category_view", "cart_view", "checkout_view"] },
+        }).then((items) => items.length),
+        VisitorSession.countDocuments({
+          lastSeenAt: { $gte: fromDate },
+          "attribution.sourceType": "organic_search",
+        }),
+        VisitorSession.countDocuments({
+          lastSeenAt: { $gte: fromDate },
+          "attribution.utmCampaign": { $ne: "" },
+        }),
       ]);
 
     const [
@@ -99,21 +118,40 @@ export async function GET(request) {
       sourceRows,
       locationRows,
       keywordRows,
+      landingRows,
+      exitRows,
       pageRows,
       pageDurationRows,
       productRows,
       categoryRows,
+      searchRows,
+      blogReadRows,
+      cityPageRows,
       campaignSessionRows,
       campaignLeadRows,
       salesRows,
       productSessionRows,
       cartSessionRows,
       checkoutSessionRows,
+      addToCartSessionRows,
+      whatsappClickRows,
+      formSubmitRows,
+      orderCreatedRows,
+      buyClickRows,
+      buyNowActionRows,
+      searchQueryCountRows,
+      blogReadCountRows,
+      scrollEventCountRows,
+      pageExitCountRows,
+      landingPageCountRows,
+      bounceSessionCount,
+      repeatVisitorRows,
+      sessionTimeRows,
       formLeadCount,
       whatsappLeadCount,
     ] = await Promise.all([
       VisitorSession.aggregate([
-        { $match: { firstSeenAt: { $gte: fromDate } } },
+        { $match: { lastSeenAt: { $gte: fromDate } } },
         { $group: { _id: "$attribution.trafficSource", count: { $sum: 1 } } },
         { $sort: { count: -1 } },
         { $limit: 12 },
@@ -124,7 +162,7 @@ export async function GET(request) {
         { $sort: { count: -1 } },
       ]),
       VisitorSession.aggregate([
-        { $match: { firstSeenAt: { $gte: fromDate } } },
+        { $match: { lastSeenAt: { $gte: fromDate } } },
         { $group: { _id: "$location.city", count: { $sum: 1 } } },
         { $sort: { count: -1 } },
         { $limit: 12 },
@@ -132,11 +170,28 @@ export async function GET(request) {
       VisitorSession.aggregate([
         {
           $match: {
-            firstSeenAt: { $gte: fromDate },
+            lastSeenAt: { $gte: fromDate },
             "attribution.utmTerm": { $ne: "" },
           },
         },
         { $group: { _id: "$attribution.utmTerm", count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 12 },
+      ]),
+      VisitorSession.aggregate([
+        {
+          $match: {
+            lastSeenAt: { $gte: fromDate },
+            landingPageUrl: { $ne: "" },
+          },
+        },
+        { $group: { _id: "$landingPageUrl", count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 12 },
+      ]),
+      VisitorEvent.aggregate([
+        { $match: { eventAt: { $gte: fromDate }, eventType: "page_exit", pagePath: { $ne: "" } } },
+        { $group: { _id: "$pagePath", count: { $sum: 1 } } },
         { $sort: { count: -1 } },
         { $limit: 12 },
       ]),
@@ -170,8 +225,54 @@ export async function GET(request) {
         { $sort: { count: -1 } },
         { $limit: 10 },
       ]),
+      VisitorEvent.aggregate([
+        {
+          $match: {
+            eventAt: { $gte: fromDate },
+            eventType: "search_query",
+          },
+        },
+        { $group: { _id: "$metadata.query", count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 12 },
+      ]),
+      VisitorEvent.aggregate([
+        {
+          $match: {
+            eventAt: { $gte: fromDate },
+            eventType: "blog_read",
+          },
+        },
+        {
+          $group: {
+            _id: {
+              $ifNull: ["$metadata.slug", "$pagePath"],
+            },
+            count: { $sum: 1 },
+          },
+        },
+        { $sort: { count: -1 } },
+        { $limit: 12 },
+      ]),
+      VisitorEvent.aggregate([
+        {
+          $match: {
+            eventAt: { $gte: fromDate },
+            $or: [
+              { eventType: "city_page_view" },
+              {
+                eventType: "page_view",
+                pagePath: { $regex: "^/second-hand-laptop-in-", $options: "i" },
+              },
+            ],
+          },
+        },
+        { $group: { _id: "$pagePath", count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 12 },
+      ]),
       VisitorSession.aggregate([
-        { $match: { firstSeenAt: { $gte: fromDate } } },
+        { $match: { lastSeenAt: { $gte: fromDate } } },
         { $group: { _id: "$attribution.utmCampaign", visitors: { $sum: 1 } } },
       ]),
       CrmLead.aggregate([
@@ -236,6 +337,81 @@ export async function GET(request) {
         eventType: "checkout_view",
         sessionId: { $ne: "" },
       }).then((items) => items.length),
+      VisitorEvent.distinct("sessionId", {
+        eventAt: { $gte: fromDate },
+        eventType: "add_to_cart",
+        sessionId: { $ne: "" },
+      }).then((items) => items.length),
+      VisitorEvent.countDocuments({
+        eventAt: { $gte: fromDate },
+        eventType: "whatsapp_click",
+      }),
+      VisitorEvent.countDocuments({
+        eventAt: { $gte: fromDate },
+        eventType: "form_submit",
+      }),
+      VisitorEvent.countDocuments({
+        eventAt: { $gte: fromDate },
+        eventType: "order_created",
+      }),
+      VisitorEvent.countDocuments({
+        eventAt: { $gte: fromDate },
+        eventType: "buy_click",
+      }),
+      VisitorEvent.countDocuments({
+        eventAt: { $gte: fromDate },
+        eventType: "click",
+        "metadata.action": { $in: ["buy_now", "click:buy now"] },
+      }),
+      VisitorEvent.countDocuments({
+        eventAt: { $gte: fromDate },
+        eventType: "search_query",
+      }),
+      VisitorEvent.countDocuments({
+        eventAt: { $gte: fromDate },
+        eventType: "blog_read",
+      }),
+      VisitorEvent.countDocuments({
+        eventAt: { $gte: fromDate },
+        eventType: "scroll",
+      }),
+      VisitorEvent.countDocuments({
+        eventAt: { $gte: fromDate },
+        eventType: "page_exit",
+      }),
+      VisitorEvent.countDocuments({
+        eventAt: { $gte: fromDate },
+        eventType: "landing_page_view",
+      }),
+      VisitorSession.countDocuments({
+        lastSeenAt: { $gte: fromDate },
+        "metrics.pageViews": { $lte: 1 },
+      }),
+      VisitorSession.aggregate([
+        {
+          $match: {
+            lastSeenAt: { $gte: fromDate },
+            rfid: { $ne: "" },
+          },
+        },
+        { $group: { _id: "$rfid", sessions: { $sum: 1 } } },
+        { $match: { sessions: { $gt: 1 } } },
+        { $count: "count" },
+      ]),
+      VisitorSession.aggregate([
+        {
+          $match: {
+            lastSeenAt: { $gte: fromDate },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            totalTimeMs: { $sum: "$metrics.totalTimeMs" },
+            avgTimeMs: { $avg: "$metrics.totalTimeMs" },
+          },
+        },
+      ]),
       CrmLead.countDocuments({ source: "form", createdAt: { $gte: fromDate } }),
       CrmLead.countDocuments({ source: "whatsapp", createdAt: { $gte: fromDate } }),
     ]);
@@ -287,6 +463,8 @@ export async function GET(request) {
     }));
 
     const keywordDistribution = normalizeTopRows(keywordRows, "keyword");
+    const landingDistribution = normalizeTopRows(landingRows, "path");
+    const exitDistribution = normalizeTopRows(exitRows, "path");
     const topPages = normalizeTopRows(pageRows, "path");
     const topTimePages = pageDurationRows.map((row) => ({
       path: normalizeText(row?._id || "Unknown"),
@@ -295,6 +473,15 @@ export async function GET(request) {
     }));
     const topProducts = normalizeTopRows(productRows, "path");
     const topCategories = normalizeTopRows(categoryRows, "path");
+    const topSearchQueries = normalizeTopRows(searchRows, "query");
+    const topBlogReads = normalizeTopRows(blogReadRows, "slug");
+    const topCityViews = normalizeTopRows(cityPageRows, "path");
+
+    const repeatVisitors = Number(repeatVisitorRows?.[0]?.count) || 0;
+    const totalSessionTimeMs = Number(sessionTimeRows?.[0]?.totalTimeMs) || 0;
+    const avgSessionTimeMs = Number(sessionTimeRows?.[0]?.avgTimeMs) || 0;
+    const bounceRate = toPercentage(Number(bounceSessionCount) || 0, Number(sessionCount) || 1);
+    const buyClicks = (Number(buyClickRows) || 0) + (Number(buyNowActionRows) || 0);
 
     const salesPerformance = salesRows.map((item) => ({
       user: normalizeText(item?._id) || "Unassigned",
@@ -311,6 +498,14 @@ export async function GET(request) {
         summary: {
           sessions: Number(sessionCount) || 0,
           uniqueVisitors: Number(uniqueRfidCount) || 0,
+          liveVisitors15m: Number(liveVisitorCount) || 0,
+          organicSessions: Number(organicSessionCount) || 0,
+          campaignSessions: Number(campaignSessionCount) || 0,
+          repeatVisitors: Number(repeatVisitors) || 0,
+          bounceSessions: Number(bounceSessionCount) || 0,
+          bounceRate,
+          totalSessionTimeSec: toSafeSeconds(totalSessionTimeMs),
+          avgSessionTimeSec: toSafeSeconds(avgSessionTimeMs),
           totalLeads: Number(leadCount) || 0,
           totalConversions: Number(conversionCount) || 0,
           totalOrders: Number(orderLeadCount) || 0,
@@ -321,6 +516,30 @@ export async function GET(request) {
         locationDistribution,
         keywordDistribution,
         behavior: {
+          eventCounts: {
+            productViews: Number(productSessionRows) || 0,
+            cartViews: Number(cartSessionRows) || 0,
+            checkoutViews: Number(checkoutSessionRows) || 0,
+            addToCart: Number(addToCartSessionRows) || 0,
+            formSubmit: Number(formSubmitRows) || 0,
+            whatsappClick: Number(whatsappClickRows) || 0,
+            orderPlace: Number(orderCreatedRows) || 0,
+            buyClick: Number(buyClicks) || 0,
+            searchQueries: Number(searchQueryCountRows) || 0,
+            blogReads: Number(blogReadCountRows) || 0,
+            scrollEvents: Number(scrollEventCountRows) || 0,
+            landingPageViews: Number(landingPageCountRows) || 0,
+            exitPageViews: Number(pageExitCountRows) || 0,
+            cityPageViews:
+              Number(
+                topCityViews.reduce((sum, row) => sum + (Number(row?.count) || 0), 0),
+              ) || 0,
+          },
+          landingPages: landingDistribution,
+          exitPages: exitDistribution,
+          topSearchQueries,
+          topBlogReads,
+          topCityViews,
           topPages,
           topTimePages,
           topProducts,
@@ -329,6 +548,7 @@ export async function GET(request) {
             productViews: Number(productSessionRows) || 0,
             cartViews: Number(cartSessionRows) || 0,
             checkoutViews: Number(checkoutSessionRows) || 0,
+            addToCart: Number(addToCartSessionRows) || 0,
             leads: Number(leadCount) || 0,
             conversions: Number(conversionCount) || 0,
           },

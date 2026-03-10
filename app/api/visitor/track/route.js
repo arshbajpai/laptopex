@@ -25,26 +25,36 @@ export async function POST(request) {
       );
     }
 
-    await connectToDatabase();
     const eventType = normalizeText(body?.eventType || body?.event_type).toLowerCase() || "page_view";
-    const tracking = await recordVisitorEvent({
-      request,
-      eventType,
-      payload: body,
+    const sessionIdHint = normalizeText(body?.sessionId || body?.session_id).toUpperCase();
+
+    // Non-blocking tracking write: respond immediately, persist in background.
+    setImmediate(async () => {
+      try {
+        await connectToDatabase();
+        await recordVisitorEvent({
+          request,
+          eventType,
+          payload: body,
+        });
+      } catch (error) {
+        console.error("[visitor-track] Background persist failed:", error);
+      }
     });
 
     return NextResponse.json(
       {
         success: true,
-        eventId: tracking.eventId,
-        sessionId: tracking.sessionId,
+        queued: true,
+        sessionId: sessionIdHint || "",
       },
-      { status: 200 },
+      { status: 202 },
     );
-  } catch {
+  } catch (error) {
+    console.error("[visitor-track] Failed to record tracking event:", error);
     return NextResponse.json(
       {
-        success: true,
+        success: false,
       },
       { status: 200 },
     );

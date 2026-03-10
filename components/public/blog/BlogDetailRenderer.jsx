@@ -6,6 +6,7 @@ import { fetchFromApi } from "@/utils/serverApi";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import BlogCommentForm from "@/components/public/blog/BlogCommentForm";
+import BlogReadTracker from "@/components/public/blog/BlogReadTracker";
 
 function toDateText(value) {
   if (!value) {
@@ -113,6 +114,7 @@ export default async function BlogDetailRenderer({ slug, searchParams }) {
       <WebsiteHeader />
 
       <main className="bg-slate-50 px-4 pb-12 pt-[calc(64px+2rem)] font-['Lato',sans-serif]">
+        <BlogReadTracker slug={resolved.blog.slug} title={resolved.blog.title} />
         <div className="mx-auto max-w-[1200px]">
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
             <article className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">

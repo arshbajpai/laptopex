@@ -6,6 +6,7 @@ import LeadCapturePopup from "@/components/public/popup/LeadCapturePopup";
 import FloatingLeadActions from "@/components/public/layout/FloatingLeadActions";
 import WhatsAppLeadClient from "@/components/public/whatsapp/WhatsAppLeadClient";
 import VisitorTrackingClient from "@/components/public/tracking/VisitorTrackingClient";
+import QueueEventTrackingClient from "@/components/public/tracking/QueueEventTrackingClient";
 
 const lato = localFont({
   src: [
@@ -39,6 +40,8 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const queueTrackingEnabled = process.env.NEXT_PUBLIC_TRACKING_QUEUE_ENABLED === "true";
+
   return (
     <html lang="en">
       <head>
@@ -51,6 +54,7 @@ export default function RootLayout({
         {children}
         <Suspense fallback={null}>
           <VisitorTrackingClient />
+          {queueTrackingEnabled ? <QueueEventTrackingClient /> : null}
         </Suspense>
         <WhatsAppLeadClient />
         <FloatingLeadActions />

@@ -45,6 +45,16 @@ function formatDate(value) {
   return date.toLocaleString("en-IN");
 }
 
+function formatDuration(seconds) {
+  const safe = Math.max(0, Number(seconds) || 0);
+  const minutes = Math.floor(safe / 60);
+  const remaining = safe % 60;
+  if (minutes <= 0) {
+    return `${remaining}s`;
+  }
+  return `${minutes}m ${remaining}s`;
+}
+
 function SummaryCard({ title, value, subValue = "" }) {
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -183,6 +193,13 @@ export default function AdminVisitorCrmPage() {
   }, [loadAnalytics, range]);
 
   useEffect(() => {
+    const intervalId = setInterval(() => {
+      loadAnalytics(range);
+    }, 30_000);
+    return () => clearInterval(intervalId);
+  }, [loadAnalytics, range]);
+
+  useEffect(() => {
     loadLeads(1);
   }, [loadLeads, search, sourceFilter, statusFilter]);
 
@@ -223,6 +240,7 @@ export default function AdminVisitorCrmPage() {
     () => (Array.isArray(analytics?.campaignPerformance) ? analytics.campaignPerformance : []),
     [analytics?.campaignPerformance],
   );
+  const behaviorCounts = analytics?.behavior?.eventCounts || {};
 
   return (
     <section className="space-y-5">
@@ -264,16 +282,78 @@ export default function AdminVisitorCrmPage() {
         </div>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-7">
             <SummaryCard title="Sessions" value={summary.sessions || 0} />
             <SummaryCard title="Unique Visitors" value={summary.uniqueVisitors || 0} />
+            <SummaryCard title="Live Visitors (15m)" value={summary.liveVisitors15m || 0} />
+            <SummaryCard title="Repeat Visitors" value={summary.repeatVisitors || 0} />
+            <SummaryCard title="Bounce Rate" value={formatPercent(summary.bounceRate || 0)} />
+            <SummaryCard title="Avg Session Time" value={formatDuration(summary.avgSessionTimeSec || 0)} />
+            <SummaryCard title="Total Time on Site" value={formatDuration(summary.totalSessionTimeSec || 0)} />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+            <SummaryCard title="Organic Sessions" value={summary.organicSessions || 0} />
+            <SummaryCard title="Campaign Sessions" value={summary.campaignSessions || 0} />
             <SummaryCard title="Total Leads" value={summary.totalLeads || 0} />
             <SummaryCard title="Conversions" value={summary.totalConversions || 0} />
-            <SummaryCard
-              title="Lead Conversion Rate"
-              value={formatPercent(summary.conversionRate || 0)}
-            />
+            <SummaryCard title="Orders Placed" value={summary.totalOrders || 0} />
+            <SummaryCard title="Lead Conversion Rate" value={formatPercent(summary.conversionRate || 0)} />
           </div>
+
+          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="text-sm font-semibold text-slate-900">Campaign Behavior Snapshot</h2>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <p className="text-xs text-slate-500">Landing Page Views</p>
+                <p className="text-lg font-bold text-slate-900">{behaviorCounts.landingPageViews || 0}</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <p className="text-xs text-slate-500">Exit Page Views</p>
+                <p className="text-lg font-bold text-slate-900">{behaviorCounts.exitPageViews || 0}</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <p className="text-xs text-slate-500">WhatsApp Clicks</p>
+                <p className="text-lg font-bold text-slate-900">{behaviorCounts.whatsappClick || 0}</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <p className="text-xs text-slate-500">Form Submit</p>
+                <p className="text-lg font-bold text-slate-900">{behaviorCounts.formSubmit || 0}</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <p className="text-xs text-slate-500">Product Views</p>
+                <p className="text-lg font-bold text-slate-900">{behaviorCounts.productViews || 0}</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <p className="text-xs text-slate-500">Add to Cart</p>
+                <p className="text-lg font-bold text-slate-900">{behaviorCounts.addToCart || 0}</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <p className="text-xs text-slate-500">Buy Clicks</p>
+                <p className="text-lg font-bold text-slate-900">{behaviorCounts.buyClick || 0}</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <p className="text-xs text-slate-500">Order Place</p>
+                <p className="text-lg font-bold text-slate-900">{behaviorCounts.orderPlace || 0}</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <p className="text-xs text-slate-500">City Page Views</p>
+                <p className="text-lg font-bold text-slate-900">{behaviorCounts.cityPageViews || 0}</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <p className="text-xs text-slate-500">Search Queries</p>
+                <p className="text-lg font-bold text-slate-900">{behaviorCounts.searchQueries || 0}</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <p className="text-xs text-slate-500">Blog Reads</p>
+                <p className="text-lg font-bold text-slate-900">{behaviorCounts.blogReads || 0}</p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <p className="text-xs text-slate-500">Scroll Events</p>
+                <p className="text-lg font-bold text-slate-900">{behaviorCounts.scrollEvents || 0}</p>
+              </div>
+            </div>
+          </section>
 
           <div className="grid gap-4 lg:grid-cols-3">
             <BarList title="Traffic Source" rows={analytics?.trafficDistribution || []} keyLabel="label" />
@@ -284,6 +364,17 @@ export default function AdminVisitorCrmPage() {
           <div className="grid gap-4 lg:grid-cols-2">
             <BarList title="Top Keywords (UTM Term)" rows={analytics?.keywordDistribution || []} keyLabel="keyword" />
             <BarList title="Most Viewed Pages" rows={analytics?.behavior?.topPages || []} keyLabel="path" />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-3">
+            <BarList title="Landing Pages" rows={analytics?.behavior?.landingPages || []} keyLabel="path" />
+            <BarList title="Exit Pages" rows={analytics?.behavior?.exitPages || []} keyLabel="path" />
+            <BarList title="Top Search Queries" rows={analytics?.behavior?.topSearchQueries || []} keyLabel="query" />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <BarList title="Blog Reads" rows={analytics?.behavior?.topBlogReads || []} keyLabel="slug" />
+            <BarList title="City Page Views" rows={analytics?.behavior?.topCityViews || []} keyLabel="path" />
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
@@ -329,11 +420,17 @@ export default function AdminVisitorCrmPage() {
 
           <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="text-sm font-semibold text-slate-900">Funnel Drop-Off Analysis</h2>
-            <div className="mt-3 grid gap-3 sm:grid-cols-5">
+            <div className="mt-3 grid gap-3 sm:grid-cols-6">
               <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
                 <p className="text-xs text-slate-500">Product Page</p>
                 <p className="text-lg font-bold text-slate-900">
                   {analytics?.behavior?.funnel?.productViews || 0}
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <p className="text-xs text-slate-500">Add to Cart</p>
+                <p className="text-lg font-bold text-slate-900">
+                  {analytics?.behavior?.funnel?.addToCart || 0}
                 </p>
               </div>
               <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">

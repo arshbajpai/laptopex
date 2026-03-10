@@ -20,9 +20,15 @@ const ALLOWED_EVENT_TYPES = new Set([
   "cart_view",
   "checkout_view",
   "add_to_cart",
+  "buy_click",
   "whatsapp_click",
   "form_submit",
   "order_created",
+  "search_query",
+  "blog_read",
+  "city_page_view",
+  "landing_page_view",
+  "exit_page_view",
 ]);
 
 function normalizeRfid(value) {

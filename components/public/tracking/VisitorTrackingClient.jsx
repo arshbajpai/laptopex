@@ -15,6 +15,9 @@ function normalizeText(value) {
 
 function detectPageType(pathname) {
   const path = normalizeText(pathname || "/").toLowerCase();
+  if (path.startsWith("/second-hand-laptop-in-")) {
+    return "city_page_view";
+  }
   if (path.startsWith("/product/")) {
     return "product_view";
   }
@@ -47,8 +50,11 @@ export default function VisitorTrackingClient() {
 
     if (markVisitorSessionStarted()) {
       sendVisitorTrackEvent("session_start");
+      sendVisitorTrackEvent("landing_page_view", {
+        pagePath: `${pathname || "/"}${searchParams?.toString() ? `?${searchParams}` : ""}`,
+      });
     }
-  }, [pathname]);
+  }, [pathname, searchParams]);
 
   useEffect(() => {
     if (pathname?.startsWith("/admin") || pathname?.startsWith("/api")) {
@@ -65,6 +71,10 @@ export default function VisitorTrackingClient() {
         pagePath: previousPath,
         durationMs,
       });
+      sendVisitorTrackEvent("exit_page_view", {
+        pagePath: previousPath,
+        durationMs,
+      });
     }
 
     lastPageStartedAtRef.current = now;
@@ -74,6 +84,18 @@ export default function VisitorTrackingClient() {
     sendVisitorTrackEvent(detectPageType(pathname), {
       pagePath: currentPath,
     });
+
+    if ((pathname || "").toLowerCase() === "/search") {
+      const queryText = normalizeText(searchParams?.get?.("q") || searchParams?.get?.("search"));
+      if (queryText) {
+        sendVisitorTrackEvent("search_query", {
+          pagePath: currentPath,
+          metadata: {
+            query: queryText.toLowerCase().slice(0, 200),
+          },
+        });
+      }
+    }
   }, [pathname, searchParams]);
 
   useEffect(() => {
@@ -117,6 +139,16 @@ export default function VisitorTrackingClient() {
           href,
         },
       });
+
+      if (inferredAction === "buy_now" || inferredAction === "click:buy now") {
+        sendVisitorTrackEvent("buy_click", {
+          metadata: {
+            action: inferredAction,
+            label,
+            href,
+          },
+        });
+      }
     }
 
     function onCartUpdated(event) {
