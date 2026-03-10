@@ -4,13 +4,18 @@ import SectionRenderer from "@/components/SectionRenderer";
 import FaqSection from "@/components/sections/FaqSection";
 import CategoryPage from "@/components/public/CategoryPage";
 import CityTemplateRenderer from "@/components/public/city/CityTemplateRenderer";
+import BlogDetailRenderer, {
+  generateBlogDetailMetadata,
+} from "@/components/public/blog/BlogDetailRenderer";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import { fetchFromApi } from "@/utils/serverApi";
 import { resolveCanonicalUrl } from "@/utils/seo";
 import connectToDatabase from "@/lib/mongodb";
+import Blog from "@/models/Blog";
 import CityPage from "@/models/CityPage";
 import { isAdminRequestFromCookieStore, toRenderableCityPage } from "@/utils/cityPageAccess";
+import { buildCityPageStructuredDataGraph } from "@/utils/cityStructuredData";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +63,29 @@ async function getCmsPageBySlug(slug) {
   };
 }
 
+async function getBlogBySlug(slug) {
+  await connectToDatabase();
+
+  const now = new Date();
+  const blog = await Blog.findOne({
+    slug,
+    isDeleted: false,
+    isActive: true,
+    $or: [{ publishedAt: null }, { publishedAt: { $lte: now } }],
+  })
+    .select("slug")
+    .lean();
+
+  if (!blog) {
+    return null;
+  }
+
+  return {
+    type: "blog",
+    data: blog,
+  };
+}
+
 async function resolveSlug(slug) {
   const isCityLikeSlug = String(slug || "").startsWith("second-hand-laptop-in-");
 
@@ -81,6 +109,11 @@ async function resolveSlug(slug) {
   const cmsPage = await getCmsPageBySlug(slug);
   if (cmsPage) {
     return cmsPage;
+  }
+
+  const blog = await getBlogBySlug(slug);
+  if (blog) {
+    return blog;
   }
 
   return null;
@@ -134,6 +167,10 @@ export async function generateMetadata({ params }) {
     });
   }
 
+  if (resolved.type === "blog") {
+    return generateBlogDetailMetadata(resolved.data.slug || params.slug);
+  }
+
   return buildMetadataFromSeo({
     titleFallback: resolved.data.title || "LaptopEx",
     seo: resolved.data.seo || {},
@@ -159,9 +196,20 @@ export default async function DynamicSlugPage({ params, searchParams }) {
   }
 
   if (resolved.type === "city-page") {
+    const citySchemaGraph = await buildCityPageStructuredDataGraph(resolved.data, {
+      slug: params.slug,
+    });
+
     if (resolved.data.templateKey) {
       return (
         <>
+          {citySchemaGraph ? (
+            <script
+              id={`laptopex-city-schema-${resolved.data.slug || params.slug}`}
+              type="application/ld+json"
+              dangerouslySetInnerHTML={{ __html: JSON.stringify(citySchemaGraph) }}
+            />
+          ) : null}
           <WebsiteHeader />
           <CityTemplateRenderer cityPage={resolved.data} />
           <WebsiteFooter />
@@ -170,11 +218,24 @@ export default async function DynamicSlugPage({ params, searchParams }) {
     }
 
     return (
-      <main className="mx-auto max-w-7xl px-4 py-6">
-        <SectionRenderer sections={resolved.data.sections} />
-        <FaqSection faq={resolved.data.faq} />
-      </main>
+      <>
+        {citySchemaGraph ? (
+          <script
+            id={`laptopex-city-schema-${resolved.data.slug || params.slug}`}
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(citySchemaGraph) }}
+          />
+        ) : null}
+        <main className="mx-auto max-w-7xl px-4 py-6">
+          <SectionRenderer sections={resolved.data.sections} />
+          <FaqSection faq={resolved.data.faq} />
+        </main>
+      </>
     );
+  }
+
+  if (resolved.type === "blog") {
+    return <BlogDetailRenderer slug={resolved.data.slug || params.slug} searchParams={searchParams} />;
   }
 
   return (

@@ -9,6 +9,7 @@ import { isAdminRequestFromCookieStore, toRenderableCityPage } from "@/utils/cit
 import CityTemplateRenderer from "@/components/public/city/CityTemplateRenderer";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
+import { buildCityPageStructuredDataGraph } from "@/utils/cityStructuredData";
 
 export const dynamic = "force-dynamic";
 
@@ -62,10 +63,20 @@ export default async function CityPage({ params }) {
   if (!cityPage) {
     notFound();
   }
+  const citySchemaGraph = await buildCityPageStructuredDataGraph(cityPage, {
+    slug: params.slug,
+  });
 
   if (cityPage.templateKey) {
     return (
       <>
+        {citySchemaGraph ? (
+          <script
+            id={`laptopex-city-schema-${cityPage.slug || params.slug}`}
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(citySchemaGraph) }}
+          />
+        ) : null}
         <WebsiteHeader />
         <CityTemplateRenderer cityPage={cityPage} />
         <WebsiteFooter />
@@ -74,9 +85,18 @@ export default async function CityPage({ params }) {
   }
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-6">
-      <SectionRenderer sections={cityPage.sections} />
-      <FaqSection faq={cityPage.faq} />
-    </main>
+    <>
+      {citySchemaGraph ? (
+        <script
+          id={`laptopex-city-schema-${cityPage.slug || params.slug}`}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(citySchemaGraph) }}
+        />
+      ) : null}
+      <main className="mx-auto max-w-7xl px-4 py-6">
+        <SectionRenderer sections={cityPage.sections} />
+        <FaqSection faq={cityPage.faq} />
+      </main>
+    </>
   );
 }

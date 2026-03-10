@@ -1,7 +1,7 @@
 export default function PriceGuaranteeSection() {
   return (
     <section className="bg-[#f3f3f3] px-4 py-10">
-      <div className="mx-auto max-w-[1200px] rounded-lg bg-[#ffd531] p-[30px]">
+      <div className="mx-auto max-w-[1200px] rounded-2xl border border-[#d6c07a] bg-[#ead585] p-[30px] shadow-[0_10px_30px_rgba(0,0,0,0.06)]">
         <div className="flex flex-col-reverse items-center justify-between gap-4 text-center md:flex-row md:text-left">
           <div className="min-w-[280px] flex-1 p-[10px]">
             <h3 className="text-[26px] font-bold leading-[1.3] text-black">

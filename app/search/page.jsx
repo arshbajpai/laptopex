@@ -490,7 +490,7 @@ export default async function SearchPage({ searchParams }) {
                     {blogs.map((blog) => (
                       <Link
                         key={blog._id}
-                        href={`/blogs/${blog.slug}`}
+                        href={`/${blog.slug}`}
                         className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
                       >
                         <p className="break-words text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">

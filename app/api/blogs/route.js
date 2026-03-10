@@ -63,6 +63,11 @@ export async function GET(request) {
       filter.categorySlug = categorySlug;
     }
 
+    const authorSlug = searchParams.get("author")?.trim() || searchParams.get("authorSlug")?.trim();
+    if (authorSlug) {
+      filter.authorSlug = authorSlug;
+    }
+
     const search = searchParams.get("search")?.trim();
     if (search) {
       const regex = new RegExp(escapeRegex(search), "i");

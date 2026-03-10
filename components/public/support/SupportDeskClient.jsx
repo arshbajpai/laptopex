@@ -1,0 +1,619 @@
+"use client";
+
+import { useMemo, useState } from "react";
+
+function normalizeText(value) {
+  return String(value || "").trim();
+}
+
+function toDateText(value) {
+  if (!value) {
+    return "-";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "-";
+  }
+  return date.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function getStatusLabel(status) {
+  const normalized = normalizeText(status).toLowerCase();
+  if (normalized === "pending_customer") {
+    return "Pending Customer";
+  }
+  if (normalized === "pending_agent") {
+    return "Pending Agent";
+  }
+  if (!normalized) {
+    return "New";
+  }
+  return normalized.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function getStatusBadgeClass(status) {
+  const normalized = normalizeText(status).toLowerCase();
+  if (normalized === "closed") {
+    return "border-rose-200 bg-rose-50 text-rose-700";
+  }
+  if (normalized === "resolved") {
+    return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  }
+  if (normalized === "pending_customer" || normalized === "pending_agent") {
+    return "border-amber-200 bg-amber-50 text-amber-700";
+  }
+  return "border-slate-200 bg-slate-100 text-slate-700";
+}
+
+const INITIAL_RAISE_FORM = {
+  name: "",
+  email: "",
+  mobile: "",
+  company: "",
+  subject: "",
+  issueCategory: "",
+  orderNumber: "",
+  priority: "medium",
+  description: "",
+};
+
+const INITIAL_TRACK_FORM = {
+  ticketNumber: "",
+  email: "",
+};
+
+const INITIAL_REPLY_FORM = {
+  name: "",
+  message: "",
+};
+
+export default function SupportDeskClient({ supportSettings, supportPhone, supportEmail }) {
+  const [activeTab, setActiveTab] = useState("raise");
+  const [settings] = useState(supportSettings);
+
+  const issueCategories = useMemo(() => {
+    return Array.isArray(settings?.issueCategories) ? settings.issueCategories : [];
+  }, [settings]);
+
+  const [raiseForm, setRaiseForm] = useState({
+    ...INITIAL_RAISE_FORM,
+    issueCategory: issueCategories[0]?.value || "other-support",
+  });
+  const [raiseAttachments, setRaiseAttachments] = useState([]);
+  const [submittingRaise, setSubmittingRaise] = useState(false);
+  const [raiseError, setRaiseError] = useState("");
+  const [raiseSuccess, setRaiseSuccess] = useState("");
+  const [createdTicket, setCreatedTicket] = useState(null);
+
+  const [trackForm, setTrackForm] = useState(INITIAL_TRACK_FORM);
+  const [trackingError, setTrackingError] = useState("");
+  const [trackingLoading, setTrackingLoading] = useState(false);
+  const [trackedTicket, setTrackedTicket] = useState(null);
+
+  const [replyForm, setReplyForm] = useState(INITIAL_REPLY_FORM);
+  const [replyAttachments, setReplyAttachments] = useState([]);
+  const [submittingReply, setSubmittingReply] = useState(false);
+  const [replyError, setReplyError] = useState("");
+  const [replySuccess, setReplySuccess] = useState("");
+
+  function resetRaiseForm() {
+    setRaiseForm({
+      ...INITIAL_RAISE_FORM,
+      issueCategory: issueCategories[0]?.value || "other-support",
+    });
+    setRaiseAttachments([]);
+  }
+
+  async function handleRaiseTicket(event) {
+    event.preventDefault();
+    setRaiseError("");
+    setRaiseSuccess("");
+    setCreatedTicket(null);
+    setSubmittingRaise(true);
+
+    try {
+      const formData = new FormData();
+      Object.entries(raiseForm).forEach(([key, value]) => {
+        formData.append(key, normalizeText(value));
+      });
+
+      if (typeof window !== "undefined") {
+        formData.append("pageUrl", window.location.href);
+      }
+
+      raiseAttachments.forEach((file) => formData.append("attachments", file));
+
+      const response = await fetch("/api/support/tickets", {
+        method: "POST",
+        body: formData,
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload?.success) {
+        setRaiseError(payload?.message || "Failed to create support ticket.");
+        return;
+      }
+
+      const ticket = payload.ticket || null;
+      setCreatedTicket(ticket);
+      setRaiseSuccess(
+        ticket?.ticketNumber
+          ? `Ticket ${ticket.ticketNumber} created successfully.`
+          : "Support ticket created successfully.",
+      );
+
+      setTrackForm({
+        ticketNumber: ticket?.ticketNumber || "",
+        email: ticket?.customer?.email || raiseForm.email,
+      });
+      setTrackedTicket(ticket);
+      setActiveTab("track");
+      resetRaiseForm();
+    } catch {
+      setRaiseError("Failed to create support ticket.");
+    } finally {
+      setSubmittingRaise(false);
+    }
+  }
+
+  async function handleTrackTicket(event) {
+    event.preventDefault();
+    setTrackingError("");
+    setTrackingLoading(true);
+    setReplyError("");
+    setReplySuccess("");
+
+    try {
+      const params = new URLSearchParams();
+      params.set("ticketNumber", normalizeText(trackForm.ticketNumber));
+      params.set("email", normalizeText(trackForm.email));
+      const response = await fetch(`/api/support/tickets?${params.toString()}`, {
+        method: "GET",
+        cache: "no-store",
+      });
+
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload?.success) {
+        setTrackingError(payload?.message || "Ticket not found.");
+        setTrackedTicket(null);
+        return;
+      }
+
+      setTrackedTicket(payload.ticket || null);
+      setReplyForm((previous) => ({
+        ...previous,
+        name: previous.name || payload?.ticket?.customer?.name || "",
+      }));
+    } catch {
+      setTrackingError("Failed to load ticket details.");
+      setTrackedTicket(null);
+    } finally {
+      setTrackingLoading(false);
+    }
+  }
+
+  async function handleReply(event) {
+    event.preventDefault();
+    if (!trackedTicket?.ticketNumber) {
+      return;
+    }
+
+    setReplyError("");
+    setReplySuccess("");
+    setSubmittingReply(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("ticketNumber", trackedTicket.ticketNumber);
+      formData.append("email", trackForm.email);
+      formData.append("name", normalizeText(replyForm.name));
+      formData.append("message", normalizeText(replyForm.message));
+      replyAttachments.forEach((file) => formData.append("attachments", file));
+
+      const response = await fetch("/api/support/tickets/reply", {
+        method: "POST",
+        body: formData,
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload?.success) {
+        setReplyError(payload?.message || "Failed to submit reply.");
+        return;
+      }
+
+      setTrackedTicket(payload.ticket || trackedTicket);
+      setReplyForm(INITIAL_REPLY_FORM);
+      setReplyAttachments([]);
+      setReplySuccess("Reply submitted successfully.");
+    } catch {
+      setReplyError("Failed to submit reply.");
+    } finally {
+      setSubmittingReply(false);
+    }
+  }
+
+  const maxAttachmentsPerTicket = Math.max(1, Number(settings?.maxAttachmentsPerTicket) || 3);
+  const maxAttachmentSizeMb = Math.max(1, Number(settings?.maxAttachmentSizeMb) || 5);
+
+  return (
+    <section className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3 sm:px-5">
+          <button
+            type="button"
+            onClick={() => setActiveTab("raise")}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+              activeTab === "raise"
+                ? "bg-[#ead585] text-slate-900"
+                : "border border-slate-300 text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            Raise Ticket
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("track")}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+              activeTab === "track"
+                ? "bg-[#ead585] text-slate-900"
+                : "border border-slate-300 text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            Track Ticket
+          </button>
+        </div>
+
+        {activeTab === "raise" ? (
+          <form onSubmit={handleRaiseTicket} className="space-y-4 p-4 sm:p-5">
+            <h2 className="text-xl font-semibold text-slate-900">Create Support Ticket</h2>
+            <p className="text-sm text-slate-600">
+              Share your issue and our support team will respond quickly with a ticket update.
+            </p>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Full Name
+                </span>
+                <input
+                  required
+                  value={raiseForm.name}
+                  onChange={(event) =>
+                    setRaiseForm((previous) => ({ ...previous, name: event.target.value }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  placeholder="Enter full name"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Email
+                </span>
+                <input
+                  type="email"
+                  required
+                  value={raiseForm.email}
+                  onChange={(event) =>
+                    setRaiseForm((previous) => ({ ...previous, email: event.target.value }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  placeholder="name@company.com"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Mobile Number
+                </span>
+                <input
+                  required
+                  value={raiseForm.mobile}
+                  onChange={(event) =>
+                    setRaiseForm((previous) => ({ ...previous, mobile: event.target.value }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  placeholder="10 digit mobile number"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Company (Optional)
+                </span>
+                <input
+                  value={raiseForm.company}
+                  onChange={(event) =>
+                    setRaiseForm((previous) => ({ ...previous, company: event.target.value }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  placeholder="Company name"
+                />
+              </label>
+            </div>
+
+            <label className="space-y-1">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Subject</span>
+              <input
+                required
+                value={raiseForm.subject}
+                onChange={(event) =>
+                  setRaiseForm((previous) => ({ ...previous, subject: event.target.value }))
+                }
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                placeholder="Briefly describe your issue"
+              />
+            </label>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="space-y-1 sm:col-span-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Issue Category
+                </span>
+                <select
+                  value={raiseForm.issueCategory}
+                  onChange={(event) =>
+                    setRaiseForm((previous) => ({ ...previous, issueCategory: event.target.value }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  {issueCategories.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Priority
+                </span>
+                <select
+                  value={raiseForm.priority}
+                  onChange={(event) =>
+                    setRaiseForm((previous) => ({ ...previous, priority: event.target.value }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="urgent">Urgent</option>
+                </select>
+              </label>
+            </div>
+
+            <label className="space-y-1">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Order Number (Optional)
+              </span>
+              <input
+                value={raiseForm.orderNumber}
+                onChange={(event) =>
+                  setRaiseForm((previous) => ({ ...previous, orderNumber: event.target.value }))
+                }
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                placeholder="e.g. LEX-ORD-10291"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Issue Description
+              </span>
+              <textarea
+                required
+                rows={5}
+                value={raiseForm.description}
+                onChange={(event) =>
+                  setRaiseForm((previous) => ({ ...previous, description: event.target.value }))
+                }
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                placeholder="Share complete issue details for faster resolution"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Attachments (Optional)
+              </span>
+              <input
+                type="file"
+                multiple
+                onChange={(event) => setRaiseAttachments(Array.from(event.target.files || []).slice(0, maxAttachmentsPerTicket))}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+              <p className="text-xs text-slate-500">
+                Max {maxAttachmentsPerTicket} files, up to {maxAttachmentSizeMb}MB each.
+              </p>
+            </label>
+
+            {raiseError ? (
+              <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                {raiseError}
+              </p>
+            ) : null}
+            {raiseSuccess ? (
+              <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+                {raiseSuccess}
+              </p>
+            ) : null}
+            {createdTicket?.ticketNumber ? (
+              <p className="text-sm font-medium text-slate-700">
+                Ticket ID: <span className="rounded bg-slate-100 px-2 py-1">{createdTicket.ticketNumber}</span>
+              </p>
+            ) : null}
+
+            <button
+              type="submit"
+              disabled={submittingRaise}
+              className="inline-flex h-11 items-center rounded-lg bg-[#ead585] px-5 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f] disabled:opacity-60"
+            >
+              {submittingRaise ? "Submitting..." : "Submit Support Ticket"}
+            </button>
+          </form>
+        ) : (
+          <div className="space-y-4 p-4 sm:p-5">
+            <h2 className="text-xl font-semibold text-slate-900">Track Existing Ticket</h2>
+            <form onSubmit={handleTrackTicket} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+              <input
+                required
+                value={trackForm.ticketNumber}
+                onChange={(event) =>
+                  setTrackForm((previous) => ({ ...previous, ticketNumber: event.target.value }))
+                }
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                placeholder="Ticket Number (e.g. LEX-2442)"
+              />
+              <input
+                type="email"
+                required
+                value={trackForm.email}
+                onChange={(event) => setTrackForm((previous) => ({ ...previous, email: event.target.value }))}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                placeholder="Registered email"
+              />
+              <button
+                type="submit"
+                disabled={trackingLoading}
+                className="inline-flex h-10 items-center justify-center rounded-lg bg-[#ead585] px-4 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f] disabled:opacity-60"
+              >
+                {trackingLoading ? "Loading..." : "Track"}
+              </button>
+            </form>
+
+            {trackingError ? (
+              <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                {trackingError}
+              </p>
+            ) : null}
+
+            {trackedTicket ? (
+              <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">{trackedTicket.subject}</p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      Ticket {trackedTicket.ticketNumber} | {toDateText(trackedTicket.createdAt)}
+                    </p>
+                  </div>
+                  <span
+                    className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${getStatusBadgeClass(trackedTicket.status)}`}
+                  >
+                    {getStatusLabel(trackedTicket.status)}
+                  </span>
+                </div>
+
+                <div className="space-y-3">
+                  {Array.isArray(trackedTicket.replies) && trackedTicket.replies.length > 0 ? (
+                    trackedTicket.replies.map((reply) => (
+                      <article
+                        key={reply.id || `${reply.authorType}-${reply.createdAt}`}
+                        className={`rounded-lg border px-3 py-2 ${
+                          reply.authorType === "agent"
+                            ? "border-emerald-200 bg-emerald-50/50"
+                            : "border-slate-200 bg-white"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <p className="font-semibold text-slate-700">
+                            {reply.authorType === "agent" ? "Support Team" : reply.authorName || "Customer"}
+                          </p>
+                          <p className="text-slate-500">{toDateText(reply.createdAt)}</p>
+                        </div>
+                        <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-700">
+                          {reply.message}
+                        </p>
+                      </article>
+                    ))
+                  ) : (
+                    <p className="text-sm text-slate-600">No replies yet.</p>
+                  )}
+                </div>
+
+                <form onSubmit={handleReply} className="space-y-3 rounded-lg border border-slate-200 bg-white p-3">
+                  <p className="text-sm font-semibold text-slate-900">Post a Reply</p>
+                  <input
+                    value={replyForm.name}
+                    onChange={(event) =>
+                      setReplyForm((previous) => ({ ...previous, name: event.target.value }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    placeholder="Your name"
+                  />
+                  <textarea
+                    required
+                    rows={4}
+                    value={replyForm.message}
+                    onChange={(event) =>
+                      setReplyForm((previous) => ({ ...previous, message: event.target.value }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    placeholder="Write your update..."
+                  />
+                  <input
+                    type="file"
+                    multiple
+                    onChange={(event) =>
+                      setReplyAttachments(Array.from(event.target.files || []).slice(0, maxAttachmentsPerTicket))
+                    }
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+
+                  {replyError ? (
+                    <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                      {replyError}
+                    </p>
+                  ) : null}
+                  {replySuccess ? (
+                    <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+                      {replySuccess}
+                    </p>
+                  ) : null}
+
+                  <button
+                    type="submit"
+                    disabled={submittingReply}
+                    className="inline-flex h-10 items-center rounded-lg bg-[#ead585] px-4 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f] disabled:opacity-60"
+                  >
+                    {submittingReply ? "Sending..." : "Send Reply"}
+                  </button>
+                </form>
+              </div>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      <aside className="space-y-4">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <h3 className="text-lg font-semibold text-slate-900">Need Immediate Help?</h3>
+          <p className="mt-2 text-sm text-slate-600">
+            For urgent service issues, connect with our support team directly.
+          </p>
+          <div className="mt-4 space-y-2 text-sm">
+            <p className="rounded-lg bg-slate-50 px-3 py-2">
+              <span className="font-semibold text-slate-800">Phone:</span>{" "}
+              {supportPhone || "+91 7303134098"}
+            </p>
+            <p className="rounded-lg bg-slate-50 px-3 py-2">
+              <span className="font-semibold text-slate-800">Email:</span>{" "}
+              {supportEmail || "support@laptopex.com"}
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <h3 className="text-lg font-semibold text-slate-900">Support Flow</h3>
+          <ol className="mt-3 space-y-2 text-sm text-slate-600">
+            <li>1. Raise a ticket with issue details.</li>
+            <li>2. Get your ticket number instantly.</li>
+            <li>3. Track status and conversation updates.</li>
+            <li>4. Reply anytime from track section.</li>
+          </ol>
+        </div>
+      </aside>
+    </section>
+  );
+}

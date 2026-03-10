@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import Product from "@/models/Product";
 import Category from "@/models/Category";
+import Blog from "@/models/Blog";
 import CityPage from "@/models/CityPage";
 import Page from "@/models/Page";
 import { getDefaultStaticPageSummaries } from "@/utils/staticPageDefaults";
@@ -53,12 +54,15 @@ export async function GET() {
   try {
     await connectToDatabase();
 
-    const [products, categories, cityPages, pages] = await Promise.all([
+    const [products, categories, blogs, cityPages, pages] = await Promise.all([
       Product.find({ isDeleted: false, isActive: true })
         .select("slug updatedAt")
         .lean(),
       Category.find({ isDeleted: false, isActive: true })
         .select("slug updatedAt")
+        .lean(),
+      Blog.find({ isDeleted: false, isActive: true })
+        .select("slug publishedAt updatedAt")
         .lean(),
       CityPage.find({ isDeleted: false })
         .select("slug updatedAt")
@@ -88,6 +92,16 @@ export async function GET() {
       entries.push({
         loc: `${siteUrl}/${item.slug}`,
         updatedAt: item.updatedAt || null,
+      });
+    });
+
+    blogs.forEach((item) => {
+      if (!item?.slug) {
+        return;
+      }
+      entries.push({
+        loc: `${siteUrl}/${item.slug}`,
+        updatedAt: item.publishedAt || item.updatedAt || null,
       });
     });
 

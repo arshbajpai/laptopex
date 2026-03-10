@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { addItemToCart } from "@/utils/cartClient";
 import { resolveImageAssetUrl } from "@/utils/assetUrl";
@@ -125,6 +125,9 @@ const LEGACY_ATTRIBUTE_CODE_ALIAS = {
   pa_standing_screen_display_size: "display_size",
   storage: "ssd",
 };
+const ACTIVE_VARIANT_JSONLD_ID = "laptopex-active-variant-schema";
+const REFURBISHED_CONDITION_URL = "https://schema.org/RefurbishedCondition";
+const DEFAULT_CURRENCY_CODE = "INR";
 
 function normalizeWhitespace(value) {
   return String(value || "")
@@ -161,6 +164,145 @@ function normalizeDynamicAttributeItems(items) {
       value: normalizeWhitespace(item?.value),
     }))
     .filter((item) => item.code && item.value);
+}
+
+function toAbsoluteUrl(pathOrUrl) {
+  const input = normalizeWhitespace(pathOrUrl);
+  if (!input) {
+    return "";
+  }
+  if (/^https?:\/\//i.test(input)) {
+    return input;
+  }
+  if (typeof window === "undefined") {
+    return input.startsWith("/") ? input : `/${input.replace(/^\/+/, "")}`;
+  }
+  try {
+    return new URL(input, window.location.origin).toString();
+  } catch {
+    return input;
+  }
+}
+
+function getOptionValueByCodes(variation, codes = []) {
+  const targets = new Set(codes.map((item) => normalizeCanonicalAttributeCode(item)));
+  const options = Array.isArray(variation?.options) ? variation.options : [];
+  const fromOptions = options.find((item) => targets.has(normalizeCanonicalAttributeCode(item?.code)));
+  if (fromOptions) {
+    return normalizeWhitespace(fromOptions.value);
+  }
+
+  if (targets.has("ram")) {
+    return normalizeWhitespace(variation?.ram);
+  }
+  if (targets.has("ssd") || targets.has("storage")) {
+    return normalizeWhitespace(variation?.storage);
+  }
+
+  return "";
+}
+
+function buildActiveVariantSchema({
+  product,
+  selectedVariation,
+  currentPrice,
+  resolvedStockStatus,
+  structuredDataSeed,
+}) {
+  if (!product || !selectedVariation) {
+    return null;
+  }
+
+  const productUrl = toAbsoluteUrl(
+    structuredDataSeed?.productUrl || `/product/${normalizeWhitespace(product?.slug)}`,
+  );
+  const brandName =
+    normalizeWhitespace(structuredDataSeed?.brandName) ||
+    normalizeWhitespace(product?.brand) ||
+    "LaptopEx";
+  const imageUrls = Array.isArray(structuredDataSeed?.imageUrls)
+    ? structuredDataSeed.imageUrls
+        .map((item) => toAbsoluteUrl(item))
+        .filter(Boolean)
+    : [];
+  const variantSku =
+    normalizeWhitespace(selectedVariation?.sku) ||
+    normalizeWhitespace(structuredDataSeed?.fallbackSku) ||
+    normalizeWhitespace(product?.sku) ||
+    "LAPTOPEX-VARIANT";
+
+  const memoryValue = getOptionValueByCodes(selectedVariation, ["ram"]);
+  const storageValue = getOptionValueByCodes(selectedVariation, ["ssd", "storage"]);
+  const variantNameParts = [memoryValue, storageValue].filter(Boolean);
+  const variantName = variantNameParts.length
+    ? `${normalizeWhitespace(product?.title)} - ${variantNameParts.join(" / ")}`
+    : normalizeWhitespace(product?.title);
+
+  const params = new URLSearchParams();
+  if (memoryValue) {
+    params.set("ram", memoryValue);
+  }
+  if (storageValue) {
+    params.set("storage", storageValue);
+  }
+  const offerUrl = params.toString() ? `${productUrl}?${params.toString()}` : productUrl;
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    "@id": `${productUrl}#active-variant`,
+    name: variantName,
+    url: offerUrl,
+    sku: variantSku,
+    mpn: variantSku,
+    image: imageUrls,
+    brand: {
+      "@type": "Brand",
+      name: brandName,
+    },
+    itemCondition:
+      normalizeWhitespace(structuredDataSeed?.conditionUrl) || REFURBISHED_CONDITION_URL,
+    additionalProperty: [
+      ...(memoryValue
+        ? [{ "@type": "PropertyValue", name: "RAM", value: memoryValue }]
+        : []),
+      ...(storageValue
+        ? [{ "@type": "PropertyValue", name: "Storage", value: storageValue }]
+        : []),
+    ],
+    offers: {
+      "@type": "Offer",
+      priceCurrency:
+        normalizeWhitespace(structuredDataSeed?.currency) || DEFAULT_CURRENCY_CODE,
+      price: Number(currentPrice) || 0,
+      availability:
+        resolvedStockStatus === "in_stock"
+          ? "https://schema.org/InStock"
+          : "https://schema.org/OutOfStock",
+      url: offerUrl,
+    },
+  };
+}
+
+function upsertHeadJsonLdScript(id, payload) {
+  if (typeof document === "undefined" || !id) {
+    return;
+  }
+
+  const head = document.head || document.getElementsByTagName("head")[0];
+  if (!head) {
+    return;
+  }
+
+  let node = head.querySelector(`#${id}`);
+  if (!node) {
+    node = document.createElement("script");
+    node.id = id;
+    node.type = "application/ld+json";
+    head.appendChild(node);
+  }
+
+  node.textContent = JSON.stringify(payload);
 }
 
 function toAttributeLabel(code) {
@@ -623,7 +765,7 @@ function getStockState(stockStatus) {
   return { label: "Out of Stock", className: "text-rose-700" };
 }
 
-export default function ProductPage({ product, relatedProducts = [] }) {
+export default function ProductPage({ product, relatedProducts = [], structuredDataSeed = null }) {
   const router = useRouter();
 
   const imageItems = useMemo(() => {
@@ -746,6 +888,21 @@ export default function ProductPage({ product, relatedProducts = [] }) {
   const maxAllowedQuantity = 99;
   const reviewSummary = useMemo(() => getNormalizedReviewSummary(product), [product]);
 
+  useEffect(() => {
+    const payload = buildActiveVariantSchema({
+      product,
+      selectedVariation,
+      currentPrice,
+      resolvedStockStatus,
+      structuredDataSeed,
+    });
+    if (!payload) {
+      return;
+    }
+
+    upsertHeadJsonLdScript(ACTIVE_VARIANT_JSONLD_ID, payload);
+  }, [currentPrice, product, resolvedStockStatus, selectedVariation, structuredDataSeed]);
+
   function updateQuantity(nextValue) {
     const parsed = Number.parseInt(String(nextValue), 10);
     if (!Number.isFinite(parsed)) {
@@ -842,8 +999,40 @@ export default function ProductPage({ product, relatedProducts = [] }) {
     section.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  const categoryLabel = product?.category?.name || "Store";
-  const categoryHref = product?.category?.slug ? `/${product.category.slug}` : "/store";
+  const breadcrumbCategoryItems = useMemo(() => {
+    const dynamicItems = Array.isArray(product?.breadcrumbCategories)
+      ? product.breadcrumbCategories
+          .map((item) => {
+            const name = normalizeWhitespace(item?.name);
+            const slug = normalizeWhitespace(item?.slug);
+            const type = normalizeWhitespace(item?.type).toLowerCase();
+            if (!name || !slug) {
+              return null;
+            }
+            const isBaseCategory =
+              type === "base_category" ||
+              slug.toLowerCase() === "refurbished-laptops" ||
+              name.toLowerCase() === "refurbished laptops";
+            return {
+              name,
+              href: isBaseCategory ? "/store" : `/${slug.replace(/^\/+/, "")}`,
+            };
+          })
+          .filter(Boolean)
+      : [];
+
+    if (dynamicItems.length > 0) {
+      return dynamicItems;
+    }
+
+    const fallbackName = normalizeWhitespace(product?.category?.name);
+    const fallbackSlug = normalizeWhitespace(product?.category?.slug);
+    if (fallbackName && fallbackSlug) {
+      return [{ name: fallbackName, href: `/${fallbackSlug.replace(/^\/+/, "")}` }];
+    }
+
+    return [];
+  }, [product]);
 
   return (
     <main className="mx-auto max-w-[1200px] px-3 pb-14 pt-[74px] sm:px-4 md:pt-[78px]">
@@ -854,15 +1043,21 @@ export default function ProductPage({ product, relatedProducts = [] }) {
               Home
             </Link>
           </li>
-          <li className="text-slate-400">&gt;</li>
-          <li>
-            <Link
-              href={categoryHref}
-              className="font-medium text-[#6B7280] hover:text-[#0B3C5D] hover:underline"
-            >
-              {categoryLabel}
-            </Link>
-          </li>
+          {breadcrumbCategoryItems.map((item, index) => (
+            <Fragment key={`crumb-${item.name}-${index}`}>
+              <li className="text-slate-400">
+                &gt;
+              </li>
+              <li>
+                <Link
+                  href={item.href}
+                  className="font-medium text-[#6B7280] hover:text-[#0B3C5D] hover:underline"
+                >
+                  {item.name}
+                </Link>
+              </li>
+            </Fragment>
+          ))}
           <li className="text-slate-400">&gt;</li>
           <li className="max-w-[60ch] truncate font-medium text-slate-700">{product?.title}</li>
         </ol>
@@ -970,7 +1165,7 @@ export default function ProductPage({ product, relatedProducts = [] }) {
                             href={item.href}
                             target="_blank"
                             rel="noreferrer"
-                            className="block rounded-lg border border-[#0B3C5D]/20 bg-white px-3 py-2 text-sm font-semibold text-[#0B3C5D] transition hover:bg-[#0B3C5D] hover:text-white"
+                            className="block rounded-lg border border-[#ead585] bg-white px-3 py-2 text-sm font-semibold text-slate-900 transition hover:bg-[#ead585] hover:text-slate-900"
                           >
                             {item.label}
                           </a>
@@ -978,7 +1173,7 @@ export default function ProductPage({ product, relatedProducts = [] }) {
                           <Link
                             key={`option-${index}`}
                             href={item.href}
-                            className="block rounded-lg border border-[#0B3C5D]/20 bg-white px-3 py-2 text-sm font-semibold text-[#0B3C5D] transition hover:bg-[#0B3C5D] hover:text-white"
+                            className="block rounded-lg border border-[#ead585] bg-white px-3 py-2 text-sm font-semibold text-slate-900 transition hover:bg-[#ead585] hover:text-slate-900"
                           >
                             {item.label}
                           </Link>
@@ -1082,7 +1277,7 @@ export default function ProductPage({ product, relatedProducts = [] }) {
                 onClick={() => addToCart({ redirectToCheckout: true })}
                 disabled={!canAddToCart}
                 data-track-event="add_to_cart"
-                className="inline-flex w-full justify-center rounded-lg bg-[#0B3C5D] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#082d45] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                className="inline-flex w-full justify-center rounded-lg bg-[#ead585] px-5 py-2.5 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 Add To Cart
               </button>
@@ -1091,7 +1286,7 @@ export default function ProductPage({ product, relatedProducts = [] }) {
                 onClick={buyNow}
                 disabled={!canAddToCart}
                 data-track-event="buy_now"
-                className="inline-flex w-full justify-center rounded-lg border border-[#0B3C5D] bg-white px-5 py-2.5 text-sm font-semibold text-[#0B3C5D] transition hover:bg-[#0B3C5D] hover:text-white disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                className="inline-flex w-full justify-center rounded-lg border border-[#ead585] bg-white px-5 py-2.5 text-sm font-semibold text-slate-900 transition hover:bg-[#ead585] hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 Buy Now
               </button>
@@ -1116,77 +1311,36 @@ export default function ProductPage({ product, relatedProducts = [] }) {
         </div>
       </section>
 
-      {resolvedAttributeSectionData ? (
-        <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:rounded-2xl md:p-8">
-          <h2 className="text-xl font-semibold text-slate-900 sm:text-2xl">
-            {resolvedAttributeSectionData.title}
-          </h2>
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            {resolvedAttributeSectionData.core.length > 0 ? (
-              <article className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
-                <h3 className="text-base font-semibold text-slate-900">Core Configuration</h3>
-                <dl className="mt-3 grid gap-3">
-                  {resolvedAttributeSectionData.core.map((item) => (
-                    <div
-                      key={`core-attr-${item.code}`}
-                      className="grid grid-cols-[minmax(120px,1fr)_2fr] items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
-                    >
-                      <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        {item.name}
-                      </dt>
-                      <dd className="text-sm font-medium text-slate-800">{item.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </article>
-            ) : null}
-
-            {resolvedAttributeSectionData.technical.length > 0 ? (
-              <article className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
-                <h3 className="text-base font-semibold text-slate-900">Technical Specifications</h3>
-                <dl className="mt-3 grid gap-3">
-                  {resolvedAttributeSectionData.technical.map((item) => (
-                    <div
-                      key={`tech-attr-${item.code}`}
-                      className="grid grid-cols-[minmax(120px,1fr)_2fr] items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
-                    >
-                      <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        {item.name}
-                      </dt>
-                      <dd className="text-sm font-medium text-slate-800">{item.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </article>
-            ) : null}
-          </div>
-        </section>
-      ) : null}
-
       {resolvedProductHighlightsData?.cards?.length > 0 ? (
-        <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:rounded-2xl md:p-8">
+        <section className="mt-8 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7 md:rounded-2xl md:p-9">
           <h2 className="text-xl font-semibold text-slate-900 sm:text-2xl">
             {resolvedProductHighlightsData.title}
           </h2>
-          <div className="mt-5 grid gap-4 md:grid-cols-3">
+          <div className="mt-6 grid gap-5 md:grid-cols-3">
             {resolvedProductHighlightsData.cards.map((item, index) => (
               <article
                 key={`${item.title}-${index}`}
-                className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center"
+                className="rounded-2xl border border-slate-200 bg-gradient-to-b from-slate-50 to-white p-5 text-center shadow-[0_10px_24px_rgba(15,23,42,0.06)]"
               >
                 {item.image ? (
-                  <Image
-                    src={item.image}
-                    alt={item.title}
-                    width={96}
-                    height={96}
-                    unoptimized
-                    className="mx-auto h-24 w-24 rounded-xl border border-slate-200 bg-white object-contain p-2"
-                  />
+                  <div className="mx-auto inline-flex rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                    <Image
+                      src={item.image}
+                      alt={item.title}
+                      width={168}
+                      height={168}
+                      unoptimized
+                      className="h-[136px] w-[136px] object-contain sm:h-[156px] sm:w-[156px]"
+                    />
+                  </div>
                 ) : null}
-                <h3 className="mt-3 text-lg font-semibold text-slate-900">{item.title}</h3>
+                <h3 className="mt-4 text-[18px] font-bold leading-tight text-slate-900 sm:text-[20px]">
+                  {item.title}
+                </h3>
                 {item.description ? (
-                  <p className="mt-1 text-sm leading-6 text-slate-600">{item.description}</p>
+                  <p className="mt-2 text-[13px] leading-5 text-slate-600 sm:text-sm">
+                    {item.description}
+                  </p>
                 ) : null}
               </article>
             ))}
@@ -1250,6 +1404,53 @@ export default function ProductPage({ product, relatedProducts = [] }) {
               ))}
             </div>
           ) : null}
+        </section>
+      ) : null}
+
+      {resolvedAttributeSectionData ? (
+        <section className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:rounded-2xl md:p-8">
+          <h2 className="text-xl font-semibold text-slate-900 sm:text-2xl">
+            {resolvedAttributeSectionData.title}
+          </h2>
+          <div className="mt-5 grid gap-4 md:grid-cols-2">
+            {resolvedAttributeSectionData.core.length > 0 ? (
+              <article className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+                <h3 className="text-base font-semibold text-slate-900">Core Configuration</h3>
+                <dl className="mt-3 grid gap-3">
+                  {resolvedAttributeSectionData.core.map((item) => (
+                    <div
+                      key={`core-attr-${item.code}`}
+                      className="grid grid-cols-[minmax(120px,1fr)_2fr] items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                    >
+                      <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        {item.name}
+                      </dt>
+                      <dd className="text-sm font-medium text-slate-800">{item.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </article>
+            ) : null}
+
+            {resolvedAttributeSectionData.technical.length > 0 ? (
+              <article className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+                <h3 className="text-base font-semibold text-slate-900">Technical Specifications</h3>
+                <dl className="mt-3 grid gap-3">
+                  {resolvedAttributeSectionData.technical.map((item) => (
+                    <div
+                      key={`tech-attr-${item.code}`}
+                      className="grid grid-cols-[minmax(120px,1fr)_2fr] items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                    >
+                      <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        {item.name}
+                      </dt>
+                      <dd className="text-sm font-medium text-slate-800">{item.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </article>
+            ) : null}
+          </div>
         </section>
       ) : null}
 

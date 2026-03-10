@@ -15,7 +15,7 @@ export default async function GoogleReviewsSection() {
 
   return (
     <section className="bg-[#f3f3f3] px-4 py-10">
-      <div className="mx-auto max-w-[1200px] rounded-[2px] bg-[#ffbb00] px-6 py-10 md:px-8">
+      <div className="mx-auto max-w-[1200px] rounded-2xl border border-[#d6c07a] bg-[#ead585] px-6 py-10 shadow-[0_10px_30px_rgba(0,0,0,0.06)] md:px-8">
         <div className="text-center">
           <img
             src={payload?.reviewLogoUrl || "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2024/03/google-review-logo.webp"}
@@ -23,7 +23,7 @@ export default async function GoogleReviewsSection() {
             className="mx-auto h-auto w-[210px] object-contain"
             loading="lazy"
           />
-          <p className="mt-6 text-center text-[20px] font-normal leading-[1.4] text-white">
+          <p className="mt-6 text-center text-[20px] font-normal leading-[1.4] text-slate-900">
             {subtitle}
           </p>
         </div>

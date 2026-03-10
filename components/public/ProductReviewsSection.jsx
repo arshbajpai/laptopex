@@ -595,7 +595,7 @@ export default function ProductReviewsSection({ productId, productTitle, initial
             {submitError ? <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{submitError}</p> : null}
             {submitSuccess ? <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{submitSuccess}</p> : null}
 
-            <button type="submit" disabled={submitting} className="inline-flex rounded-lg bg-[#0B3C5D] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#082d45] disabled:cursor-not-allowed disabled:opacity-60">{submitting ? "Submitting..." : "Submit Review"}</button>
+            <button type="submit" disabled={submitting} className="inline-flex rounded-lg bg-[#ead585] px-5 py-2.5 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f] disabled:cursor-not-allowed disabled:opacity-60">{submitting ? "Submitting..." : "Submit Review"}</button>
           </form>
         </div>
 

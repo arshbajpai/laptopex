@@ -108,7 +108,7 @@ export default function ResetPasswordClient() {
         <button
           type="submit"
           disabled={loading}
-          className="h-12 w-full rounded-xl bg-[#0B3C5D] text-sm font-semibold text-white transition hover:bg-[#082d45] disabled:opacity-60"
+          className="h-12 w-full rounded-xl bg-[#ead585] text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f] disabled:opacity-60"
         >
           {loading ? "Resetting..." : "Reset Password"}
         </button>
@@ -137,4 +137,3 @@ export default function ResetPasswordClient() {
     </section>
   );
 }
-

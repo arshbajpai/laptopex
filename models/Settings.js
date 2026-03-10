@@ -90,6 +90,14 @@ const popupFormFieldSchema = new mongoose.Schema(
   { _id: false, strict: true },
 );
 
+const supportIssueCategorySchema = new mongoose.Schema(
+  {
+    value: { type: String, trim: true, required: true },
+    label: { type: String, trim: true, required: true },
+  },
+  { _id: false, strict: true },
+);
+
 const settingsSchema = new mongoose.Schema(
   {
     siteName: { type: String, trim: true, default: "" },
@@ -112,6 +120,15 @@ const settingsSchema = new mongoose.Schema(
     footerSupportTitle: { type: String, trim: true, default: "" },
     footerSupportEmail: { type: String, trim: true, default: "" },
     footerSupportPhone: { type: String, trim: true, default: "" },
+    supportEnabled: { type: Boolean, default: true },
+    supportTicketPrefix: { type: String, trim: true, default: "LEX-" },
+    supportLastTicketNumber: { type: Number, min: 0, default: 2441 },
+    supportIssueCategories: { type: [supportIssueCategorySchema], default: [] },
+    supportMaxAttachmentsPerTicket: { type: Number, min: 1, max: 10, default: 3 },
+    supportMaxAttachmentSizeMb: { type: Number, min: 1, max: 20, default: 5 },
+    supportAcceptedAttachmentExtensions: { type: [String], default: [] },
+    supportAutoAssignEnabled: { type: Boolean, default: false },
+    supportCustomerCanReopen: { type: Boolean, default: true },
     footerLegalDescription: { type: String, trim: true, default: "" },
     footerGstLabel: { type: String, trim: true, default: "" },
     footerGstNumber: { type: String, trim: true, default: "" },

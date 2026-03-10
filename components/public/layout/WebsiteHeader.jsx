@@ -13,9 +13,6 @@ import { getCartCount, getCartUpdatedEventName } from "@/utils/cartClient";
 import AuthModal from "@/components/public/auth/AuthModal";
 import {
   ensureLocationCookies,
-  getLocationUpdatedEventName,
-  readLocationFromCookies,
-  requestAndPersistGpsLocation,
 } from "@/utils/locationClient";
 import {
   fetchCurrentCustomer,
@@ -135,8 +132,6 @@ export default function WebsiteHeader() {
   const [openGroups, setOpenGroups] = useState({});
   const [headerSettings, setHeaderSettings] = useState(DEFAULT_HEADER_SETTINGS);
   const [cartCount, setCartCount] = useState(0);
-  const [deliveryLocation, setDeliveryLocation] = useState(null);
-  const [updatingLocation, setUpdatingLocation] = useState(false);
   const [customerUser, setCustomerUser] = useState(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState("login");
@@ -232,41 +227,9 @@ export default function WebsiteHeader() {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-
-    function syncLocationFromCookies() {
-      if (cancelled) {
-        return;
-      }
-      setDeliveryLocation(readLocationFromCookies());
-    }
-
-    async function bootstrapLocation() {
-      syncLocationFromCookies();
-      if (readLocationFromCookies()) {
-        return;
-      }
-
-      setUpdatingLocation(true);
-      try {
-        const resolved = await ensureLocationCookies();
-        if (!cancelled && resolved) {
-          setDeliveryLocation(resolved);
-        }
-      } finally {
-        if (!cancelled) {
-          setUpdatingLocation(false);
-        }
-      }
-    }
-
-    bootstrapLocation();
-    window.addEventListener(getLocationUpdatedEventName(), syncLocationFromCookies);
-
-    return () => {
-      cancelled = true;
-      window.removeEventListener(getLocationUpdatedEventName(), syncLocationFromCookies);
-    };
+    ensureLocationCookies().catch(() => {
+      // Silent fallback: location bootstrap should not block header rendering.
+    });
   }, []);
 
   useEffect(() => {
@@ -325,22 +288,6 @@ export default function WebsiteHeader() {
     window.addEventListener("mousedown", onOutsideClick);
     return () => window.removeEventListener("mousedown", onOutsideClick);
   }, []);
-
-  async function changeLocation() {
-    if (updatingLocation) {
-      return;
-    }
-
-    setUpdatingLocation(true);
-    try {
-      const result = await requestAndPersistGpsLocation({ fallbackToIp: false });
-      if (result?.location) {
-        setDeliveryLocation(result.location);
-      }
-    } finally {
-      setUpdatingLocation(false);
-    }
-  }
 
   async function logoutCustomer() {
     try {
@@ -511,26 +458,6 @@ export default function WebsiteHeader() {
             </div>
           </div>
         </div>
-        {deliveryLocation ? (
-          <div className="border-t border-slate-800 bg-[#0a0a0a]">
-            <div className="mx-auto flex min-h-8 max-w-full items-center justify-between gap-2 px-[15px] py-1 text-[11px] text-slate-300 md:px-[30px]">
-              <p className="truncate">
-                Delivering to{" "}
-                <span className="font-semibold text-white">
-                  {deliveryLocation.city} - {deliveryLocation.pincode}
-                </span>
-              </p>
-              <button
-                type="button"
-                onClick={changeLocation}
-                disabled={updatingLocation}
-                className="shrink-0 rounded border border-slate-700 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-100 transition hover:border-slate-500 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {updatingLocation ? "Updating..." : "Change Location"}
-              </button>
-            </div>
-          </div>
-        ) : null}
       </header>
 
       <div

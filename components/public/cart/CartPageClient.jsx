@@ -905,7 +905,7 @@ export default function CartPageClient() {
                   type="button"
                   onClick={placeOrder}
                   disabled={placingOrder || !hasValidPincode || !authReady}
-                  className="w-full rounded-lg bg-[#0B3C5D] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#082d45] disabled:opacity-60"
+                  className="w-full rounded-lg bg-[#ead585] px-4 py-2.5 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f] disabled:opacity-60"
                 >
                   {placingOrder ? "Processing..." : buildPlaceOrderButtonText()}
                 </button>

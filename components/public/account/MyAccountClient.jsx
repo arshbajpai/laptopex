@@ -69,7 +69,7 @@ export default function MyAccountClient() {
               intent: "my-account",
             })
           }
-          className="mt-4 rounded-lg bg-[#0B3C5D] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#082d45]"
+          className="mt-4 rounded-lg bg-[#ead585] px-4 py-2 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f]"
         >
           Login
         </button>
@@ -117,4 +117,3 @@ export default function MyAccountClient() {
     </section>
   );
 }
-

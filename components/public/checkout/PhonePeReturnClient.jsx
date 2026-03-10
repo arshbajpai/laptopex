@@ -97,7 +97,7 @@ export default function PhonePeReturnClient() {
         <div className="mt-6 flex flex-wrap gap-3">
           <Link
             href="/checkout"
-            className="rounded-lg bg-[#0B3C5D] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#082d45]"
+            className="rounded-lg bg-[#ead585] px-4 py-2 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f]"
           >
             Back to Checkout
           </Link>

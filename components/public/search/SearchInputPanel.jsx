@@ -169,7 +169,7 @@ export default function SearchInputPanel({
         />
         <button
           type="submit"
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-[#0B3C5D] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#072a41]"
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-[#ead585] px-4 py-2 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f]"
         >
           Search
         </button>

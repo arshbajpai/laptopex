@@ -123,7 +123,7 @@ export default function AdminBlogsPage() {
     [form.slug, form.title],
   );
   const currentUrl = useMemo(
-    () => buildAbsoluteUrl(currentSlug ? `/blogs/${currentSlug}` : "/blogs"),
+    () => buildAbsoluteUrl(currentSlug ? `/${currentSlug}` : "/blogs"),
     [currentSlug],
   );
 

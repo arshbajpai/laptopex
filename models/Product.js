@@ -134,6 +134,7 @@ const variationSchema = new mongoose.Schema(
       default: "in_stock",
     },
     sku: { type: String, trim: true, default: "" },
+    seo: SEO_FIELDS,
   },
   {
     _id: false,
@@ -368,6 +369,75 @@ async function getUniqueProductSlug(model, title, excludeId = null) {
   return candidate;
 }
 
+function normalizeSkuInput(value) {
+  return String(value || "")
+    .trim()
+    .replace(/-\d+$/, "")
+    .replace(/[^a-zA-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/-{2,}/g, "-")
+    .toUpperCase();
+}
+
+function buildFallbackProductSku(source) {
+  const token = normalizeSkuInput(source);
+  if (!token) {
+    return "LAPTOPEX-PRODUCT";
+  }
+  return token;
+}
+
+function buildVariationDescriptor(options, ram, storage) {
+  const optionValues = Array.isArray(options)
+    ? options.map((item) => String(item?.value || "").trim()).filter(Boolean)
+    : [];
+  if (optionValues.length > 0) {
+    return optionValues.join(" / ");
+  }
+
+  const fallback = [String(ram || "").trim(), String(storage || "").trim()].filter(Boolean);
+  return fallback.join(" / ");
+}
+
+function buildVariationSku(productSku, options, ram, storage, index) {
+  const optionTokens = Array.isArray(options)
+    ? options
+        .map((item) => {
+          const codeToken = normalizeSkuInput(item?.code);
+          const valueToken = normalizeSkuInput(item?.value);
+          if (!valueToken) {
+            return "";
+          }
+          return codeToken ? `${codeToken}-${valueToken}` : valueToken;
+        })
+        .filter(Boolean)
+    : [];
+
+  if (optionTokens.length === 0) {
+    const fallbackToken = normalizeSkuInput(`${ram || ""}-${storage || ""}`) || `VAR-${index + 1}`;
+    return `${productSku}-${fallbackToken}`;
+  }
+
+  return `${productSku}-${optionTokens.join("-")}`;
+}
+
+function buildVariationSeoDefaults(productTitle, descriptor) {
+  const cleanTitle = String(productTitle || "").trim();
+  const cleanDescriptor = String(descriptor || "").trim();
+
+  const metaTitle = cleanDescriptor ? `${cleanTitle} - ${cleanDescriptor}` : cleanTitle;
+  const metaDescription = cleanDescriptor
+    ? `Buy ${cleanTitle} (${cleanDescriptor}) from LaptopEx with warranty support and pan-India service.`
+    : `Buy ${cleanTitle} from LaptopEx with warranty support and pan-India service.`;
+
+  return {
+    metaTitle,
+    metaDescription,
+    canonical: "",
+    index: true,
+  };
+}
+
 productSchema.pre("validate", async function productPreValidate() {
   if (!this.title) {
     return;
@@ -387,6 +457,9 @@ productSchema.pre("validate", async function productPreValidate() {
   if (!this.slug) {
     this.slug = await getUniqueProductSlug(this.constructor, this.title, this._id);
   }
+
+  this.sku =
+    normalizeSkuInput(this.sku) || buildFallbackProductSku(this.slug || this.title);
 
   const nextCategoryIds = Array.isArray(this.categoryIds)
     ? this.categoryIds
@@ -445,7 +518,8 @@ productSchema.pre("validate", async function productPreValidate() {
     }))
     .filter((item) => item.code && item.values.length > 0);
 
-  this.variations = this.variations.map((item) => {
+  const usedVariationSkus = new Set();
+  this.variations = this.variations.map((item, index) => {
     const options = Array.isArray(item?.options)
       ? item.options
           .map((option) => ({
@@ -463,12 +537,37 @@ productSchema.pre("validate", async function productPreValidate() {
       String(item?.combinationKey || "").trim() ||
       options.map((option) => `${option.code}:${option.value}`).join("|");
 
+    const currentSku = normalizeSkuInput(item?.sku);
+    const baseVariationSku =
+      currentSku || buildVariationSku(this.sku, options, ram, storage, index);
+    let variationSku = baseVariationSku;
+    let dedupeCounter = 2;
+    while (usedVariationSkus.has(variationSku)) {
+      variationSku = `${baseVariationSku}-V${dedupeCounter}`;
+      dedupeCounter += 1;
+    }
+    usedVariationSkus.add(variationSku);
+
+    const descriptor = buildVariationDescriptor(options, ram, storage);
+    const seoDefaults = buildVariationSeoDefaults(this.title, descriptor);
+    const currentSeo =
+      item?.seo && typeof item.seo === "object" ? item.seo : {};
+    const normalizedSeo = {
+      metaTitle: String(currentSeo.metaTitle || "").trim() || seoDefaults.metaTitle,
+      metaDescription:
+        String(currentSeo.metaDescription || "").trim() || seoDefaults.metaDescription,
+      canonical: String(currentSeo.canonical || "").trim(),
+      index: currentSeo.index !== false,
+    };
+
     return {
       ...item,
       combinationKey,
       options,
       ram,
       storage,
+      sku: variationSku,
+      seo: normalizedSeo,
     };
   });
 

@@ -422,7 +422,7 @@ export default async function CategoryPage({
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="submit"
-                className="rounded-lg bg-[#0B3C5D] px-3 py-2 text-sm font-semibold text-white transition hover:bg-[#072a41]"
+                className="rounded-lg bg-[#ead585] px-3 py-2 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f]"
               >
                 Apply
               </button>

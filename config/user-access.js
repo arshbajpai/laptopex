@@ -107,6 +107,20 @@ export const SEO_REDIRECT_MANAGER_ROLE_IDS = [
   ROLE_IDS.legacyAdmin,
 ];
 
+export const SUPPORT_DESK_ACCESS_ROLE_IDS = [
+  ROLE_IDS.superAdmin,
+  ROLE_IDS.sales,
+  ROLE_IDS.manager,
+  ROLE_IDS.marketingManager,
+  ROLE_IDS.legacyAdmin,
+];
+
+export const SUPPORT_DESK_CONFIG_ROLE_IDS = [
+  ROLE_IDS.superAdmin,
+  ROLE_IDS.manager,
+  ROLE_IDS.legacyAdmin,
+];
+
 function normalizeText(value) {
   return String(value || "")
     .trim()
@@ -167,6 +181,14 @@ export function canManageCrmAssignments(value) {
 
 export function canManageSeoRedirects(value) {
   return SEO_REDIRECT_MANAGER_ROLE_IDS.includes(normalizeRoleId(value));
+}
+
+export function canAccessSupportDesk(value) {
+  return SUPPORT_DESK_ACCESS_ROLE_IDS.includes(normalizeRoleId(value));
+}
+
+export function canConfigureSupportDesk(value) {
+  return SUPPORT_DESK_CONFIG_ROLE_IDS.includes(normalizeRoleId(value));
 }
 
 export function toRoleMetadata(roleValue) {

@@ -109,7 +109,7 @@ export default function MyOrdersClient() {
               intent: "my-orders",
             })
           }
-          className="mt-4 rounded-lg bg-[#0B3C5D] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#082d45]"
+          className="mt-4 rounded-lg bg-[#ead585] px-4 py-2 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f]"
         >
           Login
         </button>
@@ -131,7 +131,7 @@ export default function MyOrdersClient() {
           <p className="text-sm text-slate-600">No orders found yet.</p>
           <Link
             href="/"
-            className="mt-3 inline-flex rounded-lg bg-[#0B3C5D] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#082d45]"
+            className="mt-3 inline-flex rounded-lg bg-[#ead585] px-4 py-2 text-xs font-semibold text-slate-900 transition hover:bg-[#dbc56f]"
           >
             Start Shopping
           </Link>
@@ -169,4 +169,3 @@ export default function MyOrdersClient() {
     </section>
   );
 }
-

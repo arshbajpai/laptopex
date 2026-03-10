@@ -9,7 +9,8 @@ const blogSchema = new mongoose.Schema(
     excerpt: { type: String, default: "" },
     content: { type: String, default: "" },
     featuredImage: { type: String, default: "" },
-    author: { type: String, trim: true, default: "" },
+    author: { type: String, trim: true, default: "Laptopex" },
+    authorSlug: { type: String, trim: true, default: "laptopex", index: true },
     category: { type: String, trim: true, default: "", index: true },
     categorySlug: { type: String, trim: true, default: "", index: true },
     tags: { type: [String], default: [], index: true },
@@ -59,9 +60,14 @@ blogSchema.pre("validate", async function blogPreValidate() {
   if (!this.categorySlug && this.category) {
     this.categorySlug = slugify(this.category);
   }
+
+  const normalizedAuthor = typeof this.author === "string" ? this.author.trim() : "";
+  this.author = normalizedAuthor || "Laptopex";
+  this.authorSlug = slugify(this.author) || "laptopex";
 });
 
 blogSchema.index({ isDeleted: 1, isActive: 1, publishedAt: -1 });
 blogSchema.index({ categorySlug: 1, publishedAt: -1 });
+blogSchema.index({ authorSlug: 1, publishedAt: -1 });
 
 export default mongoose.models.Blog || mongoose.model("Blog", blogSchema);

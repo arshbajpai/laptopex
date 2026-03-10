@@ -38,10 +38,18 @@ const NAV_ITEMS = [
       },
       { href: "/admin/modules/header", label: "Header" },
       { href: "/admin/modules/footer", label: "Footer" },
+      { href: "/admin/modules/support", label: "Support Tickets" },
+      { href: "/admin/modules/support/settings", label: "Support Settings" },
       { href: "/admin/media", label: "Media Library" },
     ],
   },
-  { href: "/admin/blogs", label: "Blogs" },
+  {
+    label: "Content",
+    children: [
+      { href: "/admin/blogs", label: "Blogs" },
+      { href: "/admin/blog-comments", label: "Blog Comments" },
+    ],
+  },
   { href: "/admin/pages", label: "Pages" },
   { href: "/admin/city-pages", label: "City Pages" },
   { href: "/admin/orders", label: "Orders" },
@@ -255,7 +263,11 @@ export default function AdminLayout({ children }) {
                     />
                   </svg>
                 </button>
-                <div className={`${expanded ? "max-h-[420px] pb-2" : "max-h-0"} overflow-hidden transition-all duration-200`}>
+                <div
+                  className={`${
+                    expanded ? "max-h-[70vh] overflow-y-auto pb-2" : "max-h-0 overflow-hidden"
+                  } transition-all duration-200`}
+                >
                   <div className="space-y-1 px-2">
                     {item.children.map((child) => {
                       const childActive = isLinkActive(pathname, child.href);

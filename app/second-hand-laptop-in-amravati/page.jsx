@@ -8,6 +8,7 @@ import { resolveCanonicalUrl } from "@/utils/seo";
 import connectToDatabase from "@/lib/mongodb";
 import CityPage from "@/models/CityPage";
 import { isAdminRequestFromCookieStore, toRenderableCityPage } from "@/utils/cityPageAccess";
+import { buildCityPageStructuredDataGraph } from "@/utils/cityStructuredData";
 
 const CITY_PAGE_SLUG = "second-hand-laptop-in-amravati";
 
@@ -68,9 +69,19 @@ export default async function AmravatiCityPage() {
   if (!cityPage) {
     notFound();
   }
+  const citySchemaGraph = await buildCityPageStructuredDataGraph(cityPage, {
+    slug: cityPage.slug || CITY_PAGE_SLUG,
+  });
 
   return (
     <>
+      {citySchemaGraph ? (
+        <script
+          id={`laptopex-city-schema-${cityPage.slug || CITY_PAGE_SLUG}`}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(citySchemaGraph) }}
+        />
+      ) : null}
       <WebsiteHeader />
       <CityTemplateRenderer cityPage={cityPage} />
       <WebsiteFooter />

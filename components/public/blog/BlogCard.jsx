@@ -24,10 +24,13 @@ export default function BlogCard({ blog }) {
   }
 
   const publishedAtText = toDateText(blog.publishedAt);
+  const authorName = typeof blog.author === "string" && blog.author.trim() ? blog.author.trim() : "Laptopex";
+  const authorSlug =
+    typeof blog.authorSlug === "string" && blog.authorSlug.trim() ? blog.authorSlug.trim() : "laptopex";
 
   return (
     <article className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-      <Link href={`/blogs/${blog.slug}`} className="block">
+      <Link href={`/${blog.slug}`} className="block">
         {blog.featuredImage ? (
           <Image
             src={blog.featuredImage}
@@ -49,10 +52,16 @@ export default function BlogCard({ blog }) {
               {blog.category}
             </span>
           ) : null}
+          <Link
+            href={`/author/${authorSlug}`}
+            className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-200"
+          >
+            By {authorName}
+          </Link>
           {publishedAtText ? <span>{publishedAtText}</span> : null}
         </div>
 
-        <Link href={`/blogs/${blog.slug}`} className="block">
+        <Link href={`/${blog.slug}`} className="block">
           <h3 className="line-clamp-2 text-lg font-semibold text-slate-900">{blog.title}</h3>
         </Link>
 
@@ -61,7 +70,7 @@ export default function BlogCard({ blog }) {
         ) : null}
 
         <Link
-          href={`/blogs/${blog.slug}`}
+          href={`/${blog.slug}`}
           className="mt-3 inline-flex items-center text-sm font-semibold text-slate-900 hover:text-slate-700"
         >
           Read More

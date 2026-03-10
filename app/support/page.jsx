@@ -1,42 +1,53 @@
-import Link from "next/link";
+import connectToDatabase from "@/lib/mongodb";
+import Settings from "@/models/Settings";
+import { getSupportSettingsFromDoc } from "@/utils/supportTicket";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
+import SupportDeskClient from "@/components/public/support/SupportDeskClient";
 
 export const metadata = {
   title: "Support | LaptopEx",
-  description: "Get support from LaptopEx for service and delivery queries.",
+  description: "Raise and track support tickets for LaptopEx service, warranty and product issues.",
 };
 
-export default function SupportPage() {
+export default async function SupportPage() {
+  let supportSettings = getSupportSettingsFromDoc(null);
+  let supportPhone = "";
+  let supportEmail = "";
+
+  try {
+    await connectToDatabase();
+    const doc = await Settings.findOne({})
+      .select(
+        "supportEnabled supportTicketPrefix supportIssueCategories supportMaxAttachmentsPerTicket supportMaxAttachmentSizeMb supportAcceptedAttachmentExtensions supportAutoAssignEnabled supportCustomerCanReopen footerSupportPhone footerSupportEmail phone email",
+      )
+      .lean();
+
+    supportSettings = getSupportSettingsFromDoc(doc);
+    supportPhone = String(doc?.footerSupportPhone || doc?.phone || "").trim();
+    supportEmail = String(doc?.footerSupportEmail || doc?.email || "").trim();
+  } catch {
+    // Render with defaults when settings lookup fails.
+  }
+
   return (
     <>
       <WebsiteHeader />
-      <main className="mx-auto max-w-[960px] px-4 pb-12 pt-24 md:pt-28">
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h1 className="text-2xl font-bold text-slate-900">Support</h1>
-          <p className="mt-3 text-sm text-slate-700">
-            Need help with your order, warranty, or product details? Our support team is ready.
+      <main className="mx-auto max-w-[1180px] space-y-5 px-4 pb-12 pt-24 md:pt-28">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Support Desk</h1>
+          <p className="mt-2 text-sm text-slate-600 sm:text-base">
+            Raise service tickets, track updates, and communicate with LaptopEx support in one place.
           </p>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <Link
-              href="/contact"
-              className="rounded-lg bg-[#0B3C5D] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#082d45]"
-            >
-              Contact Support
-            </Link>
-            <a
-              href="https://wa.me/917303134098"
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-            >
-              WhatsApp Support
-            </a>
-          </div>
         </section>
+
+        <SupportDeskClient
+          supportSettings={supportSettings}
+          supportPhone={supportPhone}
+          supportEmail={supportEmail}
+        />
       </main>
       <WebsiteFooter />
     </>
   );
 }
-

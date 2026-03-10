@@ -195,6 +195,73 @@ function normalizeCategoryIds(value) {
   );
 }
 
+function buildCategoryHierarchyOptions(categories = []) {
+  if (!Array.isArray(categories) || categories.length === 0) {
+    return [];
+  }
+
+  const categoryById = new Map();
+  const childMap = new Map();
+
+  categories.forEach((category) => {
+    const id = normalizeText(category?._id);
+    if (!id) {
+      return;
+    }
+    categoryById.set(id, {
+      _id: id,
+      name: normalizeText(category?.name) || "Untitled",
+      parentId: normalizeText(category?.parentId),
+    });
+  });
+
+  categoryById.forEach((category) => {
+    const parentId = category.parentId;
+    const parentKey = parentId && categoryById.has(parentId) ? parentId : "__root__";
+    const siblings = childMap.get(parentKey) || [];
+    siblings.push(category);
+    childMap.set(parentKey, siblings);
+  });
+
+  childMap.forEach((siblings, key) => {
+    siblings.sort((a, b) => a.name.localeCompare(b.name));
+    childMap.set(key, siblings);
+  });
+
+  const ordered = [];
+  const visited = new Set();
+
+  function walk(node, depth = 0) {
+    if (!node || visited.has(node._id)) {
+      return;
+    }
+
+    visited.add(node._id);
+
+    const treePrefix = depth > 0 ? `${"-- ".repeat(depth)}` : "";
+    ordered.push({
+      id: node._id,
+      name: node.name,
+      depth,
+      label: `${treePrefix}${node.name}`,
+    });
+
+    const children = childMap.get(node._id) || [];
+    children.forEach((child) => walk(child, depth + 1));
+  }
+
+  const roots = childMap.get("__root__") || [];
+  roots.forEach((root) => walk(root, 0));
+
+  categoryById.forEach((category) => {
+    if (!visited.has(category._id)) {
+      walk(category, 0);
+    }
+  });
+
+  return ordered;
+}
+
 function normalizeAttributeCode(value) {
   return normalizeText(value)
     .toLowerCase()
@@ -768,6 +835,11 @@ export default function ProductForm({ mode = "create", productId = null }) {
   const currentProductUrl = useMemo(
     () => buildAbsoluteUrl(viewProductSlug ? `/product/${viewProductSlug}` : "/product"),
     [viewProductSlug],
+  );
+
+  const categoryOptions = useMemo(
+    () => buildCategoryHierarchyOptions(categories),
+    [categories],
   );
 
   const previewProductUrl = useMemo(
@@ -1928,9 +2000,9 @@ export default function ProductForm({ mode = "create", productId = null }) {
                 multiple
                 className="min-h-[132px] w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
               >
-                {categories.map((category) => (
-                  <option key={category._id} value={category._id}>
-                    {category.name}
+                {categoryOptions.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.label}
                   </option>
                 ))}
               </select>
@@ -2844,7 +2916,7 @@ export default function ProductForm({ mode = "create", productId = null }) {
                 href={`/product/${viewProductSlug}`}
                 target="_blank"
                 rel="noreferrer"
-                className="rounded-lg border border-[#0B3C5D] px-4 py-2.5 text-sm font-medium text-[#0B3C5D] transition hover:bg-[#0B3C5D] hover:text-white"
+                className="rounded-lg border border-[#ead585] px-4 py-2.5 text-sm font-medium text-slate-900 transition hover:bg-[#ead585] hover:text-slate-900"
               >
                 View Product
               </Link>
