@@ -85,6 +85,25 @@ function normalizeEvent(raw = {}) {
     userId: normalizeText(raw.userId || raw.user_id).slice(0, 120) || null,
     pagePath: pagePath.startsWith("/") ? pagePath : `/${pagePath.replace(/^\/+/, "")}`,
     referrer: normalizeText(raw.referrer).slice(0, 1000) || null,
+    utm: {
+      source: normalizeText(utm.source || utm.utm_source || raw.utmSource || raw.utm_source)
+        .toLowerCase()
+        .slice(0, 120),
+      medium: normalizeText(utm.medium || utm.utm_medium || raw.utmMedium || raw.utm_medium)
+        .toLowerCase()
+        .slice(0, 120),
+      campaign: normalizeText(
+        utm.campaign || utm.utm_campaign || raw.utmCampaign || raw.utm_campaign,
+      )
+        .toLowerCase()
+        .slice(0, 160),
+      term: normalizeText(utm.term || utm.utm_term || raw.utmTerm || raw.utm_term)
+        .toLowerCase()
+        .slice(0, 160),
+      content: normalizeText(utm.content || utm.utm_content || raw.utmContent || raw.utm_content)
+        .toLowerCase()
+        .slice(0, 160),
+    },
     utmSource: normalizeText(utm.source || utm.utm_source).toLowerCase().slice(0, 120) || null,
     utmMedium: normalizeText(utm.medium || utm.utm_medium).toLowerCase().slice(0, 120) || null,
     utmCampaign:
