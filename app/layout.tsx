@@ -53,8 +53,7 @@ export default function RootLayout({
       <body className={`${lato.variable} antialiased`}>
         {children}
         <Suspense fallback={null}>
-          <VisitorTrackingClient />
-          {queueTrackingEnabled ? <QueueEventTrackingClient /> : null}
+          {queueTrackingEnabled ? <QueueEventTrackingClient /> : <VisitorTrackingClient />}
         </Suspense>
         <WhatsAppLeadClient />
         <FloatingLeadActions />

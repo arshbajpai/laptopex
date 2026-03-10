@@ -173,20 +173,7 @@ export async function fetchLocationFromIp() {
     return null;
   }
 
-  const directLocation = await fetchLocationFromPublicIpProviders();
-  if (directLocation) {
-    return directLocation;
-  }
-
-  try {
-    const response = await fetch("/api/location/ip", {
-      method: "GET",
-      cache: "no-store",
-    });
-    return parseLocationApiResponse(response, LOCATION_SOURCE.ip);
-  } catch {
-    return null;
-  }
+  return fetchLocationFromPublicIpProviders();
 }
 
 export async function fetchLocationFromCoordinates(latitude, longitude) {

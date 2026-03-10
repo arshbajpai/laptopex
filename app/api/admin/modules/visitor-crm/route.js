@@ -4,30 +4,239 @@ import VisitorSession from "@/models/VisitorSession";
 import VisitorEvent from "@/models/VisitorEvent";
 import CrmLead from "@/models/CrmLead";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
-import {
-  mapTrafficSourceLabel,
-  normalizeTrafficDateRange,
-} from "@/utils/visitorAttribution";
 import { canAccessVisitorCrm } from "@/config/user-access";
 
 function normalizeText(value) {
   return String(value || "").trim();
 }
 
-function startOfToday() {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+function toLower(value) {
+  return normalizeText(value).toLowerCase();
 }
 
-function getStartDate(range) {
-  if (range === "today") {
-    return startOfToday();
+function toInteger(value, fallback) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) {
+    return fallback;
   }
-  const days = range === "30d" ? 30 : 7;
-  const date = new Date();
-  date.setDate(date.getDate() - (days - 1));
-  date.setHours(0, 0, 0, 0);
-  return date;
+  return Math.max(1, Math.floor(parsed));
+}
+
+function toPercentage(part, total) {
+  if (!Number(total)) {
+    return 0;
+  }
+  return Number(((Number(part) / Number(total)) * 100).toFixed(1));
+}
+
+function parseDateRange(searchParams) {
+  const range = toLower(searchParams.get("range")) || "7d";
+  const now = new Date();
+  const toDate = new Date(now);
+  toDate.setMilliseconds(999);
+
+  if (range === "today") {
+    const fromDate = new Date(now);
+    fromDate.setHours(0, 0, 0, 0);
+    return { range, fromDate, toDate };
+  }
+
+  if (range === "30d") {
+    const fromDate = new Date(now);
+    fromDate.setDate(fromDate.getDate() - 29);
+    fromDate.setHours(0, 0, 0, 0);
+    return { range, fromDate, toDate };
+  }
+
+  if (range === "90d") {
+    const fromDate = new Date(now);
+    fromDate.setDate(fromDate.getDate() - 89);
+    fromDate.setHours(0, 0, 0, 0);
+    return { range, fromDate, toDate };
+  }
+
+  if (range === "custom") {
+    const fromRaw = normalizeText(searchParams.get("from"));
+    const toRaw = normalizeText(searchParams.get("to"));
+    const fromDate = new Date(fromRaw);
+    const customToDate = new Date(toRaw);
+    if (!Number.isNaN(fromDate.getTime()) && !Number.isNaN(customToDate.getTime())) {
+      fromDate.setHours(0, 0, 0, 0);
+      customToDate.setHours(23, 59, 59, 999);
+      return { range, fromDate, toDate: customToDate };
+    }
+  }
+
+  const fromDate = new Date(now);
+  fromDate.setDate(fromDate.getDate() - 6);
+  fromDate.setHours(0, 0, 0, 0);
+  return { range: "7d", fromDate, toDate };
+}
+
+function buildContainsRegex(value) {
+  const text = normalizeText(value);
+  if (!text) {
+    return null;
+  }
+  return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+}
+
+function buildGlobalFilters(searchParams) {
+  return {
+    source: normalizeText(searchParams.get("source")),
+    campaign: normalizeText(searchParams.get("campaign")),
+    keyword: normalizeText(searchParams.get("keyword")),
+    location: normalizeText(searchParams.get("location")),
+    device: normalizeText(searchParams.get("device")),
+  };
+}
+
+function buildSessionMatch(fromDate, toDate, filters) {
+  const match = {
+    lastSeenAt: { $gte: fromDate, $lte: toDate },
+  };
+
+  const sourceRegex = buildContainsRegex(filters.source);
+  if (sourceRegex) {
+    match.$and = [
+      ...(match.$and || []),
+      {
+        $or: [
+          { "attribution.trafficSource": sourceRegex },
+          { "attribution.utmSource": sourceRegex },
+          { "attribution.sourceType": sourceRegex },
+        ],
+      },
+    ];
+  }
+
+  const campaignRegex = buildContainsRegex(filters.campaign);
+  if (campaignRegex) {
+    match.$and = [...(match.$and || []), { "attribution.utmCampaign": campaignRegex }];
+  }
+
+  const keywordRegex = buildContainsRegex(filters.keyword);
+  if (keywordRegex) {
+    match.$and = [...(match.$and || []), { "attribution.utmTerm": keywordRegex }];
+  }
+
+  const locationRegex = buildContainsRegex(filters.location);
+  if (locationRegex) {
+    match.$and = [
+      ...(match.$and || []),
+      {
+        $or: [
+          { "location.city": locationRegex },
+          { "location.state": locationRegex },
+          { "location.country": locationRegex },
+          { "location.pincode": locationRegex },
+        ],
+      },
+    ];
+  }
+
+  const deviceRegex = buildContainsRegex(filters.device);
+  if (deviceRegex) {
+    match.$and = [
+      ...(match.$and || []),
+      {
+        $or: [{ "visitor.deviceType": deviceRegex }, { "visitor.os": deviceRegex }],
+      },
+    ];
+  }
+
+  return match;
+}
+
+function buildLeadMatch(fromDate, toDate, filters) {
+  const match = {
+    createdAt: { $gte: fromDate, $lte: toDate },
+  };
+
+  const sourceRegex = buildContainsRegex(filters.source);
+  if (sourceRegex) {
+    match.$and = [
+      ...(match.$and || []),
+      {
+        $or: [
+          { source: sourceRegex },
+          { "attribution.trafficSource": sourceRegex },
+          { "attribution.utmSource": sourceRegex },
+        ],
+      },
+    ];
+  }
+
+  const campaignRegex = buildContainsRegex(filters.campaign);
+  if (campaignRegex) {
+    match.$and = [...(match.$and || []), { "attribution.utmCampaign": campaignRegex }];
+  }
+
+  const keywordRegex = buildContainsRegex(filters.keyword);
+  if (keywordRegex) {
+    match.$and = [...(match.$and || []), { "attribution.utmTerm": keywordRegex }];
+  }
+
+  const locationRegex = buildContainsRegex(filters.location);
+  if (locationRegex) {
+    match.$and = [
+      ...(match.$and || []),
+      {
+        $or: [
+          { "location.city": locationRegex },
+          { "location.state": locationRegex },
+          { "location.country": locationRegex },
+          { "location.pincode": locationRegex },
+        ],
+      },
+    ];
+  }
+
+  return match;
+}
+
+function normalizeSourceLabel(rawSource, rawUtmSource) {
+  const trafficSource = toLower(rawSource);
+  const utmSource = toLower(rawUtmSource);
+  if (trafficSource) {
+    return trafficSource;
+  }
+  if (utmSource) {
+    return utmSource;
+  }
+  return "direct";
+}
+
+function normalizeKeyword(value) {
+  return toLower(value) || "-";
+}
+
+function normalizeCampaign(value) {
+  return toLower(value) || "-";
+}
+
+function normalizeLocation(value) {
+  return normalizeText(value) || "Unknown";
+}
+
+function normalizeDeviceType(visitor = {}) {
+  const device = toLower(visitor?.deviceType);
+  if (device) {
+    return device;
+  }
+  const os = toLower(visitor?.os);
+  if (os) {
+    return os;
+  }
+  return "unknown";
+}
+
+function mapEventType(eventType) {
+  const normalized = toLower(eventType);
+  if (normalized === "pageview") {
+    return "page_view";
+  }
+  return normalized;
 }
 
 function handleDatabaseError(error, fallbackMessage) {
@@ -49,23 +258,43 @@ function handleDatabaseError(error, fallbackMessage) {
   return NextResponse.json({ success: false, message: fallbackMessage }, { status: 500 });
 }
 
-function toPercentage(value, total) {
-  if (!Number(total)) {
-    return 0;
+function incrementMapCounter(map, key, field) {
+  if (!map.has(key)) {
+    map.set(key, {});
   }
-  return Number(((Number(value) / Number(total)) * 100).toFixed(1));
+  const row = map.get(key);
+  row[field] = (Number(row[field]) || 0) + 1;
+  map.set(key, row);
 }
 
-function normalizeTopRows(rows = [], keyName = "name") {
-  return rows.map((row) => ({
-    [keyName]: normalizeText(row?._id || "Unknown") || "Unknown",
-    count: Number(row?.count) || 0,
-  }));
+function initVisitorSummary(session = {}) {
+  const attribution = session?.attribution || {};
+  const location = session?.location || {};
+
+  return {
+    rfid: normalizeText(session?.rfid).toUpperCase(),
+    source: normalizeSourceLabel(attribution?.trafficSource, attribution?.utmSource),
+    campaign: normalizeCampaign(attribution?.utmCampaign),
+    keyword: normalizeKeyword(attribution?.utmTerm),
+    location: normalizeLocation(location?.city || location?.state || location?.country || location?.pincode),
+    device: normalizeDeviceType(session?.visitor),
+    sessionIds: new Set([normalizeText(session?.sessionId).toUpperCase()].filter(Boolean)),
+    pagesViewed: Math.max(0, Number(session?.metrics?.pageViews) || 0),
+    actions: new Set(),
+    hasProductView: false,
+    hasWhatsappClick: false,
+    hasFormSubmit: false,
+    hasAddToCart: false,
+    hasOrder: false,
+    leadCount: 0,
+    hotLeadCount: 0,
+    warmLeadCount: 0,
+    coldLeadCount: 0,
+    spamLeadCount: 0,
+  };
 }
 
-function toSafeSeconds(ms) {
-  return Math.max(0, Math.round((Number(ms) || 0) / 1000));
-}
+const LIVE_WINDOW_MS = 15 * 60 * 1000;
 
 export async function GET(request) {
   const auth = await authorizeAdminRequest(request);
@@ -80,487 +309,504 @@ export async function GET(request) {
   }
 
   try {
-    const range = normalizeTrafficDateRange(request.nextUrl.searchParams.get("range"));
-    const fromDate = getStartDate(range);
     await connectToDatabase();
 
-    const liveSince = new Date(Date.now() - 15 * 60 * 1000);
+    const searchParams = request.nextUrl.searchParams;
+    const filters = buildGlobalFilters(searchParams);
+    const { range, fromDate, toDate } = parseDateRange(searchParams);
+    const page = toInteger(searchParams.get("page"), 1);
+    const limit = Math.min(100, toInteger(searchParams.get("limit"), 20));
+    const offset = (page - 1) * limit;
 
-    const [sessionCount, uniqueRfidCount, leadCount, conversionCount, orderLeadCount, liveVisitorCount, organicSessionCount, campaignSessionCount] =
-      await Promise.all([
-        VisitorSession.countDocuments({ lastSeenAt: { $gte: fromDate } }),
-        VisitorSession.distinct("rfid", { lastSeenAt: { $gte: fromDate }, rfid: { $ne: "" } }).then(
-          (items) => items.length,
-        ),
-        CrmLead.countDocuments({ createdAt: { $gte: fromDate } }),
-        CrmLead.countDocuments({
-          createdAt: { $gte: fromDate },
-          $or: [{ leadStatus: "converted" }, { "conversion.isConverted": true }],
-        }),
-        CrmLead.countDocuments({ source: "order", createdAt: { $gte: fromDate } }),
-        VisitorEvent.distinct("sessionId", {
-          eventAt: { $gte: liveSince },
-          sessionId: { $ne: "" },
-          eventType: { $in: ["page_view", "product_view", "category_view", "cart_view", "checkout_view"] },
-        }).then((items) => items.length),
-        VisitorSession.countDocuments({
-          lastSeenAt: { $gte: fromDate },
-          "attribution.sourceType": "organic_search",
-        }),
-        VisitorSession.countDocuments({
-          lastSeenAt: { $gte: fromDate },
-          "attribution.utmCampaign": { $ne: "" },
-        }),
-      ]);
+    const sessionMatch = buildSessionMatch(fromDate, toDate, filters);
+    const leadMatch = buildLeadMatch(fromDate, toDate, filters);
 
-    const [
-      trafficRows,
-      sourceRows,
-      locationRows,
-      keywordRows,
-      landingRows,
-      exitRows,
-      pageRows,
-      pageDurationRows,
-      productRows,
-      categoryRows,
-      searchRows,
-      blogReadRows,
-      cityPageRows,
-      campaignSessionRows,
-      campaignLeadRows,
-      salesRows,
-      productSessionRows,
-      cartSessionRows,
-      checkoutSessionRows,
-      addToCartSessionRows,
-      whatsappClickRows,
-      formSubmitRows,
-      orderCreatedRows,
-      buyClickRows,
-      buyNowActionRows,
-      searchQueryCountRows,
-      blogReadCountRows,
-      scrollEventCountRows,
-      pageExitCountRows,
-      landingPageCountRows,
-      bounceSessionCount,
-      repeatVisitorRows,
-      sessionTimeRows,
-      formLeadCount,
-      whatsappLeadCount,
-    ] = await Promise.all([
-      VisitorSession.aggregate([
-        { $match: { lastSeenAt: { $gte: fromDate } } },
-        { $group: { _id: "$attribution.trafficSource", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 12 },
-      ]),
-      CrmLead.aggregate([
-        { $match: { createdAt: { $gte: fromDate } } },
-        { $group: { _id: "$source", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-      ]),
-      VisitorSession.aggregate([
-        { $match: { lastSeenAt: { $gte: fromDate } } },
-        { $group: { _id: "$location.city", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 12 },
-      ]),
-      VisitorSession.aggregate([
-        {
-          $match: {
-            lastSeenAt: { $gte: fromDate },
-            "attribution.utmTerm": { $ne: "" },
-          },
-        },
-        { $group: { _id: "$attribution.utmTerm", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 12 },
-      ]),
-      VisitorSession.aggregate([
-        {
-          $match: {
-            lastSeenAt: { $gte: fromDate },
-            landingPageUrl: { $ne: "" },
-          },
-        },
-        { $group: { _id: "$landingPageUrl", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 12 },
-      ]),
-      VisitorEvent.aggregate([
-        { $match: { eventAt: { $gte: fromDate }, eventType: "page_exit", pagePath: { $ne: "" } } },
-        { $group: { _id: "$pagePath", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 12 },
-      ]),
-      VisitorEvent.aggregate([
-        { $match: { eventAt: { $gte: fromDate }, eventType: { $in: ["page_view", "product_view", "category_view", "cart_view", "checkout_view"] } } },
-        { $group: { _id: "$pagePath", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 15 },
-      ]),
-      VisitorEvent.aggregate([
-        { $match: { eventAt: { $gte: fromDate }, eventType: "page_exit", durationMs: { $gt: 0 } } },
-        {
-          $group: {
-            _id: "$pagePath",
-            avgTimeMs: { $avg: "$durationMs" },
-            samples: { $sum: 1 },
-          },
-        },
-        { $sort: { avgTimeMs: -1 } },
-        { $limit: 12 },
-      ]),
-      VisitorEvent.aggregate([
-        { $match: { eventAt: { $gte: fromDate }, eventType: "product_view" } },
-        { $group: { _id: "$pagePath", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 10 },
-      ]),
-      VisitorEvent.aggregate([
-        { $match: { eventAt: { $gte: fromDate }, eventType: "category_view" } },
-        { $group: { _id: "$pagePath", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 10 },
-      ]),
-      VisitorEvent.aggregate([
-        {
-          $match: {
-            eventAt: { $gte: fromDate },
-            eventType: "search_query",
-          },
-        },
-        { $group: { _id: "$metadata.query", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 12 },
-      ]),
-      VisitorEvent.aggregate([
-        {
-          $match: {
-            eventAt: { $gte: fromDate },
-            eventType: "blog_read",
-          },
-        },
-        {
-          $group: {
-            _id: {
-              $ifNull: ["$metadata.slug", "$pagePath"],
-            },
-            count: { $sum: 1 },
-          },
-        },
-        { $sort: { count: -1 } },
-        { $limit: 12 },
-      ]),
-      VisitorEvent.aggregate([
-        {
-          $match: {
-            eventAt: { $gte: fromDate },
-            $or: [
-              { eventType: "city_page_view" },
-              {
-                eventType: "page_view",
-                pagePath: { $regex: "^/second-hand-laptop-in-", $options: "i" },
-              },
-            ],
-          },
-        },
-        { $group: { _id: "$pagePath", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 12 },
-      ]),
-      VisitorSession.aggregate([
-        { $match: { lastSeenAt: { $gte: fromDate } } },
-        { $group: { _id: "$attribution.utmCampaign", visitors: { $sum: 1 } } },
-      ]),
-      CrmLead.aggregate([
-        { $match: { createdAt: { $gte: fromDate } } },
-        {
-          $group: {
-            _id: "$attribution.utmCampaign",
-            leads: { $sum: 1 },
-            conversions: {
-              $sum: {
-                $cond: [
-                  {
-                    $or: [
-                      { $eq: ["$leadStatus", "converted"] },
-                      { $eq: ["$conversion.isConverted", true] },
-                    ],
-                  },
-                  1,
-                  0,
-                ],
-              },
-            },
-          },
-        },
-      ]),
-      CrmLead.aggregate([
-        { $match: { createdAt: { $gte: fromDate } } },
-        {
-          $group: {
-            _id: "$assignedUserName",
-            leads: { $sum: 1 },
-            conversions: {
-              $sum: {
-                $cond: [
-                  {
-                    $or: [
-                      { $eq: ["$leadStatus", "converted"] },
-                      { $eq: ["$conversion.isConverted", true] },
-                    ],
-                  },
-                  1,
-                  0,
-                ],
-              },
-            },
-          },
-        },
-        { $sort: { leads: -1 } },
-      ]),
-      VisitorEvent.distinct("sessionId", {
-        eventAt: { $gte: fromDate },
-        eventType: "product_view",
-        sessionId: { $ne: "" },
-      }).then((items) => items.length),
-      VisitorEvent.distinct("sessionId", {
-        eventAt: { $gte: fromDate },
-        eventType: "cart_view",
-        sessionId: { $ne: "" },
-      }).then((items) => items.length),
-      VisitorEvent.distinct("sessionId", {
-        eventAt: { $gte: fromDate },
-        eventType: "checkout_view",
-        sessionId: { $ne: "" },
-      }).then((items) => items.length),
-      VisitorEvent.distinct("sessionId", {
-        eventAt: { $gte: fromDate },
-        eventType: "add_to_cart",
-        sessionId: { $ne: "" },
-      }).then((items) => items.length),
-      VisitorEvent.countDocuments({
-        eventAt: { $gte: fromDate },
-        eventType: "whatsapp_click",
-      }),
-      VisitorEvent.countDocuments({
-        eventAt: { $gte: fromDate },
-        eventType: "form_submit",
-      }),
-      VisitorEvent.countDocuments({
-        eventAt: { $gte: fromDate },
-        eventType: "order_created",
-      }),
-      VisitorEvent.countDocuments({
-        eventAt: { $gte: fromDate },
-        eventType: "buy_click",
-      }),
-      VisitorEvent.countDocuments({
-        eventAt: { $gte: fromDate },
-        eventType: "click",
-        "metadata.action": { $in: ["buy_now", "click:buy now"] },
-      }),
-      VisitorEvent.countDocuments({
-        eventAt: { $gte: fromDate },
-        eventType: "search_query",
-      }),
-      VisitorEvent.countDocuments({
-        eventAt: { $gte: fromDate },
-        eventType: "blog_read",
-      }),
-      VisitorEvent.countDocuments({
-        eventAt: { $gte: fromDate },
-        eventType: "scroll",
-      }),
-      VisitorEvent.countDocuments({
-        eventAt: { $gte: fromDate },
-        eventType: "page_exit",
-      }),
-      VisitorEvent.countDocuments({
-        eventAt: { $gte: fromDate },
-        eventType: "landing_page_view",
-      }),
-      VisitorSession.countDocuments({
-        lastSeenAt: { $gte: fromDate },
-        "metrics.pageViews": { $lte: 1 },
-      }),
-      VisitorSession.aggregate([
-        {
-          $match: {
-            lastSeenAt: { $gte: fromDate },
-            rfid: { $ne: "" },
-          },
-        },
-        { $group: { _id: "$rfid", sessions: { $sum: 1 } } },
-        { $match: { sessions: { $gt: 1 } } },
-        { $count: "count" },
-      ]),
-      VisitorSession.aggregate([
-        {
-          $match: {
-            lastSeenAt: { $gte: fromDate },
-          },
-        },
-        {
-          $group: {
-            _id: null,
-            totalTimeMs: { $sum: "$metrics.totalTimeMs" },
-            avgTimeMs: { $avg: "$metrics.totalTimeMs" },
-          },
-        },
-      ]),
-      CrmLead.countDocuments({ source: "form", createdAt: { $gte: fromDate } }),
-      CrmLead.countDocuments({ source: "whatsapp", createdAt: { $gte: fromDate } }),
-    ]);
+    const sessions = await VisitorSession.find(sessionMatch)
+      .sort({ lastSeenAt: -1 })
+      .select({
+        sessionId: 1,
+        rfid: 1,
+        lastSeenAt: 1,
+        firstSeenAt: 1,
+        attribution: 1,
+        location: 1,
+        visitor: 1,
+        metrics: 1,
+      })
+      .lean();
 
-    const campaignVisitorMap = new Map();
-    campaignSessionRows.forEach((item) => {
-      const key = normalizeText(item?._id).toLowerCase();
-      if (!key) {
-        return;
+    const visitorMap = new Map();
+    const sessionIdToVisitorKey = new Map();
+    const rfidToVisitorKey = new Map();
+
+    for (const session of sessions) {
+      const rfid = normalizeText(session?.rfid).toUpperCase();
+      const sessionId = normalizeText(session?.sessionId).toUpperCase();
+      const visitorKey = rfid || (sessionId ? `session:${sessionId}` : "");
+      if (!visitorKey) {
+        continue;
       }
-      campaignVisitorMap.set(key, Number(item?.visitors) || 0);
+
+      if (!visitorMap.has(visitorKey)) {
+        visitorMap.set(visitorKey, initVisitorSummary(session));
+      } else {
+        const existing = visitorMap.get(visitorKey);
+        existing.pagesViewed += Math.max(0, Number(session?.metrics?.pageViews) || 0);
+        existing.sessionIds.add(sessionId);
+        visitorMap.set(visitorKey, existing);
+      }
+
+      if (sessionId) {
+        sessionIdToVisitorKey.set(sessionId, visitorKey);
+      }
+      if (rfid) {
+        rfidToVisitorKey.set(rfid, visitorKey);
+      }
+    }
+
+    const sessionIdList = [...sessionIdToVisitorKey.keys()];
+    const rfidList = [...rfidToVisitorKey.keys()];
+
+    const eventQuery = {
+      eventAt: { $gte: fromDate, $lte: toDate },
+      $or: [],
+    };
+    if (sessionIdList.length > 0) {
+      eventQuery.$or.push({ sessionId: { $in: sessionIdList } });
+    }
+    if (rfidList.length > 0) {
+      eventQuery.$or.push({ rfid: { $in: rfidList } });
+    }
+
+    const events =
+      eventQuery.$or.length > 0
+        ? await VisitorEvent.find(eventQuery)
+            .select({
+              rfid: 1,
+              sessionId: 1,
+              eventType: 1,
+              eventAt: 1,
+              pagePath: 1,
+            })
+            .lean()
+        : [];
+
+    const leads = await CrmLead.find(leadMatch)
+      .select({
+        rfid: 1,
+        leadQuality: 1,
+        leadStatus: 1,
+        conversion: 1,
+      })
+      .lean();
+
+    const actionEvents = new Set(["whatsapp_click", "form_submit", "add_to_cart", "order_created", "buy_click"]);
+    const pageEvents = new Set(["page_view", "product_view", "category_view", "city_page_view", "cart_view", "checkout_view"]);
+
+    const sessionMetricsMap = new Map();
+    for (const event of events) {
+      const sessionId = normalizeText(event?.sessionId).toUpperCase();
+      const rfid = normalizeText(event?.rfid).toUpperCase();
+      const normalizedEventType = mapEventType(event?.eventType);
+      const visitorKey = sessionIdToVisitorKey.get(sessionId) || rfidToVisitorKey.get(rfid);
+      if (!visitorKey || !visitorMap.has(visitorKey)) {
+        continue;
+      }
+      const visitor = visitorMap.get(visitorKey);
+
+      if (normalizedEventType === "product_view") {
+        visitor.hasProductView = true;
+      }
+      if (normalizedEventType === "whatsapp_click") {
+        visitor.hasWhatsappClick = true;
+      }
+      if (normalizedEventType === "form_submit") {
+        visitor.hasFormSubmit = true;
+      }
+      if (normalizedEventType === "add_to_cart") {
+        visitor.hasAddToCart = true;
+      }
+      if (normalizedEventType === "order_created") {
+        visitor.hasOrder = true;
+      }
+      if (actionEvents.has(normalizedEventType)) {
+        visitor.actions.add(normalizedEventType);
+      }
+      visitorMap.set(visitorKey, visitor);
+
+      if (!sessionId) {
+        continue;
+      }
+      if (!sessionMetricsMap.has(sessionId)) {
+        sessionMetricsMap.set(sessionId, {
+          pages: new Set(),
+          actions: new Set(),
+        });
+      }
+      const bucket = sessionMetricsMap.get(sessionId);
+      if (pageEvents.has(normalizedEventType) && normalizeText(event?.pagePath)) {
+        bucket.pages.add(normalizeText(event.pagePath));
+      }
+      if (actionEvents.has(normalizedEventType)) {
+        bucket.actions.add(normalizedEventType);
+      }
+      sessionMetricsMap.set(sessionId, bucket);
+    }
+
+    for (const lead of leads) {
+      const rfid = normalizeText(lead?.rfid).toUpperCase();
+      const visitorKey = rfidToVisitorKey.get(rfid);
+      if (!visitorKey || !visitorMap.has(visitorKey)) {
+        continue;
+      }
+      const visitor = visitorMap.get(visitorKey);
+      visitor.leadCount += 1;
+
+      const quality = toLower(lead?.leadQuality) || "warm";
+      if (quality === "hot") {
+        visitor.hotLeadCount += 1;
+      } else if (quality === "cold") {
+        visitor.coldLeadCount += 1;
+      } else if (quality === "spam") {
+        visitor.spamLeadCount += 1;
+      } else {
+        visitor.warmLeadCount += 1;
+      }
+
+      const converted = Boolean(
+        lead?.conversion?.isConverted ||
+          toLower(lead?.leadStatus) === "converted" ||
+          normalizeText(lead?.conversion?.orderNumber),
+      );
+      if (converted) {
+        visitor.hasOrder = true;
+      }
+      visitorMap.set(visitorKey, visitor);
+    }
+
+    const visitors = [...visitorMap.values()];
+    const totalVisitors = visitors.length;
+
+    const trafficAttributionMap = new Map();
+    const campaignMap = new Map();
+    const keywordMap = new Map();
+    const locationMap = new Map();
+    const noConversionMap = new Map();
+    const leadAttributionMap = new Map();
+    const sourceDistributionMap = new Map();
+    const leadQualityDistribution = { hot: 0, warm: 0, cold: 0, spam: 0 };
+
+    for (const visitor of visitors) {
+      const source = visitor.source || "direct";
+      const campaign = visitor.campaign || "-";
+      const keyword = visitor.keyword || "-";
+      const location = visitor.location || "Unknown";
+      const actionCount = visitor.actions.size;
+      const hasMeaningfulAction =
+        visitor.hasWhatsappClick || visitor.hasFormSubmit || visitor.hasAddToCart || visitor.hasOrder;
+      const leadCount = visitor.leadCount;
+      const hotLeadCount = visitor.hotLeadCount;
+
+      incrementMapCounter(sourceDistributionMap, source, "visitors");
+
+      const trafficKey = `${source}||${keyword}`;
+      if (!trafficAttributionMap.has(trafficKey)) {
+        trafficAttributionMap.set(trafficKey, {
+          source,
+          keyword,
+          visitors: 0,
+          whatsappClick: 0,
+          formSubmit: 0,
+          leads: 0,
+          hotLeads: 0,
+        });
+      }
+      const trafficRow = trafficAttributionMap.get(trafficKey);
+      trafficRow.visitors += 1;
+      trafficRow.whatsappClick += visitor.hasWhatsappClick ? 1 : 0;
+      trafficRow.formSubmit += visitor.hasFormSubmit ? 1 : 0;
+      trafficRow.leads += leadCount;
+      trafficRow.hotLeads += hotLeadCount;
+      trafficAttributionMap.set(trafficKey, trafficRow);
+
+      if (!campaignMap.has(campaign)) {
+        campaignMap.set(campaign, {
+          campaign,
+          visitors: 0,
+          productViews: 0,
+          whatsappClicks: 0,
+          formSubmissions: 0,
+          leads: 0,
+          hotLeads: 0,
+          conversionRate: 0,
+        });
+      }
+      const campaignRow = campaignMap.get(campaign);
+      campaignRow.visitors += 1;
+      campaignRow.productViews += visitor.hasProductView ? 1 : 0;
+      campaignRow.whatsappClicks += visitor.hasWhatsappClick ? 1 : 0;
+      campaignRow.formSubmissions += visitor.hasFormSubmit ? 1 : 0;
+      campaignRow.leads += leadCount;
+      campaignRow.hotLeads += hotLeadCount;
+      campaignMap.set(campaign, campaignRow);
+
+      if (!keywordMap.has(keyword)) {
+        keywordMap.set(keyword, {
+          keyword,
+          visitors: 0,
+          whatsappClicks: 0,
+          formSubmissions: 0,
+          leads: 0,
+          hotLeads: 0,
+          conversionRate: 0,
+        });
+      }
+      const keywordRow = keywordMap.get(keyword);
+      keywordRow.visitors += 1;
+      keywordRow.whatsappClicks += visitor.hasWhatsappClick ? 1 : 0;
+      keywordRow.formSubmissions += visitor.hasFormSubmit ? 1 : 0;
+      keywordRow.leads += leadCount;
+      keywordRow.hotLeads += hotLeadCount;
+      keywordMap.set(keyword, keywordRow);
+
+      if (!locationMap.has(location)) {
+        locationMap.set(location, {
+          location,
+          visitors: 0,
+          leads: 0,
+          hotLeads: 0,
+          conversionRate: 0,
+        });
+      }
+      const locationRow = locationMap.get(location);
+      locationRow.visitors += 1;
+      locationRow.leads += leadCount;
+      locationRow.hotLeads += hotLeadCount;
+      locationMap.set(location, locationRow);
+
+      const noConversionKey = `${source}||${keyword}`;
+      if (!noConversionMap.has(noConversionKey)) {
+        noConversionMap.set(noConversionKey, {
+          source,
+          keyword,
+          visitors: 0,
+          noActionVisitors: 0,
+        });
+      }
+      const noConversionRow = noConversionMap.get(noConversionKey);
+      noConversionRow.visitors += 1;
+      noConversionRow.noActionVisitors += hasMeaningfulAction ? 0 : 1;
+      noConversionMap.set(noConversionKey, noConversionRow);
+
+      if (!leadAttributionMap.has(source)) {
+        leadAttributionMap.set(source, {
+          source,
+          visitors: 0,
+          leads: 0,
+          hot: 0,
+          warm: 0,
+          cold: 0,
+          spam: 0,
+        });
+      }
+      const sourceLeadRow = leadAttributionMap.get(source);
+      sourceLeadRow.visitors += 1;
+      sourceLeadRow.leads += leadCount;
+      sourceLeadRow.hot += visitor.hotLeadCount;
+      sourceLeadRow.warm += visitor.warmLeadCount;
+      sourceLeadRow.cold += visitor.coldLeadCount;
+      sourceLeadRow.spam += visitor.spamLeadCount;
+      leadAttributionMap.set(source, sourceLeadRow);
+
+      leadQualityDistribution.hot += visitor.hotLeadCount;
+      leadQualityDistribution.warm += visitor.warmLeadCount;
+      leadQualityDistribution.cold += visitor.coldLeadCount;
+      leadQualityDistribution.spam += visitor.spamLeadCount;
+      visitor.actionCount = actionCount;
+      visitor.hasMeaningfulAction = hasMeaningfulAction;
+    }
+
+    const trafficAttributionRows = [...trafficAttributionMap.values()].sort(
+      (a, b) => b.visitors - a.visitors,
+    );
+    const campaignRows = [...campaignMap.values()]
+      .map((row) => ({
+        ...row,
+        conversionRate: toPercentage(row.leads, row.visitors),
+      }))
+      .sort((a, b) => b.leads - a.leads);
+    const keywordRows = [...keywordMap.values()]
+      .map((row) => ({
+        ...row,
+        conversionRate: toPercentage(row.leads, row.visitors),
+      }))
+      .sort((a, b) => b.leads - a.leads);
+    const locationRows = [...locationMap.values()]
+      .map((row) => ({
+        ...row,
+        conversionRate: toPercentage(row.leads, row.visitors),
+      }))
+      .sort((a, b) => b.leads - a.leads);
+    const noConversionRows = [...noConversionMap.values()].sort(
+      (a, b) => b.noActionVisitors - a.noActionVisitors,
+    );
+    const leadAttributionRows = [...leadAttributionMap.values()].sort((a, b) => b.leads - a.leads);
+
+    const funnel = {
+      visitors: totalVisitors,
+      productView: visitors.filter((item) => item.hasProductView).length,
+      whatsappClick: visitors.filter((item) => item.hasWhatsappClick).length,
+      lead: visitors.filter((item) => item.leadCount > 0).length,
+      hotLead: visitors.filter((item) => item.hotLeadCount > 0).length,
+      order: visitors.filter((item) => item.hasOrder).length,
+    };
+
+    const withAction = visitors.filter((item) => item.hasMeaningfulAction).length;
+    const noAction = Math.max(0, totalVisitors - withAction);
+
+    const liveThresholdMs = Date.now() - LIVE_WINDOW_MS;
+
+    function toSessionRow(session) {
+      const sessionId = normalizeText(session?.sessionId).toUpperCase();
+      const visitorKey =
+        sessionIdToVisitorKey.get(sessionId) ||
+        rfidToVisitorKey.get(normalizeText(session?.rfid).toUpperCase());
+      const visitor = visitorMap.get(visitorKey) || initVisitorSummary(session);
+      const sessionMetrics = sessionMetricsMap.get(sessionId);
+      const lastSeenAtIso = session?.lastSeenAt ? new Date(session.lastSeenAt).toISOString() : "";
+      const lastSeenAtMs = lastSeenAtIso ? new Date(lastSeenAtIso).getTime() : 0;
+
+      return {
+        sessionId,
+        rfid: normalizeText(session?.rfid).toUpperCase(),
+        source: visitor.source,
+        keyword: visitor.keyword,
+        campaign: visitor.campaign,
+        location: visitor.location,
+        device: visitor.device,
+        pagesViewed: sessionMetrics ? sessionMetrics.pages.size : Math.max(0, Number(session?.metrics?.pageViews) || 0),
+        actions: sessionMetrics ? sessionMetrics.actions.size : 0,
+        leads: visitor.leadCount,
+        lastSeenAt: lastSeenAtIso,
+        isLive: Boolean(lastSeenAtMs && lastSeenAtMs >= liveThresholdMs),
+      };
+    }
+
+    const totalSessions = sessions.length;
+    const allSessionRows = sessions.map(toSessionRow);
+    const sessionRows = allSessionRows.slice(offset, offset + limit);
+    const liveRows = allSessionRows.filter((row) => row.isLive);
+    const liveVisitorCount = new Set(
+      liveRows.map((row) => row.rfid || `session:${row.sessionId}`).filter(Boolean),
+    ).size;
+
+    const liveBySourceMap = new Map();
+    const liveByLocationMap = new Map();
+    liveRows.forEach((row) => {
+      incrementMapCounter(liveBySourceMap, row.source || "direct", "count");
+      incrementMapCounter(liveByLocationMap, row.location || "Unknown", "count");
     });
 
-    const campaignRows = campaignLeadRows
-      .map((item) => {
-        const campaignName = normalizeText(item?._id);
-        if (!campaignName) {
-          return null;
-        }
-        const visitors = campaignVisitorMap.get(campaignName.toLowerCase()) || 0;
-        const leads = Number(item?.leads) || 0;
-        const conversions = Number(item?.conversions) || 0;
-        return {
-          campaign: campaignName,
-          visitors,
-          leads,
-          conversions,
-          conversionRate: toPercentage(conversions, leads),
-        };
-      })
-      .filter(Boolean)
-      .sort((a, b) => b.leads - a.leads)
-      .slice(0, 12);
+    const liveBySource = [...liveBySourceMap.entries()]
+      .map(([source, item]) => ({
+        source,
+        count: Number(item?.count) || 0,
+      }))
+      .sort((a, b) => b.count - a.count);
 
-    const trafficDistribution = normalizeTopRows(trafficRows, "source").map((item) => ({
-      ...item,
-      label: mapTrafficSourceLabel(item.source),
-      percentage: toPercentage(item.count, sessionCount || 1),
-    }));
+    const liveByLocation = [...liveByLocationMap.entries()]
+      .map(([location, item]) => ({
+        location,
+        count: Number(item?.count) || 0,
+      }))
+      .sort((a, b) => b.count - a.count);
 
-    const leadSourceDistribution = normalizeTopRows(sourceRows, "source").map((item) => ({
-      ...item,
-      percentage: toPercentage(item.count, leadCount || 1),
-    }));
-
-    const locationDistribution = normalizeTopRows(locationRows, "city").map((item) => ({
-      ...item,
-      percentage: toPercentage(item.count, sessionCount || 1),
-    }));
-
-    const keywordDistribution = normalizeTopRows(keywordRows, "keyword");
-    const landingDistribution = normalizeTopRows(landingRows, "path");
-    const exitDistribution = normalizeTopRows(exitRows, "path");
-    const topPages = normalizeTopRows(pageRows, "path");
-    const topTimePages = pageDurationRows.map((row) => ({
-      path: normalizeText(row?._id || "Unknown"),
-      avgTimeMs: Math.round(Number(row?.avgTimeMs) || 0),
-      samples: Number(row?.samples) || 0,
-    }));
-    const topProducts = normalizeTopRows(productRows, "path");
-    const topCategories = normalizeTopRows(categoryRows, "path");
-    const topSearchQueries = normalizeTopRows(searchRows, "query");
-    const topBlogReads = normalizeTopRows(blogReadRows, "slug");
-    const topCityViews = normalizeTopRows(cityPageRows, "path");
-
-    const repeatVisitors = Number(repeatVisitorRows?.[0]?.count) || 0;
-    const totalSessionTimeMs = Number(sessionTimeRows?.[0]?.totalTimeMs) || 0;
-    const avgSessionTimeMs = Number(sessionTimeRows?.[0]?.avgTimeMs) || 0;
-    const bounceRate = toPercentage(Number(bounceSessionCount) || 0, Number(sessionCount) || 1);
-    const buyClicks = (Number(buyClickRows) || 0) + (Number(buyNowActionRows) || 0);
-
-    const salesPerformance = salesRows.map((item) => ({
-      user: normalizeText(item?._id) || "Unassigned",
-      leads: Number(item?.leads) || 0,
-      conversions: Number(item?.conversions) || 0,
-      conversionRate: toPercentage(Number(item?.conversions) || 0, Number(item?.leads) || 0),
-    }));
+    const trafficSourceDistribution = [...sourceDistributionMap.entries()]
+      .map(([source, item]) => ({
+        source,
+        visitors: Number(item?.visitors) || 0,
+        percentage: toPercentage(Number(item?.visitors) || 0, totalVisitors || 1),
+      }))
+      .sort((a, b) => b.visitors - a.visitors);
 
     return NextResponse.json(
       {
         success: true,
         range,
         fromDate: fromDate.toISOString(),
+        toDate: toDate.toISOString(),
+        filters,
         summary: {
-          sessions: Number(sessionCount) || 0,
-          uniqueVisitors: Number(uniqueRfidCount) || 0,
-          liveVisitors15m: Number(liveVisitorCount) || 0,
-          organicSessions: Number(organicSessionCount) || 0,
-          campaignSessions: Number(campaignSessionCount) || 0,
-          repeatVisitors: Number(repeatVisitors) || 0,
-          bounceSessions: Number(bounceSessionCount) || 0,
-          bounceRate,
-          totalSessionTimeSec: toSafeSeconds(totalSessionTimeMs),
-          avgSessionTimeSec: toSafeSeconds(avgSessionTimeMs),
-          totalLeads: Number(leadCount) || 0,
-          totalConversions: Number(conversionCount) || 0,
-          totalOrders: Number(orderLeadCount) || 0,
-          conversionRate: toPercentage(conversionCount, leadCount || 1),
+          visitors: totalVisitors,
+          sessions: totalSessions,
+          liveUsers: liveVisitorCount,
+          leads: leadAttributionRows.reduce((sum, row) => sum + (Number(row?.leads) || 0), 0),
+          hotLeads: leadAttributionRows.reduce((sum, row) => sum + (Number(row?.hot) || 0), 0),
+          noActionVisitors: noAction,
         },
-        trafficDistribution,
-        campaignPerformance: campaignRows,
-        locationDistribution,
-        keywordDistribution,
-        behavior: {
-          eventCounts: {
-            productViews: Number(productSessionRows) || 0,
-            cartViews: Number(cartSessionRows) || 0,
-            checkoutViews: Number(checkoutSessionRows) || 0,
-            addToCart: Number(addToCartSessionRows) || 0,
-            formSubmit: Number(formSubmitRows) || 0,
-            whatsappClick: Number(whatsappClickRows) || 0,
-            orderPlace: Number(orderCreatedRows) || 0,
-            buyClick: Number(buyClicks) || 0,
-            searchQueries: Number(searchQueryCountRows) || 0,
-            blogReads: Number(blogReadCountRows) || 0,
-            scrollEvents: Number(scrollEventCountRows) || 0,
-            landingPageViews: Number(landingPageCountRows) || 0,
-            exitPageViews: Number(pageExitCountRows) || 0,
-            cityPageViews:
-              Number(
-                topCityViews.reduce((sum, row) => sum + (Number(row?.count) || 0), 0),
-              ) || 0,
-          },
-          landingPages: landingDistribution,
-          exitPages: exitDistribution,
-          topSearchQueries,
-          topBlogReads,
-          topCityViews,
-          topPages,
-          topTimePages,
-          topProducts,
-          topCategories,
-          funnel: {
-            productViews: Number(productSessionRows) || 0,
-            cartViews: Number(cartSessionRows) || 0,
-            checkoutViews: Number(checkoutSessionRows) || 0,
-            addToCart: Number(addToCartSessionRows) || 0,
-            leads: Number(leadCount) || 0,
-            conversions: Number(conversionCount) || 0,
-          },
+        liveUsers: {
+          windowMinutes: 15,
+          total: liveVisitorCount,
+          sessions: liveRows.length,
+          rows: liveRows.slice(0, 50),
+          bySource: liveBySource,
+          byLocation: liveByLocation,
         },
-        leads: {
-          sourceDistribution: leadSourceDistribution,
-          bySource: {
-            form: Number(formLeadCount) || 0,
-            whatsapp: Number(whatsappLeadCount) || 0,
-            order: Number(orderLeadCount) || 0,
-          },
-          salesPerformance,
+        trafficAttribution: {
+          rows: trafficAttributionRows,
+        },
+        campaignAnalytics: {
+          rows: campaignRows,
+        },
+        keywordAnalytics: {
+          rows: keywordRows,
+        },
+        locationAnalytics: {
+          rows: locationRows,
+        },
+        noConversionVisitors: {
+          rows: noConversionRows,
+          withAction,
+          noAction,
+        },
+        leadAttribution: {
+          rows: leadAttributionRows,
+        },
+        conversionFunnel: funnel,
+        charts: {
+          trafficSourceDistribution,
+          campaignPerformance: campaignRows.map((item) => ({
+            campaign: item.campaign,
+            leads: item.leads,
+            conversionRate: item.conversionRate,
+          })),
+          keywordPerformance: keywordRows.map((item) => ({
+            keyword: item.keyword,
+            leads: item.leads,
+            conversionRate: item.conversionRate,
+          })),
+          locationPerformance: locationRows.map((item) => ({
+            location: item.location,
+            leads: item.leads,
+          })),
+          conversionFunnel: funnel,
+          leadQualityDistribution: [
+            { label: "Hot", value: leadQualityDistribution.hot },
+            { label: "Warm", value: leadQualityDistribution.warm },
+            { label: "Cold", value: leadQualityDistribution.cold },
+            { label: "Spam", value: leadQualityDistribution.spam },
+          ],
+          actionDistribution: [
+            { label: "With Action", value: withAction },
+            { label: "No Action", value: noAction },
+          ],
+        },
+        sessionExplorer: {
+          page,
+          limit,
+          total: totalSessions,
+          totalPages: Math.max(1, Math.ceil(totalSessions / limit)),
+          rows: sessionRows,
         },
       },
       { status: 200 },

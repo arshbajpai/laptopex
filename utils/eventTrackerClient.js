@@ -2,6 +2,7 @@
 
 import { ensureVisitorSessionId, captureAttributionFromPage } from "@/utils/visitorTrackingClient";
 import { ensureRfidCookie, readRfidCookie } from "@/utils/rfidClient";
+import { readLocationFromCookies } from "@/utils/locationClient";
 
 const TRACK_ENDPOINT = "/api/track";
 const MAX_BATCH_SIZE = 20;
@@ -31,9 +32,27 @@ function currentPagePath() {
   return `${window.location.pathname || "/"}${window.location.search || ""}`;
 }
 
+function inferDeviceType() {
+  if (typeof navigator === "undefined") {
+    return "";
+  }
+  const ua = String(navigator.userAgent || "").toLowerCase();
+  if (!ua) {
+    return "";
+  }
+  if (/mobile|iphone|android/.test(ua)) {
+    return "mobile";
+  }
+  if (/ipad|tablet/.test(ua)) {
+    return "tablet";
+  }
+  return "desktop";
+}
+
 function buildEventPayload(eventType, payload = {}) {
   const attribution = captureAttributionFromPage();
   const rfid = readRfidCookie() || ensureRfidCookie();
+  const location = readLocationFromCookies();
   return {
     eventId: normalizeText(payload.eventId) || randomId(),
     eventType: normalizeText(eventType).toLowerCase(),
@@ -41,6 +60,7 @@ function buildEventPayload(eventType, payload = {}) {
     userId: normalizeText(payload.userId || ""),
     pagePath: normalizeText(payload.pagePath || currentPagePath()),
     referrer: normalizeText(payload.referrer || (typeof document !== "undefined" ? document.referrer : "")),
+    durationMs: Number.isFinite(Number(payload.durationMs)) ? Math.max(0, Number(payload.durationMs)) : 0,
     utm: {
       source: normalizeText(attribution?.utmSource || ""),
       medium: normalizeText(attribution?.utmMedium || ""),
@@ -52,6 +72,8 @@ function buildEventPayload(eventType, payload = {}) {
     metadata: {
       ...(payload.metadata && typeof payload.metadata === "object" ? payload.metadata : {}),
       rfid: normalizeText(rfid),
+      location: location || {},
+      deviceType: inferDeviceType(),
     },
   };
 }
@@ -146,4 +168,3 @@ export function registerTrackingUnloadHandlers() {
     document.removeEventListener("visibilitychange", onVisibilityChange);
   };
 }
-

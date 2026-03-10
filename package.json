@@ -27,7 +27,8 @@
     "cleanup:legacy:attribute-taxonomy": "node scripts/cleanup-legacy-attribute-taxonomy.cjs",
     "sync:social-cache": "node scripts/sync-social-cache.cjs",
     "import:happy-customers:cache": "node scripts/import-happy-customers-from-cache.cjs",
-    "worker:track-events": "node scripts/workers/tracking-sqs-worker.cjs"
+    "worker:track-events": "node scripts/workers/tracking-sqs-worker.cjs",
+    "test:track-pipeline": "node scripts/test-track-pipeline.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.999.0",

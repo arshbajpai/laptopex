@@ -1,7 +1,9 @@
 import crypto from "crypto";
 
 const ALLOWED_EVENT_TYPES = new Set([
+  "session_start",
   "pageview",
+  "page_exit",
   "click",
   "scroll",
   "add_to_cart",
@@ -18,6 +20,7 @@ const ALLOWED_EVENT_TYPES = new Set([
   "city_page_view",
   "landing_page_view",
   "exit_page_view",
+  "order_created",
 ]);
 
 const BOT_UA_PATTERN =
@@ -171,6 +174,7 @@ export function validateAndNormalizeEvent(raw = {}, context = {}) {
     userId: normalizeShortText(raw?.userId || raw?.user_id, 120) || "",
     eventType,
     pagePath,
+    durationMs: Math.max(0, Number(raw?.durationMs || raw?.duration_ms || 0)) || 0,
     referrer: normalizeReferrer(raw?.referrer || raw?.referrerUrl || raw?.referrer_url),
     utm,
     timestamp: toIsoString(raw?.timestamp),

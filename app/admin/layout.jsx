@@ -32,10 +32,6 @@ const NAV_ITEMS = [
         href: "/admin/modules/form-submission-distribution",
         label: "Form Submission Distribution",
       },
-      {
-        href: "/admin/modules/visitor-crm",
-        label: "Visitor CRM Analytics",
-      },
       { href: "/admin/modules/header", label: "Header" },
       { href: "/admin/modules/footer", label: "Footer" },
       { href: "/admin/modules/support", label: "Support Tickets" },
@@ -73,6 +69,10 @@ const NAV_ITEMS = [
       { href: "/admin/crm/follow-ups", label: "Follow Ups" },
       { href: "/admin/crm/sales-pipeline", label: "Sales Pipeline" },
       { href: "/admin/crm/reports", label: "Reports" },
+      {
+        href: "/admin/modules/visitor-crm",
+        label: "Visitor Attribution + CRM Analytics",
+      },
       { href: "/admin/crm/settings", label: "CRM Settings" },
     ],
   },

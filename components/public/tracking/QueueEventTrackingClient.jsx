@@ -56,12 +56,9 @@ export default function QueueEventTrackingClient() {
     const previousPath = lastPathRef.current;
 
     if (previousPath) {
-      trackWebsiteEvent("scroll", {
+      trackWebsiteEvent("page_exit", {
         pagePath: previousPath,
-        metadata: {
-          durationMs: Math.max(0, now - lastStartedAtRef.current),
-          type: "page_exit_duration",
-        },
+        durationMs: Math.max(0, now - lastStartedAtRef.current),
       });
     }
 

@@ -178,63 +178,6 @@ function normalizeLocationPayload(raw = {}, requestCookies = null) {
   };
 }
 
-function isRoutableIp(value) {
-  const ip = normalizeText(value).toLowerCase();
-  if (!ip || ip === "::1" || ip === "127.0.0.1" || ip === "unknown") {
-    return false;
-  }
-  if (ip.startsWith("10.") || ip.startsWith("192.168.")) {
-    return false;
-  }
-  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(ip)) {
-    return false;
-  }
-  return true;
-}
-
-async function resolveLocationFromIp(ipAddress) {
-  if (!isRoutableIp(ipAddress)) {
-    return null;
-  }
-
-  const urls = [
-    `https://ipwho.is/${encodeURIComponent(ipAddress)}`,
-    `https://ipapi.co/${encodeURIComponent(ipAddress)}/json/`,
-  ];
-
-  for (const url of urls) {
-    try {
-      const response = await fetch(url, {
-        method: "GET",
-        cache: "no-store",
-        headers: {
-          Accept: "application/json",
-          "User-Agent": "Laptopex/1.0",
-        },
-      });
-      if (!response.ok) {
-        continue;
-      }
-      const payload = await response.json().catch(() => ({}));
-      if (payload?.success === false) {
-        continue;
-      }
-
-      return {
-        city: normalizeText(payload?.city || payload?.region || ""),
-        state: normalizeText(payload?.region || payload?.region_name || ""),
-        country: normalizeText(payload?.country || payload?.country_name || ""),
-        pincode: normalizePincode(payload?.postal || payload?.zip || payload?.postal_code),
-        locationSource: "ip",
-      };
-    } catch {
-      // Try next provider.
-    }
-  }
-
-  return null;
-}
-
 function sanitizeMetadata(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return {};
@@ -328,30 +271,13 @@ export async function recordVisitorEvent({
     ? normalizedEventTypeRaw
     : "page_view";
   const normalized = normalizeTrackingPayload(payload, request);
-  if (
-    normalizedEventType === "session_start" &&
-    !normalized.location.city &&
-    !normalized.location.country
-  ) {
-    const fromIp = await resolveLocationFromIp(normalized.visitor.ipAddress);
-    if (fromIp) {
-      normalized.location = {
-        ...normalized.location,
-        ...fromIp,
-      };
-    }
-  }
 
   const sessionUpdate = {
     $setOnInsert: {
-      rfid: normalized.rfid,
       sessionId: normalized.sessionId,
       firstSeenAt: normalized.eventAt,
       landingPageUrl: normalized.pageUrl || normalized.pagePath,
       firstPageUrl: normalized.pageUrl || normalized.pagePath,
-      attribution: normalized.attribution,
-      location: normalized.location,
-      visitor: normalized.visitor,
       metrics: { pageViews: 0, totalTimeMs: 0, maxScrollDepth: 0 },
     },
     $set: {
@@ -387,7 +313,7 @@ export async function recordVisitorEvent({
   await VisitorSession.findOneAndUpdate(
     { sessionId: normalized.sessionId },
     sessionUpdate,
-    { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
+    { upsert: true, returnDocument: "after" },
   );
 
   const eventDoc = await VisitorEvent.create({

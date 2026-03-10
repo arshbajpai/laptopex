@@ -44,4 +44,4 @@ Configure queue redrive policy:
 
 - API returns `202` and never writes to DB.
 - Deduplication is guaranteed by `events.event_id` unique constraint.
-- Worker retries with exponential backoff using SQS visibility timeout.
+- SQS worker retries with exponential backoff using SQS visibility timeout.

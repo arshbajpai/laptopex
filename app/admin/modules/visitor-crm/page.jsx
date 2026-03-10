@@ -4,24 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 const RANGE_OPTIONS = [
   { value: "today", label: "Today" },
-  { value: "7d", label: "Last 7 Days" },
-  { value: "30d", label: "Last 30 Days" },
-];
-
-const SOURCE_OPTIONS = [
-  { value: "", label: "All Sources" },
-  { value: "form", label: "Form" },
-  { value: "whatsapp", label: "WhatsApp" },
-  { value: "order", label: "Order" },
-];
-
-const STATUS_OPTIONS = [
-  { value: "", label: "All Status" },
-  { value: "new", label: "New" },
-  { value: "interested", label: "Interested" },
-  { value: "follow_up", label: "Follow Up" },
-  { value: "converted", label: "Converted" },
-  { value: "not_interested", label: "Not Interested" },
+  { value: "7d", label: "7 Days" },
+  { value: "30d", label: "30 Days" },
+  { value: "90d", label: "90 Days" },
 ];
 
 function normalizeText(value) {
@@ -34,54 +19,37 @@ function formatPercent(value) {
 }
 
 function formatDate(value) {
-  const text = normalizeText(value);
-  if (!text) {
-    return "-";
-  }
-  const date = new Date(text);
+  const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return "-";
   }
   return date.toLocaleString("en-IN");
 }
 
-function formatDuration(seconds) {
-  const safe = Math.max(0, Number(seconds) || 0);
-  const minutes = Math.floor(safe / 60);
-  const remaining = safe % 60;
-  if (minutes <= 0) {
-    return `${remaining}s`;
-  }
-  return `${minutes}m ${remaining}s`;
-}
-
-function SummaryCard({ title, value, subValue = "" }) {
+function SummaryCard({ label, value, hint = "" }) {
   return (
-    <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</p>
+    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
       <p className="mt-2 text-3xl font-bold text-slate-900">{value}</p>
-      {subValue ? <p className="mt-1 text-xs text-slate-500">{subValue}</p> : null}
-    </article>
+      {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
+    </div>
   );
 }
 
-function BarList({ title, rows = [], keyLabel = "label", valueLabel = "count" }) {
-  const maxValue = rows.reduce((maximum, row) => {
-    const value = Number(row?.[valueLabel] ?? row?.count ?? row?.leads ?? 0) || 0;
-    return Math.max(maximum, value);
-  }, 0);
+function MiniBarChart({ title, rows = [], labelKey = "label", valueKey = "value" }) {
+  const maxValue = rows.reduce((max, row) => Math.max(max, Number(row?.[valueKey]) || 0), 0);
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+      <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
       {rows.length === 0 ? (
-        <p className="mt-3 text-sm text-slate-500">No data found.</p>
+        <p className="mt-2 text-sm text-slate-500">No data available.</p>
       ) : (
         <div className="mt-3 space-y-3">
           {rows.map((row, index) => {
-            const label = normalizeText(row?.[keyLabel] || row?.label || row?.source || row?.city || row?.campaign || row?.path || "Unknown");
-            const value = Number(row?.[valueLabel] ?? row?.count ?? row?.leads ?? 0) || 0;
-            const percentage = Number(row?.percentage ?? 0) || (maxValue > 0 ? (value / maxValue) * 100 : 0);
+            const label = normalizeText(row?.[labelKey] || "Unknown");
+            const value = Number(row?.[valueKey]) || 0;
+            const width = maxValue > 0 ? Math.max(4, Math.round((value / maxValue) * 100)) : 4;
             return (
               <div key={`${label}-${index}`}>
                 <div className="mb-1 flex items-center justify-between text-xs text-slate-600">
@@ -89,10 +57,7 @@ function BarList({ title, rows = [], keyLabel = "label", valueLabel = "count" })
                   <span>{value}</span>
                 </div>
                 <div className="h-2 rounded-full bg-slate-100">
-                  <div
-                    className="h-2 rounded-full bg-slate-900"
-                    style={{ width: `${Math.max(4, Math.min(100, percentage || value))}%` }}
-                  />
+                  <div className="h-2 rounded-full bg-slate-900" style={{ width: `${width}%` }} />
                 </div>
               </div>
             );
@@ -103,592 +68,552 @@ function BarList({ title, rows = [], keyLabel = "label", valueLabel = "count" })
   );
 }
 
+function DataTable({ title, columns = [], rows = [] }) {
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+      {rows.length === 0 ? (
+        <p className="mt-3 text-sm text-slate-500">No data available.</p>
+      ) : (
+        <div className="mt-3 overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200 text-sm">
+            <thead className="bg-slate-50">
+              <tr>
+                {columns.map((column) => (
+                  <th key={column.key} className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
+                    {column.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((row, rowIndex) => (
+                <tr key={`${title}-${rowIndex}`}>
+                  {columns.map((column) => (
+                    <td key={column.key} className="px-3 py-2 text-slate-800">
+                      {typeof column.render === "function" ? column.render(row) : row?.[column.key]}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function FunnelChart({ funnel }) {
+  const stages = [
+    { key: "visitors", label: "Visitors" },
+    { key: "productView", label: "Product View" },
+    { key: "whatsappClick", label: "WhatsApp Click" },
+    { key: "lead", label: "Lead" },
+    { key: "hotLead", label: "Hot Lead" },
+    { key: "order", label: "Order" },
+  ];
+
+  const max = stages.reduce((m, stage) => Math.max(m, Number(funnel?.[stage.key]) || 0), 0);
+
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <h3 className="text-sm font-semibold text-slate-900">Conversion Funnel</h3>
+      <div className="mt-3 space-y-2">
+        {stages.map((stage) => {
+          const value = Number(funnel?.[stage.key]) || 0;
+          const width = max > 0 ? Math.max(8, Math.round((value / max) * 100)) : 8;
+          return (
+            <div key={stage.key}>
+              <div className="mb-1 flex items-center justify-between text-xs text-slate-600">
+                <span>{stage.label}</span>
+                <span>{value}</span>
+              </div>
+              <div className="h-6 rounded bg-slate-100">
+                <div
+                  className="flex h-6 items-center rounded bg-slate-900 px-2 text-xs font-semibold text-white"
+                  style={{ width: `${width}%` }}
+                >
+                  {value}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export default function AdminVisitorCrmPage() {
   const [range, setRange] = useState("7d");
-  const [analytics, setAnalytics] = useState(null);
-  const [leads, setLeads] = useState([]);
-  const [loadingAnalytics, setLoadingAnalytics] = useState(true);
-  const [loadingLeads, setLoadingLeads] = useState(true);
-  const [error, setError] = useState("");
-  const [leadError, setLeadError] = useState("");
-  const [search, setSearch] = useState("");
-  const [sourceFilter, setSourceFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [filters, setFilters] = useState({
+    source: "",
+    campaign: "",
+    keyword: "",
+    location: "",
+    device: "",
+  });
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [draftByLeadId, setDraftByLeadId] = useState({});
-  const [savingLeadId, setSavingLeadId] = useState("");
+  const [analytics, setAnalytics] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [selectedSessionId, setSelectedSessionId] = useState("");
+  const [sessionTimeline, setSessionTimeline] = useState(null);
+  const [timelineLoading, setTimelineLoading] = useState(false);
+  const [timelineError, setTimelineError] = useState("");
 
-  const loadAnalytics = useCallback(async (nextRange = range) => {
-    setLoadingAnalytics(true);
+  const queryString = useMemo(() => {
+    const params = new URLSearchParams({
+      range,
+      page: String(page),
+      limit: "20",
+    });
+    Object.entries(filters).forEach(([key, value]) => {
+      const text = normalizeText(value);
+      if (text) {
+        params.set(key, text);
+      }
+    });
+    return params.toString();
+  }, [filters, page, range]);
+
+  const loadAnalytics = useCallback(async () => {
+    setLoading(true);
     setError("");
     try {
-      const response = await fetch(`/api/admin/modules/visitor-crm?range=${encodeURIComponent(nextRange)}`, {
+      const response = await fetch(`/api/admin/modules/visitor-crm?${queryString}`, {
         method: "GET",
         cache: "no-store",
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload?.success) {
-        setError(normalizeText(payload?.message) || "Failed to load analytics.");
+        setError(normalizeText(payload?.message) || "Failed to load visitor analytics.");
         return;
       }
       setAnalytics(payload);
     } catch {
-      setError("Failed to load analytics.");
+      setError("Failed to load visitor analytics.");
     } finally {
-      setLoadingAnalytics(false);
+      setLoading(false);
     }
-  }, [range]);
+  }, [queryString]);
 
-  const loadLeads = useCallback(async (nextPage = page) => {
-    setLoadingLeads(true);
-    setLeadError("");
-    try {
-      const params = new URLSearchParams({
-        page: String(nextPage),
-        limit: "20",
-      });
-      if (search.trim()) {
-        params.set("search", search.trim());
-      }
-      if (sourceFilter) {
-        params.set("source", sourceFilter);
-      }
-      if (statusFilter) {
-        params.set("status", statusFilter);
-      }
-      const response = await fetch(`/api/admin/modules/visitor-crm/leads?${params.toString()}`, {
-        method: "GET",
-        cache: "no-store",
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !payload?.success) {
-        setLeadError(normalizeText(payload?.message) || "Failed to load leads.");
+  const loadSessionTimeline = useCallback(
+    async (sessionId) => {
+      const safeSessionId = normalizeText(sessionId).toUpperCase();
+      if (!safeSessionId) {
         return;
       }
-      const nextLeads = Array.isArray(payload?.leads) ? payload.leads : [];
-      setLeads(nextLeads);
-      setPage(Number(payload?.page) || 1);
-      setTotalPages(Number(payload?.totalPages) || 1);
-      setDraftByLeadId(
-        nextLeads.reduce((accumulator, item) => {
-          accumulator[item.id] = {
-            leadStatus: item.leadStatus || "new",
-            notes: item.notes || "",
-            orderNumber: item?.conversion?.orderNumber || "",
-            orderValue: item?.conversion?.orderValue || 0,
-          };
-          return accumulator;
-        }, {}),
-      );
-    } catch {
-      setLeadError("Failed to load leads.");
-    } finally {
-      setLoadingLeads(false);
-    }
-  }, [page, search, sourceFilter, statusFilter]);
+      setSelectedSessionId(safeSessionId);
+      setTimelineLoading(true);
+      setTimelineError("");
+      try {
+        const response = await fetch(
+          `/api/admin/modules/visitor-crm/sessions/${encodeURIComponent(safeSessionId)}?range=${encodeURIComponent(range)}`,
+          {
+            method: "GET",
+            cache: "no-store",
+          },
+        );
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload?.success) {
+          setTimelineError(normalizeText(payload?.message) || "Failed to load session timeline.");
+          return;
+        }
+        setSessionTimeline(payload);
+      } catch {
+        setTimelineError("Failed to load session timeline.");
+      } finally {
+        setTimelineLoading(false);
+      }
+    },
+    [range],
+  );
 
   useEffect(() => {
-    loadAnalytics(range);
-  }, [loadAnalytics, range]);
+    loadAnalytics();
+  }, [loadAnalytics]);
 
   useEffect(() => {
-    const intervalId = setInterval(() => {
-      loadAnalytics(range);
+    const intervalId = window.setInterval(() => {
+      loadAnalytics();
     }, 30_000);
-    return () => clearInterval(intervalId);
-  }, [loadAnalytics, range]);
+    return () => window.clearInterval(intervalId);
+  }, [loadAnalytics]);
 
   useEffect(() => {
-    loadLeads(1);
-  }, [loadLeads, search, sourceFilter, statusFilter]);
-
-  async function saveLead(leadId) {
-    const draft = draftByLeadId[leadId];
-    if (!draft) {
-      return;
-    }
-    setSavingLeadId(leadId);
-    setLeadError("");
-    try {
-      const response = await fetch(`/api/admin/modules/visitor-crm/leads/${leadId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          leadStatus: draft.leadStatus,
-          notes: draft.notes,
-          orderNumber: draft.orderNumber,
-          orderValue: Number(draft.orderValue) || 0,
-        }),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !payload?.success) {
-        setLeadError(normalizeText(payload?.message) || "Failed to update lead.");
-        return;
-      }
-      await loadLeads(page);
-      await loadAnalytics(range);
-    } catch {
-      setLeadError("Failed to update lead.");
-    } finally {
-      setSavingLeadId("");
-    }
-  }
+    setPage(1);
+  }, [range, filters.source, filters.campaign, filters.keyword, filters.location, filters.device]);
 
   const summary = analytics?.summary || {};
-  const campaignRows = useMemo(
-    () => (Array.isArray(analytics?.campaignPerformance) ? analytics.campaignPerformance : []),
-    [analytics?.campaignPerformance],
-  );
-  const behaviorCounts = analytics?.behavior?.eventCounts || {};
+  const liveUsers = analytics?.liveUsers || {};
+  const sessionExplorer = analytics?.sessionExplorer || {};
+  const currentRows = Array.isArray(sessionExplorer?.rows) ? sessionExplorer.rows : [];
 
   return (
     <section className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Module: Visitor CRM Analytics</h1>
+          <h1 className="text-2xl font-semibold text-slate-900">Visitor Attribution + CRM Analytics</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Track visitor attribution, behavior, leads, conversion and CRM follow-up.
+            RFID-based source, campaign, keyword, location and lead-quality analytics.
           </p>
         </div>
-
         <div className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
-          {RANGE_OPTIONS.map((option) => (
+          {RANGE_OPTIONS.map((item) => (
             <button
-              key={option.value}
+              key={item.value}
               type="button"
-              onClick={() => setRange(option.value)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                range === option.value
-                  ? "bg-slate-900 text-white"
-                  : "text-slate-700 hover:bg-slate-100"
+              onClick={() => setRange(item.value)}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+                range === item.value ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"
               }`}
             >
-              {option.label}
+              {item.label}
             </button>
           ))}
         </div>
       </div>
 
-      {error ? (
-        <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          {error}
-        </p>
-      ) : null}
+      <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-5">
+        <input
+          value={filters.source}
+          onChange={(event) => setFilters((previous) => ({ ...previous, source: event.target.value }))}
+          placeholder="Source"
+          className="h-10 rounded-lg border border-slate-300 px-3 text-sm text-slate-900"
+        />
+        <input
+          value={filters.campaign}
+          onChange={(event) => setFilters((previous) => ({ ...previous, campaign: event.target.value }))}
+          placeholder="Campaign"
+          className="h-10 rounded-lg border border-slate-300 px-3 text-sm text-slate-900"
+        />
+        <input
+          value={filters.keyword}
+          onChange={(event) => setFilters((previous) => ({ ...previous, keyword: event.target.value }))}
+          placeholder="Keyword"
+          className="h-10 rounded-lg border border-slate-300 px-3 text-sm text-slate-900"
+        />
+        <input
+          value={filters.location}
+          onChange={(event) => setFilters((previous) => ({ ...previous, location: event.target.value }))}
+          placeholder="Location"
+          className="h-10 rounded-lg border border-slate-300 px-3 text-sm text-slate-900"
+        />
+        <input
+          value={filters.device}
+          onChange={(event) => setFilters((previous) => ({ ...previous, device: event.target.value }))}
+          placeholder="Device"
+          className="h-10 rounded-lg border border-slate-300 px-3 text-sm text-slate-900"
+        />
+      </div>
 
-      {loadingAnalytics ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
-          Loading analytics...
-        </div>
+      {error ? <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p> : null}
+
+      {loading ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">Loading analytics...</div>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-7">
-            <SummaryCard title="Sessions" value={summary.sessions || 0} />
-            <SummaryCard title="Unique Visitors" value={summary.uniqueVisitors || 0} />
-            <SummaryCard title="Live Visitors (15m)" value={summary.liveVisitors15m || 0} />
-            <SummaryCard title="Repeat Visitors" value={summary.repeatVisitors || 0} />
-            <SummaryCard title="Bounce Rate" value={formatPercent(summary.bounceRate || 0)} />
-            <SummaryCard title="Avg Session Time" value={formatDuration(summary.avgSessionTimeSec || 0)} />
-            <SummaryCard title="Total Time on Site" value={formatDuration(summary.totalSessionTimeSec || 0)} />
-          </div>
-
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
-            <SummaryCard title="Organic Sessions" value={summary.organicSessions || 0} />
-            <SummaryCard title="Campaign Sessions" value={summary.campaignSessions || 0} />
-            <SummaryCard title="Total Leads" value={summary.totalLeads || 0} />
-            <SummaryCard title="Conversions" value={summary.totalConversions || 0} />
-            <SummaryCard title="Orders Placed" value={summary.totalOrders || 0} />
-            <SummaryCard title="Lead Conversion Rate" value={formatPercent(summary.conversionRate || 0)} />
+            <SummaryCard label="Visitors" value={summary.visitors || 0} />
+            <SummaryCard label="Sessions" value={summary.sessions || 0} />
+            <SummaryCard label="Live Users (15m)" value={summary.liveUsers || 0} />
+            <SummaryCard label="Leads" value={summary.leads || 0} />
+            <SummaryCard label="Hot Leads" value={summary.hotLeads || 0} />
+            <SummaryCard label="No Action Visitors" value={summary.noActionVisitors || 0} />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-3">
+            <SummaryCard
+              label="Live Sessions"
+              value={liveUsers.sessions || 0}
+              hint={`Active in last ${liveUsers.windowMinutes || 15} mins`}
+            />
+            <MiniBarChart
+              title="Live Users by Source"
+              rows={(liveUsers.bySource || []).map((item) => ({
+                label: item.source,
+                value: item.count,
+              }))}
+            />
+            <MiniBarChart
+              title="Live Users by Location"
+              rows={(liveUsers.byLocation || []).map((item) => ({
+                label: item.location,
+                value: item.count,
+              }))}
+            />
+          </div>
+
+          <DataTable
+            title="Live Users (RFID / Source / Location)"
+            columns={[
+              { key: "rfid", label: "RFID" },
+              { key: "source", label: "Source" },
+              { key: "location", label: "Location" },
+              { key: "device", label: "Device" },
+              {
+                key: "lastSeenAt",
+                label: "Last Seen",
+                render: (row) => formatDate(row?.lastSeenAt),
+              },
+            ]}
+            rows={liveUsers?.rows || []}
+          />
+
+          <DataTable
+            title="Traffic Attribution Analytics"
+            columns={[
+              { key: "source", label: "Source" },
+              { key: "keyword", label: "Keyword" },
+              { key: "visitors", label: "Visitors" },
+              { key: "whatsappClick", label: "WhatsApp Click" },
+              { key: "formSubmit", label: "Form Submit" },
+              { key: "leads", label: "Leads" },
+              { key: "hotLeads", label: "Hot Leads" },
+            ]}
+            rows={analytics?.trafficAttribution?.rows || []}
+          />
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <DataTable
+              title="Campaign Analytics"
+              columns={[
+                { key: "campaign", label: "Campaign" },
+                { key: "visitors", label: "Visitors" },
+                { key: "productViews", label: "Product Views" },
+                { key: "whatsappClicks", label: "WhatsApp Clicks" },
+                { key: "formSubmissions", label: "Form Submissions" },
+                { key: "leads", label: "Leads" },
+                { key: "hotLeads", label: "Hot Leads" },
+                { key: "conversionRate", label: "Conversion %", render: (row) => formatPercent(row?.conversionRate) },
+              ]}
+              rows={analytics?.campaignAnalytics?.rows || []}
+            />
+            <MiniBarChart
+              title="Campaign Performance (Leads)"
+              rows={(analytics?.charts?.campaignPerformance || []).map((item) => ({
+                label: item.campaign,
+                value: item.leads,
+              }))}
+            />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <DataTable
+              title="Keyword Analytics"
+              columns={[
+                { key: "keyword", label: "Keyword" },
+                { key: "visitors", label: "Visitors" },
+                { key: "whatsappClicks", label: "WhatsApp Clicks" },
+                { key: "formSubmissions", label: "Form Submissions" },
+                { key: "leads", label: "Leads" },
+                { key: "hotLeads", label: "Hot Leads" },
+                { key: "conversionRate", label: "Conversion %", render: (row) => formatPercent(row?.conversionRate) },
+              ]}
+              rows={analytics?.keywordAnalytics?.rows || []}
+            />
+            <MiniBarChart
+              title="Keyword Performance (Leads)"
+              rows={(analytics?.charts?.keywordPerformance || []).map((item) => ({
+                label: item.keyword,
+                value: item.leads,
+              }))}
+            />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <DataTable
+              title="Location Analytics"
+              columns={[
+                { key: "location", label: "Location" },
+                { key: "visitors", label: "Visitors" },
+                { key: "leads", label: "Leads" },
+                { key: "hotLeads", label: "Hot Leads" },
+                { key: "conversionRate", label: "Conversion %", render: (row) => formatPercent(row?.conversionRate) },
+              ]}
+              rows={analytics?.locationAnalytics?.rows || []}
+            />
+            <MiniBarChart
+              title="Top Locations by Leads"
+              rows={(analytics?.charts?.locationPerformance || []).map((item) => ({
+                label: item.location,
+                value: item.leads,
+              }))}
+            />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <DataTable
+              title="Visitors With No Conversion"
+              columns={[
+                { key: "source", label: "Source" },
+                { key: "keyword", label: "Keyword" },
+                { key: "visitors", label: "Visitors" },
+                { key: "noActionVisitors", label: "No Action Visitors" },
+              ]}
+              rows={analytics?.noConversionVisitors?.rows || []}
+            />
+            <MiniBarChart
+              title="Action vs No Action"
+              rows={(analytics?.charts?.actionDistribution || []).map((item) => ({
+                label: item.label,
+                value: item.value,
+              }))}
+            />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <DataTable
+              title="Lead Attribution Analytics"
+              columns={[
+                { key: "source", label: "Source" },
+                { key: "visitors", label: "Visitors" },
+                { key: "leads", label: "Leads" },
+                { key: "hot", label: "Hot" },
+                { key: "warm", label: "Warm" },
+                { key: "cold", label: "Cold" },
+                { key: "spam", label: "Spam" },
+              ]}
+              rows={analytics?.leadAttribution?.rows || []}
+            />
+            <FunnelChart funnel={analytics?.conversionFunnel || {}} />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-3">
+            <MiniBarChart
+              title="Traffic Source Distribution"
+              rows={(analytics?.charts?.trafficSourceDistribution || []).map((item) => ({
+                label: item.source,
+                value: item.visitors,
+              }))}
+            />
+            <MiniBarChart
+              title="Lead Quality Distribution"
+              rows={(analytics?.charts?.leadQualityDistribution || []).map((item) => ({
+                label: item.label,
+                value: item.value,
+              }))}
+            />
+            <MiniBarChart
+              title="Campaign Conversion %"
+              rows={(analytics?.charts?.campaignPerformance || []).map((item) => ({
+                label: item.campaign,
+                value: item.conversionRate,
+              }))}
+            />
           </div>
 
           <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-slate-900">Campaign Behavior Snapshot</h2>
-            <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Landing Page Views</p>
-                <p className="text-lg font-bold text-slate-900">{behaviorCounts.landingPageViews || 0}</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Exit Page Views</p>
-                <p className="text-lg font-bold text-slate-900">{behaviorCounts.exitPageViews || 0}</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">WhatsApp Clicks</p>
-                <p className="text-lg font-bold text-slate-900">{behaviorCounts.whatsappClick || 0}</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Form Submit</p>
-                <p className="text-lg font-bold text-slate-900">{behaviorCounts.formSubmit || 0}</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Product Views</p>
-                <p className="text-lg font-bold text-slate-900">{behaviorCounts.productViews || 0}</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Add to Cart</p>
-                <p className="text-lg font-bold text-slate-900">{behaviorCounts.addToCart || 0}</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Buy Clicks</p>
-                <p className="text-lg font-bold text-slate-900">{behaviorCounts.buyClick || 0}</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Order Place</p>
-                <p className="text-lg font-bold text-slate-900">{behaviorCounts.orderPlace || 0}</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">City Page Views</p>
-                <p className="text-lg font-bold text-slate-900">{behaviorCounts.cityPageViews || 0}</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Search Queries</p>
-                <p className="text-lg font-bold text-slate-900">{behaviorCounts.searchQueries || 0}</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Blog Reads</p>
-                <p className="text-lg font-bold text-slate-900">{behaviorCounts.blogReads || 0}</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Scroll Events</p>
-                <p className="text-lg font-bold text-slate-900">{behaviorCounts.scrollEvents || 0}</p>
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">Session Explorer</h3>
+              <p className="text-xs text-slate-500">Click any session to open journey timeline.</p>
             </div>
-          </section>
-
-          <div className="grid gap-4 lg:grid-cols-3">
-            <BarList title="Traffic Source" rows={analytics?.trafficDistribution || []} keyLabel="label" />
-            <BarList title="Lead Source" rows={analytics?.leads?.sourceDistribution || []} keyLabel="source" />
-            <BarList title="Top Locations" rows={analytics?.locationDistribution || []} keyLabel="city" />
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <BarList title="Top Keywords (UTM Term)" rows={analytics?.keywordDistribution || []} keyLabel="keyword" />
-            <BarList title="Most Viewed Pages" rows={analytics?.behavior?.topPages || []} keyLabel="path" />
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-3">
-            <BarList title="Landing Pages" rows={analytics?.behavior?.landingPages || []} keyLabel="path" />
-            <BarList title="Exit Pages" rows={analytics?.behavior?.exitPages || []} keyLabel="path" />
-            <BarList title="Top Search Queries" rows={analytics?.behavior?.topSearchQueries || []} keyLabel="query" />
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <BarList title="Blog Reads" rows={analytics?.behavior?.topBlogReads || []} keyLabel="slug" />
-            <BarList title="City Page Views" rows={analytics?.behavior?.topCityViews || []} keyLabel="path" />
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <BarList title="Top Product Views" rows={analytics?.behavior?.topProducts || []} keyLabel="path" />
-            <BarList title="Top Category Views" rows={analytics?.behavior?.topCategories || []} keyLabel="path" />
-          </div>
-
-          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-slate-900">Top Time on Page</h2>
-            {Array.isArray(analytics?.behavior?.topTimePages) && analytics.behavior.topTimePages.length > 0 ? (
+            {currentRows.length === 0 ? (
+              <p className="mt-3 text-sm text-slate-500">No sessions found.</p>
+            ) : (
               <div className="mt-3 overflow-x-auto">
                 <table className="min-w-full divide-y divide-slate-200 text-sm">
                   <thead className="bg-slate-50">
                     <tr>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
-                        Page
-                      </th>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
-                        Avg Time
-                      </th>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
-                        Samples
-                      </th>
+                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">RFID</th>
+                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Source</th>
+                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Keyword</th>
+                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Pages</th>
+                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Actions</th>
+                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Leads</th>
+                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Last Seen</th>
+                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Journey</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {analytics.behavior.topTimePages.map((row) => (
-                      <tr key={row.path}>
-                        <td className="px-3 py-2 text-slate-900">{row.path}</td>
-                        <td className="px-3 py-2 text-slate-700">
-                          {Math.round((Number(row.avgTimeMs) || 0) / 1000)} sec
-                        </td>
-                        <td className="px-3 py-2 text-slate-700">{row.samples}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="mt-3 text-sm text-slate-500">No page duration data found.</p>
-            )}
-          </section>
-
-          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-slate-900">Funnel Drop-Off Analysis</h2>
-            <div className="mt-3 grid gap-3 sm:grid-cols-6">
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Product Page</p>
-                <p className="text-lg font-bold text-slate-900">
-                  {analytics?.behavior?.funnel?.productViews || 0}
-                </p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Add to Cart</p>
-                <p className="text-lg font-bold text-slate-900">
-                  {analytics?.behavior?.funnel?.addToCart || 0}
-                </p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Cart</p>
-                <p className="text-lg font-bold text-slate-900">
-                  {analytics?.behavior?.funnel?.cartViews || 0}
-                </p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Checkout</p>
-                <p className="text-lg font-bold text-slate-900">
-                  {analytics?.behavior?.funnel?.checkoutViews || 0}
-                </p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Leads</p>
-                <p className="text-lg font-bold text-slate-900">
-                  {analytics?.behavior?.funnel?.leads || 0}
-                </p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Conversions</p>
-                <p className="text-lg font-bold text-slate-900">
-                  {analytics?.behavior?.funnel?.conversions || 0}
-                </p>
-              </div>
-            </div>
-          </section>
-
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-slate-900">Campaign Performance</h2>
-            {campaignRows.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-500">No campaign data found.</p>
-            ) : (
-              <div className="mt-3 overflow-x-auto">
-                <table className="min-w-full divide-y divide-slate-200 text-sm">
-                  <thead className="bg-slate-50">
-                    <tr>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
-                        Campaign
-                      </th>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
-                        Visitors
-                      </th>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
-                        Leads
-                      </th>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
-                        Conversions
-                      </th>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
-                        Conversion Rate
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {campaignRows.map((row) => (
-                      <tr key={row.campaign}>
-                        <td className="px-3 py-2 text-slate-900">{row.campaign}</td>
-                        <td className="px-3 py-2">{row.visitors}</td>
+                    {currentRows.map((row) => (
+                      <tr key={row.sessionId}>
+                        <td className="px-3 py-2 text-xs text-slate-700">{row.rfid || "-"}</td>
+                        <td className="px-3 py-2">{row.source}</td>
+                        <td className="px-3 py-2">{row.keyword}</td>
+                        <td className="px-3 py-2">{row.pagesViewed}</td>
+                        <td className="px-3 py-2">{row.actions}</td>
                         <td className="px-3 py-2">{row.leads}</td>
-                        <td className="px-3 py-2">{row.conversions}</td>
-                        <td className="px-3 py-2 font-semibold">{formatPercent(row.conversionRate)}</td>
+                        <td className="px-3 py-2 text-xs text-slate-600">{formatDate(row.lastSeenAt)}</td>
+                        <td className="px-3 py-2">
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => loadSessionTimeline(row.sessionId)}
+                              className="rounded-md border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              Open Timeline
+                            </button>
+                            {row.isLive ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                                Live
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             )}
-          </div>
+
+            <div className="mt-3 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((previous) => Math.max(1, previous - 1))}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+              >
+                Prev
+              </button>
+              <span className="text-xs text-slate-500">
+                Page {sessionExplorer?.page || 1} / {sessionExplorer?.totalPages || 1}
+              </span>
+              <button
+                type="button"
+                disabled={(sessionExplorer?.page || 1) >= (sessionExplorer?.totalPages || 1)}
+                onClick={() => setPage((previous) => previous + 1)}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+              >
+                Next
+              </button>
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <h3 className="text-sm font-semibold text-slate-900">Session Journey Timeline</h3>
+            {selectedSessionId ? (
+              <p className="mt-1 text-xs text-slate-500">Session: {selectedSessionId}</p>
+            ) : (
+              <p className="mt-1 text-xs text-slate-500">Select a session from Session Explorer.</p>
+            )}
+
+            {timelineError ? (
+              <p className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{timelineError}</p>
+            ) : null}
+
+            {timelineLoading ? (
+              <p className="mt-3 text-sm text-slate-500">Loading timeline...</p>
+            ) : Array.isArray(sessionTimeline?.timeline) && sessionTimeline.timeline.length > 0 ? (
+              <div className="mt-3 space-y-2">
+                {sessionTimeline.timeline.map((item, index) => (
+                  <div key={`${item.at}-${index}`} className="rounded-lg border border-slate-200 px-3 py-2">
+                    <p className="text-xs text-slate-500">{formatDate(item.at)}</p>
+                    <p className="text-sm font-semibold text-slate-900">{item.label}</p>
+                    <p className="text-xs text-slate-600">{item.pagePath || "-"}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-3 text-sm text-slate-500">No timeline events found.</p>
+            )}
+          </section>
         </>
       )}
-
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-900">CRM Leads</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search by name, mobile, RFID, campaign..."
-              className="h-9 rounded-lg border border-slate-300 px-3 text-sm text-slate-900"
-            />
-            <select
-              value={sourceFilter}
-              onChange={(event) => setSourceFilter(event.target.value)}
-              className="h-9 rounded-lg border border-slate-300 px-3 text-sm text-slate-900"
-            >
-              {SOURCE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <select
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-              className="h-9 rounded-lg border border-slate-300 px-3 text-sm text-slate-900"
-            >
-              {STATUS_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {leadError ? (
-          <p className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-            {leadError}
-          </p>
-        ) : null}
-
-        {loadingLeads ? (
-          <p className="mt-3 text-sm text-slate-500">Loading leads...</p>
-        ) : leads.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">No leads found.</p>
-        ) : (
-          <div className="mt-3 overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50">
-                <tr>
-                  <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
-                    Date
-                  </th>
-                  <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
-                    Source
-                  </th>
-                  <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
-                    Visitor
-                  </th>
-                  <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
-                    Campaign / Keyword
-                  </th>
-                  <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
-                    Assigned
-                  </th>
-                  <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
-                    Status
-                  </th>
-                  <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
-                    Notes
-                  </th>
-                  <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
-                    Save
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {leads.map((lead) => {
-                  const draft = draftByLeadId[lead.id] || {};
-                  return (
-                    <tr key={lead.id} className="align-top">
-                      <td className="px-3 py-2 text-xs text-slate-600">{formatDate(lead.createdAt)}</td>
-                      <td className="px-3 py-2">
-                        <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
-                          {lead.source}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2">
-                        <p className="font-semibold text-slate-900">{lead.name || "Anonymous"}</p>
-                        <p className="text-xs text-slate-600">{lead.mobile || "-"}</p>
-                        <p className="text-xs text-slate-600">{lead.rfid || "-"}</p>
-                        <p className="text-xs text-slate-600">
-                          {lead.location?.city || "-"} {lead.location?.pincode ? `- ${lead.location.pincode}` : ""}
-                        </p>
-                      </td>
-                      <td className="px-3 py-2 text-xs text-slate-700">
-                        <p>{lead.attribution?.utmCampaign || "-"}</p>
-                        <p>{lead.attribution?.utmTerm || "-"}</p>
-                        <p className="text-slate-500">{lead.attribution?.trafficSource || "direct"}</p>
-                      </td>
-                      <td className="px-3 py-2 text-xs text-slate-700">
-                        <p>{lead.assignedUser?.name || "Unassigned"}</p>
-                        <p>{lead.assignedUser?.phone || "-"}</p>
-                      </td>
-                      <td className="px-3 py-2">
-                        <select
-                          value={draft.leadStatus || lead.leadStatus || "new"}
-                          onChange={(event) =>
-                            setDraftByLeadId((previous) => ({
-                              ...previous,
-                              [lead.id]: {
-                                ...previous[lead.id],
-                                leadStatus: event.target.value,
-                              },
-                            }))
-                          }
-                          className="h-8 rounded-md border border-slate-300 px-2 text-xs"
-                        >
-                          {STATUS_OPTIONS.filter((item) => item.value).map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="px-3 py-2">
-                        <textarea
-                          value={draft.notes || ""}
-                          rows={2}
-                          onChange={(event) =>
-                            setDraftByLeadId((previous) => ({
-                              ...previous,
-                              [lead.id]: {
-                                ...previous[lead.id],
-                                notes: event.target.value,
-                              },
-                            }))
-                          }
-                          className="w-[210px] rounded-md border border-slate-300 px-2 py-1 text-xs"
-                          placeholder="Follow up notes..."
-                        />
-                      </td>
-                      <td className="px-3 py-2">
-                        <button
-                          type="button"
-                          onClick={() => saveLead(lead.id)}
-                          disabled={savingLeadId === lead.id}
-                          className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
-                        >
-                          {savingLeadId === lead.id ? "Saving..." : "Save"}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        <div className="mt-4 flex items-center justify-between">
-          <p className="text-xs text-slate-500">
-            Page {page} of {totalPages}
-          </p>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => loadLeads(Math.max(1, page - 1))}
-              disabled={page <= 1 || loadingLeads}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-60"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              onClick={() => loadLeads(Math.min(totalPages, page + 1))}
-              disabled={page >= totalPages || loadingLeads}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-60"
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      </section>
     </section>
   );
 }

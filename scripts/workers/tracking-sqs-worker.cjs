@@ -1,11 +1,18 @@
 #!/usr/bin/env node
 
+const { loadEnvConfig } = require("@next/env");
 const { SQSClient, ReceiveMessageCommand, DeleteMessageBatchCommand, ChangeMessageVisibilityCommand } = require("@aws-sdk/client-sqs");
 const { Pool } = require("pg");
+loadEnvConfig(process.cwd());
+const {
+  isMongoCompatEnabled,
+  writeTrackingEventsToMongoCompat,
+} = require("./tracking-mongo-compat.cjs");
 
 const REQUIRED_ENV = ["TRACKING_SQS_QUEUE_URL", "TRACKING_DATABASE_URL"];
 const ALLOWED_EVENT_TYPES = new Set([
   "pageview",
+  "page_exit",
   "click",
   "scroll",
   "add_to_cart",
@@ -22,6 +29,8 @@ const ALLOWED_EVENT_TYPES = new Set([
   "city_page_view",
   "landing_page_view",
   "exit_page_view",
+  "session_start",
+  "order_created",
 ]);
 
 const queueUrl = String(process.env.TRACKING_SQS_QUEUE_URL || "").trim();
@@ -254,6 +263,9 @@ async function run() {
     try {
       const query = buildInsertQuery(validRows);
       await pool.query(query.text, query.values);
+      if (isMongoCompatEnabled()) {
+        await writeTrackingEventsToMongoCompat(validRows);
+      }
       await deleteMessages(sqsClient, validMessages);
     } catch (error) {
       console.error("[tracking-worker] failed to insert batch:", error);
