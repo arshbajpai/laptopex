@@ -18,7 +18,6 @@ export default async function HomeBlogsSection() {
           as="h2"
           align="center"
           titleClassName="text-center text-[26px] font-bold leading-tight text-black md:text-[30px]"
-          underlineClassName="mt-4 h-[6px] w-[280px] max-w-[70%] bg-black md:w-[320px]"
         />
 
         <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">

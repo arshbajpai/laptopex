@@ -1,12 +1,18 @@
 import Image from "next/image";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import sanitizeHtml from "@/utils/sanitizeHtml";
 import { resolveCanonicalUrl } from "@/utils/seo";
 import { fetchFromApi } from "@/utils/serverApi";
+import connectToDatabase from "@/lib/mongodb";
+import Settings from "@/models/Settings";
+import { generateBlogSchema } from "@/utils/blogStructuredData";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import BlogCommentForm from "@/components/public/blog/BlogCommentForm";
 import BlogReadTracker from "@/components/public/blog/BlogReadTracker";
+import BlogHighlightsSection from "@/components/public/blog/BlogHighlightsSection";
+import { isAdminRequestFromCookieStore } from "@/utils/cityPageAccess";
 
 function toDateText(value) {
   if (!value) {
@@ -46,6 +52,36 @@ function buildCommentPageHref(slug, page) {
     return `/${slug}#comments`;
   }
   return `/${slug}?commentPage=${page}#comments`;
+}
+
+function stripHtml(value) {
+  return normalizeText(value)
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeText(value) {
+  return String(value || "").trim();
+}
+
+async function getBlogSchemaSettings() {
+  try {
+    await connectToDatabase();
+    const settings = await Settings.findOne({})
+      .sort({ updatedAt: -1 })
+      .select("siteName logo socialLinks")
+      .lean();
+    return settings || null;
+  } catch {
+    return null;
+  }
 }
 
 export async function getBlogBySlug(slug) {
@@ -102,44 +138,100 @@ export default async function BlogDetailRenderer({ slug, searchParams }) {
   if (!resolved) {
     return null;
   }
+  const isAdmin = isAdminRequestFromCookieStore(cookies());
 
   const commentPage = parseCommentPage(getQueryValue(searchParams, "commentPage"));
-  const categoryResponse = await fetchFromApi("/api/blogs?limit=1&page=1");
+  const [categoryResponse, commentsPayload, sharedModulesResponse, schemaSettings] = await Promise.all([
+    fetchFromApi("/api/blogs?limit=1&page=1"),
+    getApprovedCommentsBySlug(resolved.blog.slug, commentPage),
+    fetchFromApi("/api/settings/shared-modules"),
+    getBlogSchemaSettings(),
+  ]);
   const categories = Array.isArray(categoryResponse?.categories) ? categoryResponse.categories : [];
-  const commentsPayload = await getApprovedCommentsBySlug(resolved.blog.slug, commentPage);
+  const sharedModulesSettings =
+    sharedModulesResponse?.success && sharedModulesResponse?.settings
+      ? sharedModulesResponse.settings
+      : {};
   const safeContent = sanitizeHtml(resolved.blog.content || "");
+  const canonicalUrl = resolveCanonicalUrl({
+    canonical: resolved.blog?.seo?.canonical,
+    pathname: `/${resolved.blog.slug}`,
+  });
+
+  const blogSchema = generateBlogSchema({
+    slug: resolved.blog.slug,
+    url: canonicalUrl,
+    urlPath: `/${resolved.blog.slug}`,
+    title: resolved.blog.title,
+    description: resolved.blog?.seo?.metaDescription || resolved.blog.excerpt || stripHtml(resolved.blog.content),
+    content: resolved.blog.content,
+    image: resolved.blog.featuredImage,
+    publishDate: resolved.blog.publishedAt,
+    modifiedDate: resolved.blog.updatedAt || resolved.blog.publishedAt,
+    category: resolved.blog.category,
+    keywords: Array.isArray(resolved.blog.tags) ? resolved.blog.tags : [],
+    authorName: resolved.blog.author,
+    authorSlug: resolved.blog.authorSlug,
+    comments: commentsPayload.comments.map((item) => ({
+      author: item?.name,
+      comment: item?.comment,
+      date: item?.createdAt,
+    })),
+    organizationName: schemaSettings?.siteName || "LaptopEx",
+    organizationLogo: schemaSettings?.logo || "/logo/laptopex-logo.webp",
+    socialLinks: schemaSettings?.socialLinks || {},
+    inLanguage: "en-IN",
+    blogListPath: "/blogs",
+  });
 
   return (
     <>
+      {blogSchema ? (
+        <script
+          id={`laptopex-blog-schema-${resolved.blog.slug}`}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(blogSchema) }}
+        />
+      ) : null}
       <WebsiteHeader />
 
       <main className="bg-slate-50 px-4 pb-12 pt-[calc(64px+2rem)] font-['Lato',sans-serif]">
         <BlogReadTracker slug={resolved.blog.slug} title={resolved.blog.title} />
         <div className="mx-auto max-w-[1200px]">
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-            <article className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+            <article className="blog-container rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
               {resolved.blog.category ? (
                 <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
                   {resolved.blog.category}
                 </p>
               ) : null}
-              <h1 className="mt-2 text-3xl font-bold leading-tight text-slate-900">
+              <h1 className="blog-title mt-2 text-3xl font-bold leading-tight text-slate-900">
                 {resolved.blog.title}
               </h1>
-              {resolved.blog.publishedAt ? (
-                <p className="mt-2 text-sm text-slate-500">
-                  Published on {toDateText(resolved.blog.publishedAt)}
+              <div className="blog-meta mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-slate-600">
+                {resolved.blog.publishedAt ? (
+                  <p className="text-sm text-slate-500">Published on {toDateText(resolved.blog.publishedAt)}</p>
+                ) : null}
+                <p className="text-sm text-slate-600">
+                  By{" "}
+                  <Link
+                    href={`/author/${resolved.blog.authorSlug || "laptopex"}`}
+                    className="font-medium text-slate-800 hover:text-slate-900"
+                  >
+                    {resolved.blog.author || "Laptopex"}
+                  </Link>
                 </p>
-              ) : null}
-              <p className="mt-1 text-sm text-slate-600">
-                By{" "}
-                <Link
-                  href={`/author/${resolved.blog.authorSlug || "laptopex"}`}
-                  className="font-medium text-slate-800 hover:text-slate-900"
-                >
-                  {resolved.blog.author || "Laptopex"}
-                </Link>
-              </p>
+                {isAdmin && resolved.blog?._id ? (
+                  <Link
+                    href={`/admin/blogs?edit=${encodeURIComponent(String(resolved.blog._id))}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center rounded-md border border-[#ead585] bg-[#ead585] px-3 py-1.5 text-xs font-semibold text-slate-900 transition hover:bg-[#dbc56f]"
+                  >
+                    Edit Blog
+                  </Link>
+                ) : null}
+              </div>
 
               {resolved.blog.featuredImage ? (
                 <Image
@@ -154,12 +246,20 @@ export default async function BlogDetailRenderer({ slug, searchParams }) {
 
               {safeContent ? (
                 <div
-                  className="prose prose-slate mt-6 max-w-none"
+                  className="blog-content mt-6"
                   dangerouslySetInnerHTML={{ __html: safeContent }}
                 />
               ) : resolved.blog.excerpt ? (
-                <p className="mt-6 text-base leading-7 text-slate-700">{resolved.blog.excerpt}</p>
+                <div className="blog-content mt-6">
+                  <p>{resolved.blog.excerpt}</p>
+                </div>
               ) : null}
+
+              <BlogHighlightsSection
+                enabled={sharedModulesSettings.blogHighlightsEnabled !== false}
+                title={sharedModulesSettings.blogHighlightsTitle || "Product Highlights"}
+                items={sharedModulesSettings.blogHighlightsItems}
+              />
 
               <section id="comments" className="mt-10 border-t border-slate-200 pt-8">
                 <h2 className="text-2xl font-semibold text-slate-900">
@@ -259,7 +359,7 @@ export default async function BlogDetailRenderer({ slug, searchParams }) {
                   {categories.map((item) => (
                     <Link
                       key={item.slug}
-                      href={`/blogs?category=${encodeURIComponent(item.slug)}`}
+                      href={`/${encodeURIComponent(item.slug)}`}
                       className={`block rounded-lg px-3 py-2 transition ${
                         item.slug === resolved.blog.categorySlug
                           ? "bg-slate-900 text-white"

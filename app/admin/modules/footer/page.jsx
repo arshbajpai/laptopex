@@ -19,6 +19,7 @@ function toEditableOfficeBlocks(officeBlocks) {
     id: createClientId("office"),
     title: office?.title || "",
     address: office?.address || "",
+    mapLink: office?.mapLink || "",
   }));
 }
 
@@ -66,6 +67,7 @@ function toPayloadOffices(offices) {
   return offices.map((office) => ({
     title: office.title,
     address: office.address,
+    mapLink: office.mapLink,
   }));
 }
 
@@ -227,7 +229,7 @@ export default function AdminFooterModulePage() {
       ...previous,
       officeBlocks: [
         ...previous.officeBlocks,
-        { id: createClientId("office"), title: "", address: "" },
+        { id: createClientId("office"), title: "", address: "", mapLink: "" },
       ],
     }));
   }
@@ -547,6 +549,15 @@ export default function AdminFooterModulePage() {
                       className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
                       placeholder="Office address"
                     />
+                    <input
+                      type="text"
+                      value={office.mapLink}
+                      onChange={(event) =>
+                        updateOfficeBlock(office.id, "mapLink", event.target.value)
+                      }
+                      className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                      placeholder="Google map link (optional)"
+                    />
                   </div>
                 ))}
               </div>
@@ -674,7 +685,7 @@ export default function AdminFooterModulePage() {
             )}
           </div>
 
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2">
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">Support Title</label>
               <input

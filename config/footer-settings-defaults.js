@@ -8,14 +8,17 @@ export const DEFAULT_FOOTER_SETTINGS = {
     {
       title: "Head Office",
       address: "LaptopEx, Ground Floor, Office No. 1, D-29, Sector 3, Noida, UP 201301",
+      mapLink: "https://share.google/xxfuMRtyBjA4PqgJT",
     },
     {
       title: "Bangalore Office",
       address: "1st Floor, L63, 15th Cross, HSR Layout 6th Sector, Bengaluru 560102",
+      mapLink: "https://share.google/G9dr9ibcU6SlZzMRw",
     },
     {
       title: "Gurgaon Office",
       address: "1X29 First Floor ILD Trade Center Gurgaon Sector 47, 122018",
+      mapLink: "https://share.google/clZfsiWzKzwowfgXF",
     },
   ],
   registeredOfficeLabel: "Reg Office",

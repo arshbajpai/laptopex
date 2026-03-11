@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import ImageUploader from "@/components/admin/ImageUploader";
+import RichTextEditor from "@/components/admin/RichTextEditor";
 import slugify from "@/utils/slugify";
 import { buildAbsoluteUrl } from "@/utils/seo";
 
@@ -98,7 +100,8 @@ function getStatusLabel(blog) {
   return "Active";
 }
 
-export default function AdminBlogsPage() {
+function AdminBlogsPageContent() {
+  const searchParams = useSearchParams();
   const [blogs, setBlogs] = useState([]);
   const [categories, setCategories] = useState([]);
   const [filters, setFilters] = useState(INITIAL_FILTERS);
@@ -126,6 +129,8 @@ export default function AdminBlogsPage() {
     () => buildAbsoluteUrl(currentSlug ? `/${currentSlug}` : "/blogs"),
     [currentSlug],
   );
+  const editQueryId = useMemo(() => String(searchParams?.get("edit") || "").trim(), [searchParams]);
+  const [hasAutoOpenedEdit, setHasAutoOpenedEdit] = useState(false);
 
   const loadBlogs = useCallback(async (showLoader = false, nextFilters = INITIAL_FILTERS) => {
     if (showLoader) {
@@ -174,6 +179,28 @@ export default function AdminBlogsPage() {
   useEffect(() => {
     loadBlogs(true, INITIAL_FILTERS);
   }, [loadBlogs]);
+
+  useEffect(() => {
+    setHasAutoOpenedEdit(false);
+  }, [editQueryId]);
+
+  useEffect(() => {
+    if (!editQueryId || hasAutoOpenedEdit || blogs.length === 0) {
+      return;
+    }
+
+    const matchedBlog = blogs.find((item) => String(item?._id || "") === editQueryId);
+    if (matchedBlog) {
+      setSuccessMessage("");
+      setListError("");
+      setFormError("");
+      setErrors({});
+      setEditingId(matchedBlog._id);
+      setSlugEdited(false);
+      setForm(mapBlogToForm(matchedBlog));
+      setHasAutoOpenedEdit(true);
+    }
+  }, [blogs, editQueryId, hasAutoOpenedEdit]);
 
   function resetForm() {
     setForm(INITIAL_FORM);
@@ -473,11 +500,12 @@ export default function AdminBlogsPage() {
 
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">Content</label>
-              <textarea
-                rows={8}
+              <RichTextEditor
                 value={form.content}
-                onChange={(event) => onFormFieldChange("content", event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                onChange={(nextHtml) => onFormFieldChange("content", nextHtml)}
+                placeholder="Write blog content..."
+                minHeightClass="min-h-[280px]"
+                disabled={saving}
               />
             </div>
 
@@ -782,5 +810,22 @@ export default function AdminBlogsPage() {
         </div>
       </div>
     </section>
+  );
+}
+
+export default function AdminBlogsPage() {
+  return (
+    <Suspense
+      fallback={
+        <section className="space-y-5">
+          <div>
+            <h1 className="text-2xl font-semibold text-slate-900">Blogs</h1>
+            <p className="mt-1 text-sm text-slate-600">Loading blog manager...</p>
+          </div>
+        </section>
+      }
+    >
+      <AdminBlogsPageContent />
+    </Suspense>
   );
 }

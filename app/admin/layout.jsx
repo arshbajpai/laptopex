@@ -4,7 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { DEFAULT_HEADER_LOGO_URL } from "@/config/header-settings-defaults";
+
+const ADMIN_DASHBOARD_LOGO_URL =
+  "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/media-library/1773191762473-3fb18f78720a.png";
 
 const NAV_ITEMS = [
   { href: "/admin", label: "Dashboard" },
@@ -96,7 +98,7 @@ function isLinkActive(pathname, href) {
 export default function AdminLayout({ children }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [logoUrl, setLogoUrl] = useState(DEFAULT_HEADER_LOGO_URL);
+  const [logoUrl] = useState(ADMIN_DASHBOARD_LOGO_URL);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState({});
@@ -134,34 +136,6 @@ export default function AdminLayout({ children }) {
     }
     setMobileSidebarOpen(false);
   }, [isLoginPage, pathname]);
-
-  useEffect(() => {
-    if (isLoginPage) {
-      return;
-    }
-    let mounted = true;
-    async function loadHeaderLogo() {
-      try {
-        const response = await fetch("/api/settings/header", { cache: "no-store" });
-        if (!response.ok) {
-          return;
-        }
-
-        const payload = await response.json();
-        const candidate = payload?.settings?.logoUrl || payload?.logoUrl;
-        if (mounted && typeof candidate === "string" && candidate.trim()) {
-          setLogoUrl(candidate.trim());
-        }
-      } catch {
-        // Keep default logo if request fails.
-      }
-    }
-
-    loadHeaderLogo();
-    return () => {
-      mounted = false;
-    };
-  }, [isLoginPage]);
 
   async function handleLogout() {
     try {
@@ -202,16 +176,15 @@ export default function AdminLayout({ children }) {
         }`}
       >
         <div className="border-b border-slate-200 px-5 py-5">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center">
             <Image
               src={logoUrl}
               alt="LaptopEx"
-              width={150}
-              height={36}
+              width={240}
+              height={64}
               unoptimized
-              className="h-9 w-auto max-w-[150px] object-contain"
+              className="h-12 w-full object-contain object-left"
             />
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Admin</span>
           </div>
         </div>
 

@@ -95,6 +95,27 @@ function normalizeBusinessFeatures(items) {
     .filter(Boolean);
 }
 
+function normalizeBlogHighlightItems(items) {
+  if (!Array.isArray(items)) {
+    return [];
+  }
+
+  return items
+    .map((item) => {
+      const title = normalizeText(item?.title);
+      const image = normalizeText(item?.image);
+      const alt = normalizeText(item?.alt);
+      const description = normalizeText(item?.description);
+
+      if (!title || !image) {
+        return null;
+      }
+
+      return { title, image, alt, description };
+    })
+    .filter(Boolean);
+}
+
 export function buildSharedModulesPayload(body) {
   const shopByBrandTitle = normalizeText(body?.shopByBrandTitle);
   const shopByBrandItems = normalizeShopByBrandItems(body?.shopByBrandItems);
@@ -107,6 +128,9 @@ export function buildSharedModulesPayload(body) {
   const businessTitlePrefix = normalizeText(body?.businessTitlePrefix);
   const businessTitleHighlight = normalizeText(body?.businessTitleHighlight);
   const businessFeatures = normalizeBusinessFeatures(body?.businessFeatures);
+  const blogHighlightsEnabled = body?.blogHighlightsEnabled !== false;
+  const blogHighlightsTitle = normalizeText(body?.blogHighlightsTitle);
+  const blogHighlightsItems = normalizeBlogHighlightItems(body?.blogHighlightsItems);
 
   if (!shopByBrandTitle) {
     return { error: "Shop By Brand title is required." };
@@ -135,6 +159,12 @@ export function buildSharedModulesPayload(body) {
   if (businessFeatures.length === 0) {
     return { error: "Add at least one business feature row." };
   }
+  if (!blogHighlightsTitle) {
+    return { error: "Blog highlights title is required." };
+  }
+  if (blogHighlightsItems.length === 0) {
+    return { error: "Add at least one blog highlight card." };
+  }
 
   const payload = {
     sharedShopByBrandTitle: shopByBrandTitle,
@@ -148,6 +178,9 @@ export function buildSharedModulesPayload(body) {
     sharedBusinessTitlePrefix: businessTitlePrefix,
     sharedBusinessTitleHighlight: businessTitleHighlight,
     sharedBusinessFeatures: businessFeatures,
+    sharedBlogHighlightsEnabled: blogHighlightsEnabled,
+    sharedBlogHighlightsTitle: blogHighlightsTitle,
+    sharedBlogHighlightsItems: blogHighlightsItems,
   };
 
   const hasHappyTitle = Object.prototype.hasOwnProperty.call(body || {}, "happyCustomersTitle");
@@ -173,6 +206,7 @@ function buildBaseSharedSettings(settingsDoc) {
   const shopByBrandItems = normalizeShopByBrandItems(settingsDoc?.sharedShopByBrandItems);
   const shopByPriceItems = normalizeShopByPriceItems(settingsDoc?.sharedShopByPriceItems);
   const businessFeatures = normalizeBusinessFeatures(settingsDoc?.sharedBusinessFeatures);
+  const blogHighlightsItems = normalizeBlogHighlightItems(settingsDoc?.sharedBlogHighlightsItems);
   const happyCustomersTitle =
     normalizeText(settingsDoc?.sharedHappyCustomersTitle) ||
     DEFAULT_SHARED_MODULE_SETTINGS.happyCustomersTitle;
@@ -207,6 +241,14 @@ function buildBaseSharedSettings(settingsDoc) {
       DEFAULT_SHARED_MODULE_SETTINGS.businessTitleHighlight,
     businessFeatures:
       businessFeatures.length > 0 ? businessFeatures : DEFAULT_SHARED_MODULE_SETTINGS.businessFeatures,
+    blogHighlightsEnabled: settingsDoc?.sharedBlogHighlightsEnabled !== false,
+    blogHighlightsTitle:
+      normalizeText(settingsDoc?.sharedBlogHighlightsTitle) ||
+      DEFAULT_SHARED_MODULE_SETTINGS.blogHighlightsTitle,
+    blogHighlightsItems:
+      blogHighlightsItems.length > 0
+        ? blogHighlightsItems
+        : DEFAULT_SHARED_MODULE_SETTINGS.blogHighlightsItems,
     happyCustomersTitle,
     happyCustomersProfileUrl,
   };

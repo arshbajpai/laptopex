@@ -27,7 +27,6 @@ export default function QuoteFaqSection({ faqItems }) {
             as="h3"
             align="left"
             titleClassName="text-[26px] font-bold leading-[1.2] text-black md:text-[52px] lg:text-[50px]"
-            underlineClassName="mt-4 h-[4px] w-[280px] bg-black"
           />
           <HomeFaqAccordionClient items={resolvedFaqItems} />
         </div>

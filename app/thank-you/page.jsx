@@ -3,6 +3,7 @@ import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import { fetchFromApi } from "@/utils/serverApi";
 import { resolveCanonicalUrl } from "@/utils/seo";
+import { generateThankYouSchema } from "@/utils/secondaryPageStructuredData";
 
 function normalizeDigits(value) {
   return String(value || "").replace(/\D+/g, "");
@@ -27,9 +28,17 @@ export default async function ThankYouPage() {
   const whatsappHref = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(
     "Hi LaptopEx, I submitted an enquiry. Please assist me.",
   )}`;
+  const thankYouSchema = generateThankYouSchema({
+    pageUrl: resolveCanonicalUrl({ pathname: "/thank-you" }),
+  });
 
   return (
     <>
+      <script
+        id="laptopex-thank-you-schema"
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(thankYouSchema) }}
+      />
       <WebsiteHeader />
       <main className="min-h-[70vh] bg-[#f6f7f9] px-4 pb-16 pt-[84px]">
         <section className="mx-auto max-w-[840px] rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:p-10">

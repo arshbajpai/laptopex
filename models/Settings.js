@@ -21,6 +21,7 @@ const footerOfficeBlockSchema = new mongoose.Schema(
   {
     title: { type: String, trim: true, required: true },
     address: { type: String, trim: true, required: true },
+    mapLink: { type: String, trim: true, default: "" },
   },
   { _id: false, strict: true },
 );
@@ -67,6 +68,16 @@ const businessFeatureSchema = new mongoose.Schema(
   { _id: false, strict: true },
 );
 
+const blogHighlightItemSchema = new mongoose.Schema(
+  {
+    title: { type: String, trim: true, required: true },
+    image: { type: String, trim: true, required: true },
+    alt: { type: String, trim: true, default: "" },
+    description: { type: String, trim: true, default: "" },
+  },
+  { _id: false, strict: true },
+);
+
 const popupFormFieldSchema = new mongoose.Schema(
   {
     key: { type: String, trim: true, required: true },
@@ -109,6 +120,7 @@ const settingsSchema = new mongoose.Schema(
     socialLinks: { type: mongoose.Schema.Types.Mixed, default: {} },
     defaultSeo: { type: mongoose.Schema.Types.Mixed, default: {} },
     headerMenu: { type: [headerMenuItemSchema], default: [] },
+    headerFavicon: { type: String, trim: true, default: "" },
     headerCartHref: { type: String, trim: true, default: "/store" },
     headerAccountHref: { type: String, trim: true, default: "/my-account" },
     footerLogoUrl: { type: String, default: "" },
@@ -147,6 +159,9 @@ const settingsSchema = new mongoose.Schema(
     sharedBusinessTitlePrefix: { type: String, trim: true, default: "" },
     sharedBusinessTitleHighlight: { type: String, trim: true, default: "" },
     sharedBusinessFeatures: { type: [businessFeatureSchema], default: [] },
+    sharedBlogHighlightsEnabled: { type: Boolean, default: true },
+    sharedBlogHighlightsTitle: { type: String, trim: true, default: "" },
+    sharedBlogHighlightsItems: { type: [blogHighlightItemSchema], default: [] },
     sharedHappyCustomersTitle: { type: String, trim: true, default: "" },
     sharedHappyCustomersProfileUrl: { type: String, trim: true, default: "" },
     checkoutCodConfirmationFee: { type: Number, min: 0, default: 100 },

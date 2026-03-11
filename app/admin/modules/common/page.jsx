@@ -71,6 +71,29 @@ function toPayloadBusinessFeatures(items) {
   }));
 }
 
+function toEditableBlogHighlightItems(items) {
+  if (!Array.isArray(items)) {
+    return [];
+  }
+
+  return items.map((item) => ({
+    id: createClientId("blog-highlight"),
+    title: item?.title || "",
+    image: item?.image || "",
+    alt: item?.alt || "",
+    description: item?.description || "",
+  }));
+}
+
+function toPayloadBlogHighlightItems(items) {
+  return items.map((item) => ({
+    title: item.title,
+    image: item.image,
+    alt: item.alt,
+    description: item.description,
+  }));
+}
+
 const INITIAL_FORM = {
   shopByBrandTitle: "Shop By Brand",
   shopByBrandItems: [],
@@ -83,7 +106,32 @@ const INITIAL_FORM = {
   businessTitlePrefix: "Looking For Refurbished Laptops",
   businessTitleHighlight: "For Your Business?",
   businessFeatures: [],
+  blogHighlightsEnabled: true,
+  blogHighlightsTitle: "Product Highlights",
+  blogHighlightsItems: [],
 };
+
+function ImagePreview({ src = "", alt = "Preview", label = "Image Preview" }) {
+  const safeSrc = String(src || "").trim();
+
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <div className="mt-2 flex h-24 w-full items-center justify-center rounded-md border border-slate-200 bg-slate-50">
+        {safeSrc ? (
+          <img
+            src={safeSrc}
+            alt={alt || "Preview image"}
+            className="max-h-full max-w-full object-contain"
+            loading="lazy"
+          />
+        ) : (
+          <span className="text-xs text-slate-400">No image selected</span>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function AdminCommonModulesPage() {
   const [form, setForm] = useState(INITIAL_FORM);
@@ -98,6 +146,10 @@ export default function AdminCommonModulesPage() {
   const hasBusinessFeatures = useMemo(
     () => form.businessFeatures.length > 0,
     [form.businessFeatures.length],
+  );
+  const hasBlogHighlights = useMemo(
+    () => form.blogHighlightsItems.length > 0,
+    [form.blogHighlightsItems.length],
   );
 
   async function loadSettings() {
@@ -129,6 +181,9 @@ export default function AdminCommonModulesPage() {
         businessTitlePrefix: settings.businessTitlePrefix || "Looking For Refurbished Laptops",
         businessTitleHighlight: settings.businessTitleHighlight || "For Your Business?",
         businessFeatures: toEditableBusinessFeatures(settings.businessFeatures),
+        blogHighlightsEnabled: settings.blogHighlightsEnabled !== false,
+        blogHighlightsTitle: settings.blogHighlightsTitle || "Product Highlights",
+        blogHighlightsItems: toEditableBlogHighlightItems(settings.blogHighlightsItems),
       });
     } catch {
       setError("Failed to load common module settings.");
@@ -281,6 +336,58 @@ export default function AdminCommonModulesPage() {
     }));
   }
 
+  function addBlogHighlightItem() {
+    setForm((previous) => ({
+      ...previous,
+      blogHighlightsItems: [
+        ...previous.blogHighlightsItems,
+        { id: createClientId("blog-highlight"), title: "", image: "", alt: "", description: "" },
+      ],
+    }));
+  }
+
+  function updateBlogHighlightItem(itemId, key, value) {
+    setForm((previous) => ({
+      ...previous,
+      blogHighlightsItems: previous.blogHighlightsItems.map((item) =>
+        item.id === itemId ? { ...item, [key]: value } : item,
+      ),
+    }));
+  }
+
+  function removeBlogHighlightItem(itemId) {
+    setForm((previous) => ({
+      ...previous,
+      blogHighlightsItems: previous.blogHighlightsItems.filter((item) => item.id !== itemId),
+    }));
+  }
+
+  async function handleBlogHighlightImageUpload(itemId, event) {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    setUploadingKey(`blog-highlight-${itemId}`);
+    setError("");
+    setSuccessMessage("");
+
+    const result = await uploadImage(file, "home-modules");
+    if (result.error) {
+      setError(result.error);
+    } else {
+      setForm((previous) => ({
+        ...previous,
+        blogHighlightsItems: previous.blogHighlightsItems.map((item) =>
+          item.id === itemId ? { ...item, image: result.url } : item,
+        ),
+      }));
+    }
+
+    setUploadingKey("");
+    event.target.value = "";
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     setSaving(true);
@@ -291,7 +398,7 @@ export default function AdminCommonModulesPage() {
       const response = await fetch("/api/admin/settings/shared-modules", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+          body: JSON.stringify({
           shopByBrandTitle: form.shopByBrandTitle,
           shopByBrandItems: toPayloadBrandItems(form.shopByBrandItems),
           shopByPriceTitle: form.shopByPriceTitle,
@@ -300,11 +407,14 @@ export default function AdminCommonModulesPage() {
           googleReviewsSubtitle: form.googleReviewsSubtitle,
           googleReviewsSourceUrl: form.googleReviewsSourceUrl,
           googleReviewsWriteReviewUrl: form.googleReviewsWriteReviewUrl,
-          businessTitlePrefix: form.businessTitlePrefix,
-          businessTitleHighlight: form.businessTitleHighlight,
-          businessFeatures: toPayloadBusinessFeatures(form.businessFeatures),
-        }),
-      });
+            businessTitlePrefix: form.businessTitlePrefix,
+            businessTitleHighlight: form.businessTitleHighlight,
+            businessFeatures: toPayloadBusinessFeatures(form.businessFeatures),
+            blogHighlightsEnabled: form.blogHighlightsEnabled,
+            blogHighlightsTitle: form.blogHighlightsTitle,
+            blogHighlightsItems: toPayloadBlogHighlightItems(form.blogHighlightsItems),
+          }),
+        });
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
@@ -398,6 +508,13 @@ export default function AdminCommonModulesPage() {
                         placeholder="Image alt text"
                         className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
                       />
+                      <div className="md:col-span-2">
+                        <ImagePreview
+                          src={item.image}
+                          alt={item.alt || item.title || "Brand image preview"}
+                          label="Brand Image Preview"
+                        />
+                      </div>
                     </div>
 
                     <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -529,6 +646,13 @@ export default function AdminCommonModulesPage() {
                 placeholder="Write review URL override (optional)"
                 className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
               />
+              <div className="md:col-span-2">
+                <ImagePreview
+                  src={form.googleReviewsLogoUrl}
+                  alt="Google reviews logo preview"
+                  label="Google Reviews Logo Preview"
+                />
+              </div>
             </div>
           </section>
 
@@ -598,6 +722,118 @@ export default function AdminCommonModulesPage() {
                       placeholder="Feature description"
                       className="mt-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
                     />
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900">Blog Highlights (Above Comments)</h2>
+              <button
+                type="button"
+                onClick={addBlogHighlightItem}
+                className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                Add Highlight Card
+              </button>
+            </div>
+
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={Boolean(form.blogHighlightsEnabled)}
+                onChange={(event) =>
+                  setForm((previous) => ({
+                    ...previous,
+                    blogHighlightsEnabled: event.target.checked,
+                  }))
+                }
+                className="h-4 w-4 rounded border-slate-300"
+              />
+              Show this section on blog details
+            </label>
+
+            <input
+              type="text"
+              value={form.blogHighlightsTitle}
+              onChange={(event) =>
+                setForm((previous) => ({ ...previous, blogHighlightsTitle: event.target.value }))
+              }
+              placeholder="Section title"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
+            />
+
+            {!hasBlogHighlights ? (
+              <p className="text-sm text-slate-600">No blog highlight cards added.</p>
+            ) : (
+              <div className="space-y-3">
+                {form.blogHighlightsItems.map((item, index) => (
+                  <div key={item.id} className="rounded-lg border border-slate-200 bg-white p-3">
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <input
+                        type="text"
+                        value={item.title}
+                        onChange={(event) =>
+                          updateBlogHighlightItem(item.id, "title", event.target.value)
+                        }
+                        placeholder={`Highlight #${index + 1} title`}
+                        className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                      />
+                      <input
+                        type="text"
+                        value={item.image}
+                        onChange={(event) =>
+                          updateBlogHighlightItem(item.id, "image", event.target.value)
+                        }
+                        placeholder="Image URL"
+                        className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                      />
+                      <input
+                        type="text"
+                        value={item.alt}
+                        onChange={(event) => updateBlogHighlightItem(item.id, "alt", event.target.value)}
+                        placeholder="Image alt text"
+                        className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                      />
+                      <input
+                        type="text"
+                        value={item.description}
+                        onChange={(event) =>
+                          updateBlogHighlightItem(item.id, "description", event.target.value)
+                        }
+                        placeholder="Description (optional)"
+                        className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                      />
+                      <div className="md:col-span-2">
+                        <ImagePreview
+                          src={item.image}
+                          alt={item.alt || item.title || "Blog highlight image preview"}
+                          label="Blog Highlight Image Preview"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(event) => handleBlogHighlightImageUpload(item.id, event)}
+                        disabled={uploadingKey === `blog-highlight-${item.id}`}
+                        className="block cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeBlogHighlightItem(item.id)}
+                        className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                      >
+                        Remove
+                      </button>
+                      <span className="text-xs text-slate-500">
+                        {uploadingKey === `blog-highlight-${item.id}` ? "Uploading..." : ""}
+                      </span>
+                    </div>
                   </div>
                 ))}
               </div>

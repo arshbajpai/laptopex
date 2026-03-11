@@ -4,7 +4,7 @@ export default function SectionHeading({
   align = "center",
   titleClassName = "",
   showUnderline = true,
-  underlineClassName = "mt-4 h-[6px] w-[280px] max-w-[70%] bg-black md:w-[320px]",
+  underlineClassName = "lp-section-underline",
   wrapperClassName = "",
 }) {
   const isCenter = align === "center";

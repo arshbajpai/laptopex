@@ -43,6 +43,7 @@ function toPayloadMenu(menu) {
 
 const INITIAL_FORM = {
   logoUrl: "",
+  faviconUrl: "",
   cartHref: "/checkout",
   accountHref: "/my-account",
   menu: [],
@@ -53,6 +54,7 @@ export default function AdminHeaderModulePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [uploadingFavicon, setUploadingFavicon] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
@@ -77,6 +79,7 @@ export default function AdminHeaderModulePage() {
       const settings = data?.settings || {};
       setForm({
         logoUrl: settings.logoUrl || "",
+        faviconUrl: settings.faviconUrl || "",
         cartHref: settings.cartHref || "/checkout",
         accountHref: settings.accountHref || "/my-account",
         menu: toEditableMenu(settings.menu),
@@ -192,6 +195,41 @@ export default function AdminHeaderModulePage() {
     }
   }
 
+  async function handleFaviconUpload(event) {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    setUploadingFavicon(true);
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("folder", "branding");
+
+      const response = await fetch("/api/admin/uploads", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || !data?.success || !data?.file?.url) {
+        setError(data?.message || "Failed to upload favicon.");
+        return;
+      }
+
+      setForm((previous) => ({ ...previous, faviconUrl: data.file.url }));
+    } catch {
+      setError("Failed to upload favicon.");
+    } finally {
+      setUploadingFavicon(false);
+      event.target.value = "";
+    }
+  }
+
   function validateForm() {
     if (!form.logoUrl.trim()) {
       return "Logo URL is required.";
@@ -239,6 +277,7 @@ export default function AdminHeaderModulePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           logoUrl: form.logoUrl,
+          faviconUrl: form.faviconUrl,
           cartHref: form.cartHref,
           accountHref: form.accountHref,
           menu: toPayloadMenu(form.menu),
@@ -254,6 +293,7 @@ export default function AdminHeaderModulePage() {
       const settings = data?.settings || {};
       setForm({
         logoUrl: settings.logoUrl || form.logoUrl,
+        faviconUrl: settings.faviconUrl || form.faviconUrl,
         cartHref: settings.cartHref || form.cartHref,
         accountHref: settings.accountHref || form.accountHref,
         menu: toEditableMenu(settings.menu),
@@ -325,6 +365,49 @@ export default function AdminHeaderModulePage() {
                 height={40}
                 unoptimized
                 className="mt-2 h-10 w-auto object-contain"
+              />
+            </div>
+          ) : null}
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Favicon URL</label>
+              <input
+                type="text"
+                value={form.faviconUrl}
+                onChange={(event) =>
+                  setForm((previous) => ({ ...previous, faviconUrl: event.target.value }))
+                }
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                placeholder="https://..."
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Upload Favicon</label>
+              <input
+                type="file"
+                accept="image/x-icon,image/png,image/webp,image/svg+xml,image/*"
+                onChange={handleFaviconUpload}
+                disabled={uploadingFavicon}
+                className="block w-full cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                {uploadingFavicon ? "Uploading favicon..." : "Upload favicon and URL will auto-fill."}
+              </p>
+            </div>
+          </div>
+
+          {form.faviconUrl ? (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Favicon Preview</p>
+              <Image
+                src={form.faviconUrl}
+                alt="Header favicon preview"
+                width={40}
+                height={40}
+                unoptimized
+                className="mt-2 h-10 w-10 rounded-md object-contain"
               />
             </div>
           ) : null}

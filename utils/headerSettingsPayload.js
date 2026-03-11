@@ -17,6 +17,23 @@ function normalizeHref(value) {
   return `/${href.replace(/^\/+/, "")}`;
 }
 
+function normalizeUrl(value) {
+  const input = normalizeText(value);
+  if (!input) {
+    return "";
+  }
+
+  if (/^https?:\/\//i.test(input) || input.startsWith("/")) {
+    return input;
+  }
+
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(input)) {
+    return `https://${input}`;
+  }
+
+  return "";
+}
+
 function normalizeMenuChildren(items) {
   if (!Array.isArray(items)) {
     return [];
@@ -66,6 +83,7 @@ function normalizeMenuItems(items) {
 
 export function buildHeaderSettingsPayload(body) {
   const logoUrl = normalizeText(body?.logoUrl);
+  const faviconUrl = normalizeUrl(body?.faviconUrl);
   const menu = normalizeMenuItems(body?.menu);
   const cartHref = normalizeHref(body?.cartHref);
   const accountHref = normalizeHref(body?.accountHref);
@@ -81,6 +99,7 @@ export function buildHeaderSettingsPayload(body) {
   return {
     value: {
       logo: logoUrl,
+      headerFavicon: faviconUrl || DEFAULT_HEADER_SETTINGS.faviconUrl,
       headerMenu: menu,
       headerCartHref: cartHref || DEFAULT_HEADER_SETTINGS.cartHref,
       headerAccountHref: accountHref || DEFAULT_HEADER_SETTINGS.accountHref,
@@ -90,6 +109,8 @@ export function buildHeaderSettingsPayload(body) {
 
 export function toPublicHeaderSettings(settingsDoc) {
   const logoUrl = normalizeText(settingsDoc?.logo) || DEFAULT_HEADER_SETTINGS.logoUrl;
+  const faviconUrl =
+    normalizeUrl(settingsDoc?.headerFavicon) || DEFAULT_HEADER_SETTINGS.faviconUrl;
   const menu = normalizeMenuItems(settingsDoc?.headerMenu);
   const cartHref = normalizeHref(settingsDoc?.headerCartHref) || DEFAULT_HEADER_SETTINGS.cartHref;
   const accountHref =
@@ -97,6 +118,7 @@ export function toPublicHeaderSettings(settingsDoc) {
 
   return {
     logoUrl,
+    faviconUrl,
     menu: menu.length > 0 ? menu : DEFAULT_HEADER_SETTINGS.menu,
     cartHref,
     accountHref,

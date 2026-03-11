@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import { resolveCanonicalUrl } from "@/utils/seo";
+import { generateAboutSchema } from "@/utils/aboutStructuredData";
 import connectToDatabase from "@/lib/mongodb";
 import Settings from "@/models/Settings";
 import { isAdminRequestFromCookieStore } from "@/utils/cityPageAccess";
@@ -22,9 +23,15 @@ async function getAboutPageForRender() {
     await connectToDatabase();
     const settings = await Settings.findOne({}).sort({ updatedAt: -1 }).lean();
     const isAdmin = isAdminRequestFromCookieStore(cookies());
-    return resolveAboutPageDataFromSettings(settings, { isAdmin });
+    return {
+      ...resolveAboutPageDataFromSettings(settings, { isAdmin }),
+      settings,
+    };
   } catch {
-    return resolveAboutPageDataFromSettings(null, { isAdmin: false });
+    return {
+      ...resolveAboutPageDataFromSettings(null, { isAdmin: false }),
+      settings: null,
+    };
   }
 }
 
@@ -56,7 +63,25 @@ function toList(value) {
 export default async function AboutUsPage() {
   const resolved = await getAboutPageForRender();
   const aboutPage = resolved?.page || {};
+  const settings = resolved?.settings || null;
   const content = aboutPage?.content || {};
+  const seo = aboutPage?.seo || {};
+  const canonicalUrl = resolveCanonicalUrl({
+    canonical: seo?.canonical,
+    pathname: "/aboutus",
+  });
+  const aboutSchema = generateAboutSchema({
+    organizationName: settings?.siteName,
+    logoUrl: settings?.logo,
+    socialLinks: settings?.socialLinks,
+    supportPhone: settings?.footerSupportPhone || settings?.phone,
+    pageUrl: canonicalUrl,
+    pageName: "About LaptopEx",
+    pageHeadline: "About LaptopEx",
+    pageDescription:
+      seo?.metaDescription ||
+      "Learn about LaptopEx, a trusted provider of refurbished business laptops across India with warranty, quality assurance and customer support.",
+  });
 
   const hero = content?.hero || {};
   const story = content?.story || {};
@@ -70,6 +95,11 @@ export default async function AboutUsPage() {
 
   return (
     <>
+      <script
+        id="laptopex-about-schema"
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(aboutSchema) }}
+      />
       <WebsiteHeader />
 
       <main className={`${inter.className} bg-[#f6f7f9] pt-[64px] text-slate-900`}>

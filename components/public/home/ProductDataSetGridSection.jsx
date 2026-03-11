@@ -167,7 +167,6 @@ export default async function ProductDataSetGridSection({
           as="h2"
           align="center"
           titleClassName="text-center text-[26px] font-bold leading-tight text-black md:text-[30px]"
-          underlineClassName="mt-4 h-[6px] w-[280px] max-w-[70%] bg-black md:w-[320px]"
         />
         {description ? (
           inlineEnabled && descriptionInline?.path ? (
@@ -208,14 +207,14 @@ export default async function ProductDataSetGridSection({
                 >
                   <Link href={`/product/${product.slug}`} className="block">
                     {primaryImage ? (
-                      <div className="relative mx-auto h-[180px] w-full max-w-[230px] overflow-hidden rounded-[6px] bg-white">
+                      <div className="relative mx-auto h-[228px] w-full max-w-[270px] overflow-hidden rounded-[6px] bg-white sm:h-[190px] sm:max-w-[235px] lg:h-[210px] lg:max-w-[245px]">
                         <Image
                           src={primaryImage}
                           alt={product.title}
                           fill
-                          sizes="230px"
+                          sizes="(max-width: 640px) 270px, (max-width: 1024px) 235px, 245px"
                           unoptimized
-                          className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-300 ${
+                          className={`absolute inset-0 h-full w-full object-contain transition-all duration-300 scale-[1.13] sm:scale-100 ${
                             hasHoverImage ? "group-hover:opacity-0" : ""
                           }`}
                         />
@@ -224,14 +223,14 @@ export default async function ProductDataSetGridSection({
                             src={secondaryImage}
                             alt={`${product.title} alternate image`}
                             fill
-                            sizes="230px"
+                            sizes="(max-width: 640px) 270px, (max-width: 1024px) 235px, 245px"
                             unoptimized
-                            className="absolute inset-0 h-full w-full object-contain opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+                            className="absolute inset-0 h-full w-full object-contain opacity-0 transition-all duration-300 group-hover:opacity-100 scale-[1.13] sm:scale-100"
                           />
                         ) : null}
                       </div>
                     ) : (
-                      <div className="mx-auto h-[180px] w-full max-w-[230px] rounded bg-slate-100" />
+                      <div className="mx-auto h-[228px] w-full max-w-[270px] rounded bg-slate-100 sm:h-[190px] sm:max-w-[235px] lg:h-[210px] lg:max-w-[245px]" />
                     )}
                   </Link>
 

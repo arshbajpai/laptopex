@@ -1,14 +1,86 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+
+const DEFAULT_INTEGRATIONS = Object.freeze({
+  googleTagManagerId: "",
+  googleAnalyticsId: "",
+  googleAdsId: "",
+  facebookPixelId: "",
+  microsoftClarityId: "",
+  googleSearchConsoleVerification: "",
+  googleMerchantVerification: "",
+  bingSiteVerification: "",
+  facebookDomainVerification: "",
+  recaptchaSiteKey: "",
+  customScriptUrls: [],
+  customInlineHeadScript: "",
+  customInlineBodyScript: "",
+});
+
+function normalizeText(value) {
+  return String(value || "").trim();
+}
+
+function normalizeScriptUrls(value) {
+  return Array.from(
+    new Set(
+      String(value || "")
+        .split(/\r?\n|,/)
+        .map((item) => item.trim())
+        .filter(Boolean),
+    ),
+  );
+}
+
+function InputField({ label, value, onChange, placeholder, disabled = false }) {
+  return (
+    <label className="space-y-1">
+      <span className="block text-sm font-medium text-slate-700">{label}</span>
+      <input
+        type="text"
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        disabled={disabled}
+        className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:cursor-not-allowed disabled:opacity-60"
+      />
+    </label>
+  );
+}
 
 export default function AdminSeoPage() {
   const [robotsContent, setRobotsContent] = useState("");
+  const [integrations, setIntegrations] = useState(DEFAULT_INTEGRATIONS);
+  const [scriptUrlsText, setScriptUrlsText] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const disabled = loading || saving || importing;
+
+  const hasAnyIntegrationValue = useMemo(() => {
+    return (
+      Boolean(
+        normalizeText(integrations.googleTagManagerId) ||
+          normalizeText(integrations.googleAnalyticsId) ||
+          normalizeText(integrations.googleAdsId) ||
+          normalizeText(integrations.facebookPixelId) ||
+          normalizeText(integrations.microsoftClarityId) ||
+          normalizeText(integrations.googleSearchConsoleVerification) ||
+          normalizeText(integrations.googleMerchantVerification) ||
+          normalizeText(integrations.bingSiteVerification) ||
+          normalizeText(integrations.facebookDomainVerification) ||
+          normalizeText(integrations.recaptchaSiteKey),
+      ) ||
+      integrations.customScriptUrls.length > 0 ||
+      normalizeText(integrations.customInlineHeadScript) ||
+      normalizeText(integrations.customInlineBodyScript)
+    );
+  }, [integrations]);
 
   useEffect(() => {
     let cancelled = false;
@@ -32,7 +104,15 @@ export default function AdminSeoPage() {
         }
 
         if (!cancelled) {
+          const nextIntegrations = {
+            ...DEFAULT_INTEGRATIONS,
+            ...(data?.settings?.integrations && typeof data.settings.integrations === "object"
+              ? data.settings.integrations
+              : {}),
+          };
           setRobotsContent(data?.settings?.robotsContent || "");
+          setIntegrations(nextIntegrations);
+          setScriptUrlsText((nextIntegrations.customScriptUrls || []).join("\n"));
         }
       } catch {
         if (!cancelled) {
@@ -52,6 +132,50 @@ export default function AdminSeoPage() {
     };
   }, []);
 
+  function setIntegrationField(key, value) {
+    setIntegrations((previous) => ({
+      ...previous,
+      [key]: value,
+    }));
+  }
+
+  async function handleImportLive() {
+    if (importing) {
+      return;
+    }
+
+    setImporting(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const response = await fetch("/api/admin/seo/import-live", {
+        method: "POST",
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        setError(data?.message || "Failed to import settings from live site.");
+        return;
+      }
+
+      const nextIntegrations = {
+        ...DEFAULT_INTEGRATIONS,
+        ...(data?.settings?.integrations && typeof data.settings.integrations === "object"
+          ? data.settings.integrations
+          : {}),
+      };
+
+      setIntegrations(nextIntegrations);
+      setScriptUrlsText((nextIntegrations.customScriptUrls || []).join("\n"));
+      setSuccess(data?.message || "Live SEO integrations imported.");
+    } catch {
+      setError("Failed to import settings from live site.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   async function handleSave(event) {
     event.preventDefault();
     setSaving(true);
@@ -59,10 +183,18 @@ export default function AdminSeoPage() {
     setSuccess("");
 
     try {
+      const payload = {
+        robotsContent,
+        integrations: {
+          ...integrations,
+          customScriptUrls: normalizeScriptUrls(scriptUrlsText),
+        },
+      };
+
       const response = await fetch("/api/admin/seo", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ robotsContent }),
+        body: JSON.stringify(payload),
       });
 
       const data = await response.json().catch(() => ({}));
@@ -71,7 +203,15 @@ export default function AdminSeoPage() {
         return;
       }
 
-      setSuccess("robots.txt content saved successfully.");
+      const nextIntegrations = {
+        ...DEFAULT_INTEGRATIONS,
+        ...(data?.settings?.integrations && typeof data.settings.integrations === "object"
+          ? data.settings.integrations
+          : {}),
+      };
+      setIntegrations(nextIntegrations);
+      setScriptUrlsText((nextIntegrations.customScriptUrls || []).join("\n"));
+      setSuccess("SEO settings saved successfully.");
     } catch {
       setError("Failed to save SEO settings.");
     } finally {
@@ -82,7 +222,12 @@ export default function AdminSeoPage() {
   return (
     <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-slate-900">SEO Management</h1>
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900">SEO Management</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Manage robots.txt, analytics tags, ad pixels and verification tokens.
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/admin/seo/redirects"
@@ -110,31 +255,177 @@ export default function AdminSeoPage() {
         </p>
       ) : null}
 
-      <form
-        onSubmit={handleSave}
-        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-      >
-        <label className="mb-2 block text-sm font-medium text-slate-700">
-          robots.txt content
-        </label>
-        <textarea
-          rows={18}
-          value={robotsContent}
-          onChange={(event) => setRobotsContent(event.target.value)}
-          disabled={loading || saving}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2.5 font-mono text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:cursor-not-allowed disabled:opacity-60"
-        />
+      <form onSubmit={handleSave} className="space-y-5">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">Tracking + Verification</h2>
+              <p className="text-sm text-slate-600">
+                Import IDs from live WordPress and control all third-party scripts from one place.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleImportLive}
+              disabled={disabled}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {importing ? "Importing..." : "Import From Live Site"}
+            </button>
+          </div>
 
-        <div className="mt-4">
-          <button
-            type="submit"
-            disabled={loading || saving}
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {saving ? "Saving..." : "Save"}
-          </button>
+          <div className="grid gap-4 md:grid-cols-2">
+            <InputField
+              label="Google Tag Manager ID"
+              value={integrations.googleTagManagerId}
+              onChange={(event) => setIntegrationField("googleTagManagerId", event.target.value)}
+              placeholder="GTM-XXXXXXX"
+              disabled={disabled}
+            />
+            <InputField
+              label="Google Analytics Measurement ID"
+              value={integrations.googleAnalyticsId}
+              onChange={(event) => setIntegrationField("googleAnalyticsId", event.target.value)}
+              placeholder="G-XXXXXXXXXX"
+              disabled={disabled}
+            />
+            <InputField
+              label="Google Ads ID"
+              value={integrations.googleAdsId}
+              onChange={(event) => setIntegrationField("googleAdsId", event.target.value)}
+              placeholder="AW-XXXXXXXXX"
+              disabled={disabled}
+            />
+            <InputField
+              label="Facebook Pixel ID"
+              value={integrations.facebookPixelId}
+              onChange={(event) => setIntegrationField("facebookPixelId", event.target.value)}
+              placeholder="123456789012345"
+              disabled={disabled}
+            />
+            <InputField
+              label="Microsoft Clarity ID"
+              value={integrations.microsoftClarityId}
+              onChange={(event) => setIntegrationField("microsoftClarityId", event.target.value)}
+              placeholder="elcpr2fso6"
+              disabled={disabled}
+            />
+            <InputField
+              label="reCAPTCHA Site Key"
+              value={integrations.recaptchaSiteKey}
+              onChange={(event) => setIntegrationField("recaptchaSiteKey", event.target.value)}
+              placeholder="6LXXXXXXXXXXXXXX"
+              disabled={disabled}
+            />
+            <InputField
+              label="Search Console Verification"
+              value={integrations.googleSearchConsoleVerification}
+              onChange={(event) =>
+                setIntegrationField("googleSearchConsoleVerification", event.target.value)
+              }
+              placeholder="google-site-verification token"
+              disabled={disabled}
+            />
+            <InputField
+              label="Google Merchant Verification"
+              value={integrations.googleMerchantVerification}
+              onChange={(event) => setIntegrationField("googleMerchantVerification", event.target.value)}
+              placeholder="google-site-verification token"
+              disabled={disabled}
+            />
+            <InputField
+              label="Bing Verification"
+              value={integrations.bingSiteVerification}
+              onChange={(event) => setIntegrationField("bingSiteVerification", event.target.value)}
+              placeholder="msvalidate.01 token"
+              disabled={disabled}
+            />
+            <InputField
+              label="Facebook Domain Verification"
+              value={integrations.facebookDomainVerification}
+              onChange={(event) =>
+                setIntegrationField("facebookDomainVerification", event.target.value)
+              }
+              placeholder="facebook-domain-verification token"
+              disabled={disabled}
+            />
+          </div>
+
+          <div className="mt-4 space-y-4">
+            <label className="block space-y-1">
+              <span className="text-sm font-medium text-slate-700">
+                Additional Third-Party Script URLs (one per line)
+              </span>
+              <textarea
+                rows={4}
+                value={scriptUrlsText}
+                onChange={(event) => setScriptUrlsText(event.target.value)}
+                disabled={disabled}
+                placeholder="https://cdn.trustindex.io/loader.js"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 font-mono text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:cursor-not-allowed disabled:opacity-60"
+              />
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-sm font-medium text-slate-700">
+                Custom Head Inline Script (optional)
+              </span>
+              <textarea
+                rows={4}
+                value={integrations.customInlineHeadScript}
+                onChange={(event) => setIntegrationField("customInlineHeadScript", event.target.value)}
+                disabled={disabled}
+                placeholder="window.dataLayer = window.dataLayer || [];"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 font-mono text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:cursor-not-allowed disabled:opacity-60"
+              />
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-sm font-medium text-slate-700">
+                Custom Body Inline Script (optional)
+              </span>
+              <textarea
+                rows={4}
+                value={integrations.customInlineBodyScript}
+                onChange={(event) => setIntegrationField("customInlineBodyScript", event.target.value)}
+                disabled={disabled}
+                placeholder="console.log('custom tracking loaded');"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 font-mono text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:cursor-not-allowed disabled:opacity-60"
+              />
+            </label>
+          </div>
+
+          <p className="mt-3 text-xs text-slate-500">
+            {hasAnyIntegrationValue
+              ? "Tracking scripts are configured and will be loaded on frontend pages."
+              : "No tracking scripts are configured yet."}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <label className="mb-2 block text-sm font-medium text-slate-700">
+            robots.txt content
+          </label>
+          <textarea
+            rows={16}
+            value={robotsContent}
+            onChange={(event) => setRobotsContent(event.target.value)}
+            disabled={disabled}
+            className="w-full rounded-lg border border-slate-300 px-3 py-2.5 font-mono text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:cursor-not-allowed disabled:opacity-60"
+          />
+
+          <div className="mt-4">
+            <button
+              type="submit"
+              disabled={disabled}
+              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {saving ? "Saving..." : "Save SEO Settings"}
+            </button>
+          </div>
         </div>
       </form>
     </section>
   );
 }
+

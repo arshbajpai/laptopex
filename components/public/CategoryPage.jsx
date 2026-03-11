@@ -2,6 +2,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { fetchFromApi } from "@/utils/serverApi";
 import { getProductWarrantyLabel } from "@/utils/productWarranty";
+import {
+  generateCategorySchema,
+  generateSchemaScript,
+  generateStoreSchema,
+} from "@/utils/listingStructuredData";
+import MobileFilterDrawer from "@/components/public/category/MobileFilterDrawer";
 
 const PAGE_SIZE = 12;
 
@@ -79,6 +85,36 @@ function buildListUrl(basePath, filters) {
 
   const query = params.toString();
   return query ? `${basePath}?${query}` : basePath;
+}
+
+function buildQueryStringFromSearchParams(searchParams) {
+  const params = new URLSearchParams();
+  if (!searchParams || typeof searchParams !== "object") {
+    return "";
+  }
+
+  Object.entries(searchParams).forEach(([key, rawValue]) => {
+    if (!key) {
+      return;
+    }
+
+    if (Array.isArray(rawValue)) {
+      rawValue.forEach((item) => {
+        const value = typeof item === "string" ? item.trim() : "";
+        if (value) {
+          params.append(key, value);
+        }
+      });
+      return;
+    }
+
+    const value = typeof rawValue === "string" ? rawValue.trim() : "";
+    if (value) {
+      params.set(key, value);
+    }
+  });
+
+  return params.toString();
 }
 
 function normalizeFacetOptions(items, selectedValue) {
@@ -248,6 +284,7 @@ export default async function CategoryPage({
   const priceRange = facets?.priceRange || { min: 0, max: 0 };
 
   const dynamicFilterMap = new Map(dynamicAttributeFilters.map((item) => [item.code, item.value]));
+  const dynamicSelections = Object.fromEntries(dynamicFilterMap.entries());
   const chipFilters = {
     ...filters,
     dynamicAttributes: dynamicAttributeFilters.map((item) => {
@@ -279,9 +316,30 @@ export default async function CategoryPage({
   const activeFilterChips = getActiveFilterChips(chipFilters);
   const heroTitle = getCategoryHeroTitle({ category, titleOverride });
   const heroDescription = getCategoryHeroDescription({ category, descriptionOverride });
+  const visibleProductUrls = products
+    .map((item) => (item?.slug ? `/product/${item.slug}` : ""))
+    .filter(Boolean);
+  const currentQueryString = buildQueryStringFromSearchParams(searchParams);
+  const currentPageUrl = currentQueryString ? `${basePath}?${currentQueryString}` : basePath;
+  const isStorePage = !category && basePath === "/store";
+  const pageSchema = isStorePage
+    ? generateStoreSchema({
+        url: currentPageUrl,
+        path: basePath,
+        products: visibleProductUrls,
+      })
+    : generateCategorySchema({
+        url: currentPageUrl,
+        path: slug ? `/${slug}` : basePath,
+        slug,
+        title: heroTitle,
+        description: heroDescription,
+        products: visibleProductUrls,
+      });
 
   return (
     <main className="mx-auto max-w-[1200px] space-y-7 px-4 pb-12 pt-24 md:pt-28">
+      {generateSchemaScript(pageSchema, isStorePage ? "laptopex-store-schema" : `laptopex-category-schema-${slug || "store"}`)}
       <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
         <div className="grid items-stretch gap-0 md:grid-cols-[300px_1fr]">
           <div className="relative flex items-center justify-center border-b border-slate-200 bg-slate-50 p-6 md:border-b-0 md:border-r">
@@ -331,7 +389,18 @@ export default async function CategoryPage({
       </section>
 
       <section className="grid gap-6 lg:grid-cols-[300px_1fr]">
-        <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:sticky lg:top-24">
+        <MobileFilterDrawer
+          basePath={basePath}
+          filters={filters}
+          sortOptions={SORT_OPTIONS}
+          facetBrands={facetBrands}
+          facetAttributeFilters={facetAttributeFilters}
+          dynamicSelections={dynamicSelections}
+          priceRange={priceRange}
+          activeFilterCount={activeFilterChips.length}
+        />
+
+        <aside className="hidden h-fit rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:sticky lg:top-24 lg:block">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-700">Filters</h2>
           <form method="GET" action={basePath} className="mt-4 space-y-4">
             <div>
@@ -456,14 +525,14 @@ export default async function CategoryPage({
                   >
                     <Link href={productHref} className="block">
                       {primaryImage ? (
-                        <div className="relative mx-auto h-[210px] w-full max-w-[250px] overflow-hidden rounded-[6px] bg-white">
+                        <div className="relative mx-auto h-[238px] w-full max-w-[278px] overflow-hidden rounded-[6px] bg-white sm:h-[212px] sm:max-w-[252px]">
                           <Image
                             src={primaryImage}
                             alt={product.title}
                             fill
-                            sizes="250px"
+                            sizes="(max-width: 640px) 278px, 252px"
                             unoptimized
-                            className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-300 ${
+                            className={`absolute inset-0 h-full w-full object-contain transition-all duration-300 scale-[1.12] sm:scale-100 ${
                               hasHoverImage ? "group-hover:opacity-0" : ""
                             }`}
                           />
@@ -472,14 +541,14 @@ export default async function CategoryPage({
                               src={secondaryImage}
                               alt={`${product.title} alternate image`}
                               fill
-                              sizes="250px"
+                              sizes="(max-width: 640px) 278px, 252px"
                               unoptimized
-                              className="absolute inset-0 h-full w-full object-contain opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+                              className="absolute inset-0 h-full w-full object-contain opacity-0 transition-all duration-300 group-hover:opacity-100 scale-[1.12] sm:scale-100"
                             />
                           ) : null}
                         </div>
                       ) : (
-                        <div className="mx-auto h-[210px] w-full max-w-[250px] rounded bg-slate-100" />
+                        <div className="mx-auto h-[238px] w-full max-w-[278px] rounded bg-slate-100 sm:h-[212px] sm:max-w-[252px]" />
                       )}
                     </Link>
 

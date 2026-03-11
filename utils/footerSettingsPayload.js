@@ -29,6 +29,23 @@ function normalizeHref(value) {
   return `/${href.replace(/^\/+/, "")}`;
 }
 
+function normalizeUrl(value) {
+  const input = normalizeText(value);
+  if (!input) {
+    return "";
+  }
+
+  if (/^https?:\/\//i.test(input)) {
+    return input;
+  }
+
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(input)) {
+    return `https://${input}`;
+  }
+
+  return "";
+}
+
 function normalizeLinkItems(items) {
   if (!Array.isArray(items)) {
     return [];
@@ -76,12 +93,13 @@ function normalizeOfficeBlocks(blocks) {
     .map((block) => {
       const title = normalizeText(block?.title);
       const address = normalizeText(block?.address);
+      const mapLink = normalizeUrl(block?.mapLink);
 
       if (!title || !address) {
         return null;
       }
 
-      return { title, address };
+      return { title, address, mapLink };
     })
     .filter(Boolean);
 }

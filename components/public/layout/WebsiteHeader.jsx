@@ -3,10 +3,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import SearchInputPanel from "@/components/public/search/SearchInputPanel";
-import { DEFAULT_TRENDING_SEARCHES } from "@/config/search-defaults";
 import {
   DEFAULT_HEADER_SETTINGS,
+  DEFAULT_HEADER_FAVICON_URL,
   DEFAULT_HEADER_LOGO_URL,
 } from "@/config/header-settings-defaults";
 import { getCartCount, getCartUpdatedEventName } from "@/utils/cartClient";
@@ -67,6 +66,10 @@ function normalizeHeaderSettings(payload) {
     typeof source.cartHref === "string" && source.cartHref.trim()
       ? source.cartHref.trim()
       : DEFAULT_HEADER_SETTINGS.cartHref;
+  const faviconUrl =
+    typeof source.faviconUrl === "string" && source.faviconUrl.trim()
+      ? source.faviconUrl.trim()
+      : DEFAULT_HEADER_FAVICON_URL;
   const accountHref =
     typeof source.accountHref === "string" && source.accountHref.trim()
       ? source.accountHref.trim()
@@ -74,6 +77,7 @@ function normalizeHeaderSettings(payload) {
 
   return {
     logoUrl,
+    faviconUrl,
     cartHref: cartHref === "/store" || cartHref === "/cart" ? "/checkout" : cartHref,
     accountHref,
     menu: menu.length > 0 ? menu : DEFAULT_HEADER_SETTINGS.menu,
@@ -128,7 +132,6 @@ function firstName(value) {
 export default function WebsiteHeader() {
   const [visible, setVisible] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState({});
   const [headerSettings, setHeaderSettings] = useState(DEFAULT_HEADER_SETTINGS);
   const [cartCount, setCartCount] = useState(0);
@@ -184,7 +187,7 @@ export default function WebsiteHeader() {
   }, []);
 
   useEffect(() => {
-    if (!mobileOpen && !mobileSearchOpen) {
+    if (!mobileOpen) {
       document.body.style.overflow = "";
       return;
     }
@@ -193,7 +196,7 @@ export default function WebsiteHeader() {
     return () => {
       document.body.style.overflow = "";
     };
-  }, [mobileOpen, mobileSearchOpen]);
+  }, [mobileOpen]);
 
   useEffect(() => {
     let isMounted = true;
@@ -231,6 +234,26 @@ export default function WebsiteHeader() {
       // Silent fallback: location bootstrap should not block header rendering.
     });
   }, []);
+
+  useEffect(() => {
+    const rawFavicon = headerSettings?.faviconUrl || DEFAULT_HEADER_FAVICON_URL;
+    if (!rawFavicon) {
+      return;
+    }
+
+    const versionedFavicon = `${rawFavicon}${rawFavicon.includes("?") ? "&" : "?"}v=${Date.now()}`;
+    const relTypes = ["icon", "shortcut icon", "apple-touch-icon"];
+
+    relTypes.forEach((rel) => {
+      let link = document.head.querySelector(`link[rel="${rel}"]`);
+      if (!link) {
+        link = document.createElement("link");
+        link.setAttribute("rel", rel);
+        document.head.appendChild(link);
+      }
+      link.setAttribute("href", versionedFavicon);
+    });
+  }, [headerSettings?.faviconUrl]);
 
   useEffect(() => {
     let cancelled = false;
@@ -333,10 +356,6 @@ export default function WebsiteHeader() {
     setAccountDropdownOpen(false);
   }
 
-  function closeMobileSearch() {
-    setMobileSearchOpen(false);
-  }
-
   return (
     <>
       <header
@@ -344,14 +363,56 @@ export default function WebsiteHeader() {
           visible ? "translate-y-0" : "-translate-y-full"
         }`}
       >
-        <div className="mx-auto flex h-16 max-w-full items-center justify-between gap-3 px-[15px] md:px-[30px]">
+        <div className="mx-auto h-16 max-w-full px-[15px] md:px-[30px]">
+          <div className="relative flex h-full items-center lg:hidden">
+            <button
+              type="button"
+              aria-label="Toggle Menu"
+              className="inline-flex h-10 w-10 items-center justify-center text-white transition hover:text-[#ead585]"
+              onClick={() => setMobileOpen(true)}
+            >
+              <span className="sr-only">Open menu</span>
+              <i className="fa-solid fa-bars text-[20px]" aria-hidden="true" />
+            </button>
+
+            <Link href="/" className="absolute left-1/2 -translate-x-1/2">
+              <Image
+                src={headerSettings.logoUrl || DEFAULT_HEADER_LOGO_URL}
+                alt="LaptopEx"
+                width={180}
+                height={32}
+                unoptimized
+                priority
+                className="h-6 w-auto"
+              />
+            </Link>
+
+            <div className="ml-auto">
+              <Link
+                href={headerSettings.cartHref || DEFAULT_HEADER_SETTINGS.cartHref}
+                aria-label="Cart"
+                title="Cart"
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/30 text-[16px] text-white transition hover:bg-white hover:text-black"
+              >
+                <i className="fa-solid fa-cart-shopping" aria-hidden="true" />
+                {cartCount > 0 ? (
+                  <span className="absolute -right-1.5 -top-1.5 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[#f5a623] px-1 text-[11px] font-bold leading-none text-black">
+                    {cartCount > 99 ? "99+" : cartCount}
+                  </span>
+                ) : null}
+              </Link>
+            </div>
+          </div>
+
+          <div className="hidden h-full items-center justify-between gap-3 lg:flex">
           <button
             type="button"
             aria-label="Toggle Menu"
-            className="text-white lg:hidden"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/30 bg-white/[0.02] text-white transition hover:bg-white hover:text-black lg:hidden"
             onClick={() => setMobileOpen(true)}
           >
-            <span className="text-sm font-semibold tracking-wide">MENU</span>
+            <span className="sr-only">Open menu</span>
+            <i className="fa-solid fa-bars text-[17px]" aria-hidden="true" />
           </button>
 
           <Link href="/" className="shrink-0">
@@ -381,15 +442,6 @@ export default function WebsiteHeader() {
           </nav>
 
           <div className="flex items-center gap-4 text-white">
-            <button
-              type="button"
-              onClick={() => setMobileSearchOpen(true)}
-              aria-label="Search"
-              title="Search"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/30 text-[16px] text-white transition hover:bg-white hover:text-black lg:hidden"
-            >
-              <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
-            </button>
             <Link
               href={headerSettings.cartHref || DEFAULT_HEADER_SETTINGS.cartHref}
               aria-label="Cart"
@@ -457,6 +509,7 @@ export default function WebsiteHeader() {
               ) : null}
             </div>
           </div>
+          </div>
         </div>
       </header>
 
@@ -484,10 +537,11 @@ export default function WebsiteHeader() {
             />
             <button
               type="button"
-              className="text-sm font-semibold tracking-wide text-white"
+              aria-label="Close menu"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/30 text-white transition hover:bg-white hover:text-black"
               onClick={closeMobileMenu}
             >
-              CLOSE
+              <i className="fa-solid fa-xmark text-base" aria-hidden="true" />
             </button>
           </div>
 
@@ -543,6 +597,14 @@ export default function WebsiteHeader() {
                 </div>
               );
             })}
+            <Link
+              href="/search"
+              onClick={closeMobileMenu}
+              className="flex items-center gap-2 rounded-md px-2 py-2 text-[15px] text-white hover:bg-slate-900"
+            >
+              <i className="fa-solid fa-magnifying-glass text-xs" aria-hidden="true" />
+              <span>Search</span>
+            </Link>
           </nav>
 
           <div className="mt-6 flex items-center gap-3 border-t border-slate-800 pt-4 text-sm text-slate-200">
@@ -600,37 +662,6 @@ export default function WebsiteHeader() {
             )}
           </div>
         </aside>
-      </div>
-
-      <div
-        aria-hidden={!mobileSearchOpen}
-        className={`fixed inset-0 z-[70] bg-white transition-transform duration-300 lg:hidden ${
-          mobileSearchOpen ? "translate-y-0" : "translate-y-full"
-        }`}
-      >
-        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-          <p className="text-base font-semibold text-slate-900">Search LaptopEx</p>
-          <button
-            type="button"
-            onClick={closeMobileSearch}
-            className="rounded-md border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700"
-          >
-            Close
-          </button>
-        </div>
-
-        <div className="space-y-4 px-4 py-4">
-          <SearchInputPanel
-            initialQuery=""
-            autoFocus={mobileSearchOpen}
-            mode="overlay"
-            trendingSearches={DEFAULT_TRENDING_SEARCHES}
-            onSubmitted={() => {
-              closeMobileSearch();
-              closeMobileMenu();
-            }}
-          />
-        </div>
       </div>
 
       <AuthModal

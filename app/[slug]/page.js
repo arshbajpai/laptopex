@@ -4,9 +4,15 @@ import SectionRenderer from "@/components/SectionRenderer";
 import FaqSection from "@/components/sections/FaqSection";
 import CategoryPage from "@/components/public/CategoryPage";
 import CityTemplateRenderer from "@/components/public/city/CityTemplateRenderer";
+import LegalPageLayout from "@/components/public/legal/LegalPageLayout";
 import BlogDetailRenderer, {
   generateBlogDetailMetadata,
 } from "@/components/public/blog/BlogDetailRenderer";
+import {
+  parseBlogListingQuery,
+  renderBlogListingPage,
+  resolveBlogCategory,
+} from "@/components/public/blog/BlogListingPage";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import { fetchFromApi } from "@/utils/serverApi";
@@ -16,6 +22,9 @@ import Blog from "@/models/Blog";
 import CityPage from "@/models/CityPage";
 import { isAdminRequestFromCookieStore, toRenderableCityPage } from "@/utils/cityPageAccess";
 import { buildCityPageStructuredDataGraph } from "@/utils/cityStructuredData";
+import { extractPolicyHtmlFromSections } from "@/utils/legalPageContent";
+import { isStaticPolicySlug } from "@/config/static-pages-config";
+import { generatePolicySchema } from "@/utils/PolicySchema";
 
 export const dynamic = "force-dynamic";
 
@@ -86,6 +95,18 @@ async function getBlogBySlug(slug) {
   };
 }
 
+async function getBlogCategoryBySlug(slug) {
+  const category = await resolveBlogCategory(slug);
+  if (!category) {
+    return null;
+  }
+
+  return {
+    type: "blog-category",
+    data: category,
+  };
+}
+
 async function resolveSlug(slug) {
   const isCityLikeSlug = String(slug || "").startsWith("second-hand-laptop-in-");
 
@@ -114,6 +135,11 @@ async function resolveSlug(slug) {
   const blog = await getBlogBySlug(slug);
   if (blog) {
     return blog;
+  }
+
+  const blogCategory = await getBlogCategoryBySlug(slug);
+  if (blogCategory) {
+    return blogCategory;
   }
 
   return null;
@@ -169,6 +195,21 @@ export async function generateMetadata({ params }) {
 
   if (resolved.type === "blog") {
     return generateBlogDetailMetadata(resolved.data.slug || params.slug);
+  }
+
+  if (resolved.type === "blog-category") {
+    const categorySlug = resolved?.data?.slug || params.slug;
+    const categoryName = resolved?.data?.name || "Blog";
+    return {
+      title: `${categoryName} Blogs | LaptopEx`,
+      description: `Read ${categoryName} guides and insights from LaptopEx.`,
+      alternates: {
+        canonical: resolveCanonicalUrl({
+          pathname: `/${categorySlug}`,
+        }),
+      },
+      robots: { index: true, follow: true },
+    };
   }
 
   return buildMetadataFromSeo({
@@ -236,6 +277,42 @@ export default async function DynamicSlugPage({ params, searchParams }) {
 
   if (resolved.type === "blog") {
     return <BlogDetailRenderer slug={resolved.data.slug || params.slug} searchParams={searchParams} />;
+  }
+
+  if (resolved.type === "blog-category") {
+    const page = parseBlogListingQuery(searchParams);
+    return renderBlogListingPage({ categorySlug: resolved.data.slug || params.slug, page });
+  }
+
+  if (resolved.type === "cms-page") {
+    const pageSlug = resolved.data?.slug || params.slug;
+    if (isStaticPolicySlug(pageSlug)) {
+      const legalContentHtml = extractPolicyHtmlFromSections(resolved.data?.sections);
+      const policySchema = generatePolicySchema(
+        resolved.data?.title || "Policy",
+        pageSlug,
+        resolved.data?.seo?.metaDescription || "",
+      );
+
+      return (
+        <>
+          <script
+            id={`laptopex-policy-schema-${pageSlug}`}
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(policySchema) }}
+          />
+          <WebsiteHeader />
+          <LegalPageLayout
+            title={resolved.data?.title || "Policy"}
+            slug={pageSlug}
+            description={resolved.data?.seo?.metaDescription || ""}
+            contentHtml={legalContentHtml}
+            updatedAt={resolved.data?.updatedAt || resolved.data?.createdAt || ""}
+          />
+          <WebsiteFooter />
+        </>
+      );
+    }
   }
 
   return (

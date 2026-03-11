@@ -6,6 +6,11 @@ import SearchInputPanel from "@/components/public/search/SearchInputPanel";
 import { fetchFromApi } from "@/utils/serverApi";
 import { getSiteUrl } from "@/utils/seo";
 import { DEFAULT_POPULAR_SEARCHES, DEFAULT_TRENDING_SEARCHES } from "@/config/search-defaults";
+import {
+  generateSchemaScript,
+  generateSearchPageSchema,
+  generateSearchResultsSchema,
+} from "@/utils/listingStructuredData";
 
 export const dynamic = "force-dynamic";
 
@@ -143,6 +148,23 @@ export default async function SearchPage({ searchParams }) {
     ? response.trendingSearches
     : DEFAULT_TRENDING_SEARCHES;
   const hasAnyResult = counts.products > 0 || counts.blogs > 0 || counts.guides > 0;
+  const baseUrl = getSiteUrl().replace(/\/+$/, "");
+  const currentQueryString = params.toString();
+  const currentSearchUrl = currentQueryString ? `${baseUrl}/search?${currentQueryString}` : `${baseUrl}/search`;
+  const visibleResultUrls = [
+    ...products.map((item) => (item?.slug ? `/product/${item.slug}` : "")).filter(Boolean),
+    ...blogs.map((item) => (item?.slug ? `/${item.slug}` : "")).filter(Boolean),
+    ...guides.map((item) => item?.href || item?.url || "").filter(Boolean),
+  ];
+  const pageSchema = query
+    ? generateSearchResultsSchema({
+        query,
+        url: currentSearchUrl,
+        results: visibleResultUrls,
+      })
+    : generateSearchPageSchema({
+        url: `${baseUrl}/search`,
+      });
 
   const previousPage =
     pagination.page > 1
@@ -173,6 +195,7 @@ export default async function SearchPage({ searchParams }) {
 
   return (
     <>
+      {generateSchemaScript(pageSchema, query ? "laptopex-search-results-schema" : "laptopex-search-page-schema")}
       <WebsiteHeader />
 
       <main className="bg-slate-50 px-4 pb-12 pt-[calc(64px+1.5rem)] font-['Lato',sans-serif] md:pt-[calc(64px+2rem)]">

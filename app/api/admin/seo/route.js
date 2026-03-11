@@ -3,6 +3,7 @@ import connectToDatabase from "@/lib/mongodb";
 import SeoSettings from "@/models/SeoSettings";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { canManageSeoRedirects } from "@/config/user-access";
+import { normalizeSeoIntegrations, normalizeSeoSettingsForResponse } from "@/utils/seoIntegrations";
 
 function normalizeRobotsContent(value) {
   if (typeof value !== "string") {
@@ -31,7 +32,7 @@ export async function GET(request) {
 
     return NextResponse.json({
       success: true,
-      settings: settings || { robotsContent: "" },
+      settings: normalizeSeoSettingsForResponse(settings),
     });
   } catch {
     return NextResponse.json(
@@ -66,16 +67,29 @@ export async function PUT(request) {
 
     await connectToDatabase();
 
+    const existingSettings = await SeoSettings.findOne({}).sort({ updatedAt: -1 }).lean();
+    const nextIntegrations = normalizeSeoIntegrations({
+      ...(existingSettings?.integrations && typeof existingSettings.integrations === "object"
+        ? existingSettings.integrations
+        : {}),
+      ...(body?.integrations && typeof body.integrations === "object" ? body.integrations : {}),
+    });
+
     const settings = await SeoSettings.findOneAndUpdate(
       {},
-      { $set: { robotsContent: robotsContentResult.value } },
+      {
+        $set: {
+          robotsContent: robotsContentResult.value,
+          integrations: nextIntegrations,
+        },
+      },
       { returnDocument: "after", upsert: true, setDefaultsOnInsert: true },
     ).lean();
 
     return NextResponse.json({
       success: true,
       message: "SEO settings updated successfully.",
-      settings,
+      settings: normalizeSeoSettingsForResponse(settings),
     });
   } catch (error) {
     if (error instanceof SyntaxError) {

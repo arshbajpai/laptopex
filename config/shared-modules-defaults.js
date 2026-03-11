@@ -18,6 +18,28 @@ export const DEFAULT_SHARED_MODULE_SETTINGS = {
   businessTitlePrefix: "Looking For Refurbished Laptops",
   businessTitleHighlight: "For Your Business?",
   businessFeatures: BUSINESS_FEATURES,
+  blogHighlightsEnabled: true,
+  blogHighlightsTitle: "Product Highlights",
+  blogHighlightsItems: [
+    {
+      title: "3 Year Warranty",
+      image: "/images/product-badges/3-year-warranty.webp",
+      alt: "3 Year Warranty",
+      description: "",
+    },
+    {
+      title: "Imported Business Laptop",
+      image: "/images/product-badges/imported-commercial-laptop.webp",
+      alt: "Imported Business Laptop",
+      description: "",
+    },
+    {
+      title: "20 Days Return / Replacement",
+      image: "/images/product-badges/20-days-return-replacement.webp",
+      alt: "20 Days Return / Replacement",
+      description: "",
+    },
+  ],
   happyCustomersTitle: "#HappyCustomers",
   happyCustomersProfileUrl: "https://www.instagram.com/laptopexprime/",
 };

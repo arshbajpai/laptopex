@@ -26,6 +26,26 @@ export default function FooterOfficeInfo({
             <strong className="text-[#ffc107]">{office.title}:</strong>
             <br />
             {office.address}
+            {office.mapLink ? (
+              <>
+                <br />
+                <a
+                  href={office.mapLink}
+                  target="_blank"
+                  rel="nofollow noopener noreferrer"
+                  className="mt-1 inline-flex items-center gap-2 font-medium text-white hover:text-[#f6b500]"
+                >
+                  <Image
+                    src="/icons/google.svg"
+                    alt=""
+                    width={16}
+                    height={16}
+                    aria-hidden="true"
+                  />
+                  <span>View on Google Maps</span>
+                </a>
+              </>
+            ) : null}
           </p>
         ))}
         {registeredOfficeText ? (

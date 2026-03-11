@@ -37,7 +37,7 @@ export default async function HappyCustomersSection() {
       <div className="mx-auto max-w-[1200px]">
         <div className="text-center">
           <h3 className="text-[26px] font-bold leading-tight text-black">{sectionTitle}</h3>
-          <div className="mx-auto mt-3 h-[3px] w-20 bg-[#ff9800]" />
+          <div className="mx-auto lp-section-underline" />
         </div>
 
         <HappyCustomersFeedClient

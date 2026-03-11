@@ -1,6 +1,7 @@
 import connectToDatabase from "@/lib/mongodb";
 import Settings from "@/models/Settings";
 import { getSupportSettingsFromDoc } from "@/utils/supportTicket";
+import { generateSupportSchema } from "@/utils/supportStructuredData";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import SupportDeskClient from "@/components/public/support/SupportDeskClient";
@@ -14,24 +15,37 @@ export default async function SupportPage() {
   let supportSettings = getSupportSettingsFromDoc(null);
   let supportPhone = "";
   let supportEmail = "";
+  let supportSchema = generateSupportSchema();
 
   try {
     await connectToDatabase();
     const doc = await Settings.findOne({})
       .select(
-        "supportEnabled supportTicketPrefix supportIssueCategories supportMaxAttachmentsPerTicket supportMaxAttachmentSizeMb supportAcceptedAttachmentExtensions supportAutoAssignEnabled supportCustomerCanReopen footerSupportPhone footerSupportEmail phone email",
+        "siteName logo socialLinks supportEnabled supportTicketPrefix supportIssueCategories supportMaxAttachmentsPerTicket supportMaxAttachmentSizeMb supportAcceptedAttachmentExtensions supportAutoAssignEnabled supportCustomerCanReopen footerSupportPhone footerSupportEmail phone email",
       )
       .lean();
 
     supportSettings = getSupportSettingsFromDoc(doc);
     supportPhone = String(doc?.footerSupportPhone || doc?.phone || "").trim();
     supportEmail = String(doc?.footerSupportEmail || doc?.email || "").trim();
+    supportSchema = generateSupportSchema({
+      organizationName: doc?.siteName,
+      logoUrl: doc?.logo,
+      socialLinks: doc?.socialLinks,
+      supportPhone,
+      supportEmail,
+    });
   } catch {
     // Render with defaults when settings lookup fails.
   }
 
   return (
     <>
+      <script
+        id="laptopex-support-schema"
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(supportSchema) }}
+      />
       <WebsiteHeader />
       <main className="mx-auto max-w-[1180px] space-y-5 px-4 pb-12 pt-24 md:pt-28">
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">

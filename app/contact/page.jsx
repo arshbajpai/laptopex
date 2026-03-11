@@ -4,7 +4,10 @@ import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import ContactFormClient from "@/components/public/contact/ContactFormClient";
 import { resolveCanonicalUrl } from "@/utils/seo";
+import { generateContactSchema } from "@/utils/contactStructuredData";
 import { fetchFromApi } from "@/utils/serverApi";
+import connectToDatabase from "@/lib/mongodb";
+import Settings from "@/models/Settings";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -51,14 +54,48 @@ export function generateMetadata() {
 }
 
 export default async function ContactPage() {
+  let settings = null;
+  try {
+    await connectToDatabase();
+    settings = await Settings.findOne({})
+      .select("siteName logo socialLinks phone email footerSupportEmail address")
+      .sort({ updatedAt: -1 })
+      .lean();
+  } catch {
+    settings = null;
+  }
+
   const cityPayload = await fetchFromApi("/api/modules/cities");
   const cityLinks =
     Array.isArray(cityPayload?.cities) && cityPayload.cities.length > 0
       ? cityPayload.cities
       : CITY_FALLBACK_LINKS;
 
+  const canonicalUrl = resolveCanonicalUrl({ pathname: "/contact" });
+  const contactSchema = generateContactSchema({
+    organizationName: settings?.siteName,
+    logoUrl: settings?.logo,
+    socialLinks: settings?.socialLinks,
+    phone: settings?.phone,
+    supportEmail: settings?.footerSupportEmail || settings?.email,
+    salesEmail: "sales@laptopex.com",
+    pageUrl: canonicalUrl,
+    postalAddress: {
+      streetAddress: "Ground Floor, Office No. 1, D-29, Sector 3",
+      addressLocality: "Noida",
+      addressRegion: "UP",
+      postalCode: "201301",
+      addressCountry: "IN",
+    },
+  });
+
   return (
     <>
+      <script
+        id="laptopex-contact-schema"
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(contactSchema) }}
+      />
       <WebsiteHeader />
 
       <main className={`${inter.className} bg-[#f6f7f9] pt-[64px] text-slate-900`}>

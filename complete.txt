@@ -1,0 +1,44 @@
+complete task
+
+In current site there is no blog in url so remove the blog from url 
+https://dev.laptopex.com/blogs/refurbished-laptops-for-business-professionals-in-2024
+https://www.laptopex.com/refurbished-laptops-for-business-professionals-in-2024/
+
+Banner Image is missing in every blog - check again
+
+schema for blog 
+
+
+Category page schema 
+store page schema 
+/search schema is missing 
+
+https://dev.laptopex.com/privacy-policy - design improvement and schema 
+
+returns-exchanges/ page 404 / schema and design pending 
+
+https://dev.laptopex.com/shipping-policy schema and design pending 
+
+/corporates page 404 
+
+jitne bhi blogs unka keval content aya hai, but it not looks good blogs ke liye alag se css
+likho so every blog look readable and user friendly 
+
+https://dev.laptopex.com/aboutus schema is pending 
+
+
+https://dev.laptopex.com/contact schema pending 
+
+footer me gmb ka link lagna hai
+Supoort - schema 
+
+Google Anylytis google add aur Facbook search console aur Merchant Store Data jo bhi wordpress ki site hai use migrate krke admin me seo menu ke ander add krne ka option do
+aur frontend bhi laga do 
+Sari values migrate kr lo iske alawa seo se related jo bhi code laga ho like microsoft clarity and etc crawl live page and check third parrty code and js file use that 
+GTM: GTM-5FNDJQT
+Google Ads: AW-673493595
+Facebook Pixel: 876094356961364
+Clarity: elcpr2fso6
+Google site verification: VeWJT5H5iqz5k4bVJQGorzc1Ji5U-ADN1yRv2jECbBc
+reCAPTCHA key detect hua
+extra script URL: https://cdn.trustindex.io/loader.js?ver=1

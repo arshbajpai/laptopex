@@ -4,6 +4,7 @@ import BlogCard from "@/components/public/blog/BlogCard";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import { resolveCanonicalUrl } from "@/utils/seo";
+import { generateAuthorSchema } from "@/utils/secondaryPageStructuredData";
 import { fetchFromApi } from "@/utils/serverApi";
 
 export const dynamic = "force-dynamic";
@@ -107,9 +108,20 @@ export default async function AuthorPage({ params, searchParams }) {
   const authorName = toAuthorLabel(slug, payload.blogs);
   const previousPage = payload.currentPage > 1 ? payload.currentPage - 1 : null;
   const nextPage = payload.currentPage < payload.totalPages ? payload.currentPage + 1 : null;
+  const authorSchema = generateAuthorSchema({
+    slug,
+    authorName,
+    pageUrl: resolveCanonicalUrl({ pathname: `/author/${slug}` }),
+    blogUrls: payload.blogs.map((blog) => `/${blog?.slug || ""}`).filter((url) => url !== "/"),
+  });
 
   return (
     <>
+      <script
+        id={`laptopex-author-schema-${slug}`}
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(authorSchema) }}
+      />
       <WebsiteHeader />
 
       <main className="bg-slate-50 px-4 pb-12 pt-[calc(64px+2rem)] font-['Lato',sans-serif]">
