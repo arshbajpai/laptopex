@@ -7,6 +7,7 @@ import {
   validateAndNormalizeEvent,
 } from "@/utils/trackingEventSchema";
 import { enqueueTrackingEvents } from "@/lib/trackingSqsQueue";
+import { isTrackingIpExcluded } from "@/utils/trackingIpExclusions";
 
 const MAX_EVENTS_PER_REQUEST = 25;
 
@@ -19,6 +20,20 @@ export const runtime = "nodejs";
 export async function POST(request) {
   const ipAddress = getRequestIp(request);
   const userAgent = normalizeText(request.headers.get("user-agent"));
+
+  if (await isTrackingIpExcluded(ipAddress)) {
+    return NextResponse.json(
+      {
+        success: true,
+        accepted: 0,
+        rejected: 0,
+        queued: 0,
+        ignored: true,
+        reason: "excluded_ip",
+      },
+      { status: 202 },
+    );
+  }
 
   const limiter = consumeRateLimit({
     key: `track:${ipAddress}`,

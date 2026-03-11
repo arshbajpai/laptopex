@@ -159,6 +159,8 @@ export default function AdminVisitorCrmPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [skipSubmitting, setSkipSubmitting] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState("");
   const [sessionTimeline, setSessionTimeline] = useState(null);
   const [timelineLoading, setTimelineLoading] = useState(false);
@@ -185,6 +187,7 @@ export default function AdminVisitorCrmPage() {
     } else {
       setLoading(true);
       setError("");
+      setMessage("");
     }
     try {
       const response = await fetch(`/api/admin/modules/visitor-crm?${queryString}`, {
@@ -248,6 +251,32 @@ export default function AdminVisitorCrmPage() {
     loadAnalytics();
   }, [loadAnalytics]);
 
+  async function handleSkipMyIp() {
+    setSkipSubmitting(true);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch("/api/admin/crm/tracking-ip-exclusions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          note: "Skipped from Visitor CRM dashboard",
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload?.success) {
+        setError(normalizeText(payload?.message) || "Failed to skip current IP.");
+        return;
+      }
+      setMessage(normalizeText(payload?.message) || "Current IP excluded successfully.");
+      await loadAnalytics();
+    } catch {
+      setError("Failed to skip current IP.");
+    } finally {
+      setSkipSubmitting(false);
+    }
+  }
+
   useEffect(() => {
     const intervalId = window.setInterval(() => {
       loadAnalytics({ silent: true });
@@ -274,19 +303,29 @@ export default function AdminVisitorCrmPage() {
           </p>
           {refreshing ? <p className="mt-1 text-xs text-slate-400">Updating data...</p> : null}
         </div>
-        <div className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
-          {RANGE_OPTIONS.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              onClick={() => setRange(item.value)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
-                range === item.value ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={handleSkipMyIp}
+            disabled={skipSubmitting}
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            {skipSubmitting ? "Skipping..." : "Skip My IP"}
+          </button>
+          <div className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
+            {RANGE_OPTIONS.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => setRange(item.value)}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+                  range === item.value ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -324,6 +363,7 @@ export default function AdminVisitorCrmPage() {
       </div>
 
       {error ? <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p> : null}
+      {message ? <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{message}</p> : null}
 
       {loading ? (
         <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">Loading analytics...</div>

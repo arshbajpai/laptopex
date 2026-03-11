@@ -1,9 +1,24 @@
 const { MongoClient } = require("mongodb");
 
 let mongoClientPromise = null;
+let excludedIpCache = new Set();
+let excludedIpCacheExpiresAt = 0;
+
+const EXCLUDED_IP_CACHE_TTL_MS = 60_000;
 
 function normalizeText(value) {
   return String(value || "").trim();
+}
+
+function normalizeIpAddress(value) {
+  const text = normalizeText(value).toLowerCase();
+  if (!text || text === "unknown") {
+    return "";
+  }
+  if (text.startsWith("::ffff:")) {
+    return text.slice(7);
+  }
+  return text;
 }
 
 function toDate(value) {
@@ -189,6 +204,19 @@ async function writeEventDoc(db, eventDoc) {
   });
 }
 
+async function getExcludedIpSet(db) {
+  if (Date.now() < excludedIpCacheExpiresAt && excludedIpCache.size >= 0) {
+    return excludedIpCache;
+  }
+  const rows = await db
+    .collection("trackingipexclusions")
+    .find({}, { projection: { _id: 0, ipAddress: 1 } })
+    .toArray();
+  excludedIpCache = new Set(rows.map((row) => normalizeIpAddress(row?.ipAddress)).filter(Boolean));
+  excludedIpCacheExpiresAt = Date.now() + EXCLUDED_IP_CACHE_TTL_MS;
+  return excludedIpCache;
+}
+
 async function writeTrackingEventsToMongoCompat(events = []) {
   if (!isMongoCompatEnabled() || !Array.isArray(events) || events.length === 0) {
     return;
@@ -196,10 +224,15 @@ async function writeTrackingEventsToMongoCompat(events = []) {
 
   const client = await getMongoClient();
   const db = client.db(getMongoDbName());
+  const excludedIpSet = await getExcludedIpSet(db);
 
   for (const event of events) {
     const eventDoc = normalizeEventDoc(event);
     if (!eventDoc.sessionId || !eventDoc.eventType) {
+      continue;
+    }
+    const visitorIp = normalizeIpAddress(eventDoc?.visitor?.ipAddress);
+    if (visitorIp && excludedIpSet.has(visitorIp)) {
       continue;
     }
     await writeEventDoc(db, eventDoc);

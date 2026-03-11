@@ -5,6 +5,10 @@ import VisitorEvent from "@/models/VisitorEvent";
 import CrmLead from "@/models/CrmLead";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { canAccessVisitorCrm } from "@/config/user-access";
+import {
+  listExcludedTrackingIps,
+  normalizeIpAddress,
+} from "@/utils/trackingIpExclusions";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -20,6 +24,21 @@ function mapEventType(eventType) {
     return "page_view";
   }
   return normalized;
+}
+
+function buildExcludedIpCandidates(items = []) {
+  const values = new Set();
+  items.forEach((item) => {
+    const ip = normalizeIpAddress(item?.ipAddress);
+    if (!ip) {
+      return;
+    }
+    values.add(ip);
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
+      values.add(`::ffff:${ip}`);
+    }
+  });
+  return values;
 }
 
 function buildEventLabel(event) {
@@ -97,6 +116,7 @@ export async function GET(request, { params }) {
     }
 
     const { fromDate, toDate } = parseRange(request.nextUrl.searchParams);
+    const excludedIpSet = buildExcludedIpCandidates(await listExcludedTrackingIps());
 
     const session = await VisitorSession.findOne({ sessionId })
       .select({
@@ -112,6 +132,9 @@ export async function GET(request, { params }) {
       .lean();
 
     if (!session) {
+      return NextResponse.json({ success: false, message: "Session not found." }, { status: 404 });
+    }
+    if (excludedIpSet.has(normalizeIpAddress(session?.visitor?.ipAddress))) {
       return NextResponse.json({ success: false, message: "Session not found." }, { status: 404 });
     }
 

@@ -3,6 +3,7 @@ import connectToDatabase from "@/lib/mongodb";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
 import { recordVisitorEvent } from "@/utils/visitorTrackingServer";
+import { isTrackingIpExcluded } from "@/utils/trackingIpExclusions";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -12,6 +13,14 @@ export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
     const ip = getRequestIp(request);
+
+    if (await isTrackingIpExcluded(ip)) {
+      return NextResponse.json(
+        { success: true, queued: false, skipped: true, reason: "excluded_ip" },
+        { status: 202 },
+      );
+    }
+
     const limiter = consumeRateLimit({
       key: `visitor-track:${ip}:${normalizeText(body?.sessionId || body?.session_id) || "unknown"}`,
       limit: 200,

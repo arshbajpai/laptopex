@@ -5,6 +5,10 @@ import VisitorEvent from "@/models/VisitorEvent";
 import CrmLead from "@/models/CrmLead";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { canAccessVisitorCrm } from "@/config/user-access";
+import {
+  listExcludedTrackingIps,
+  normalizeIpAddress,
+} from "@/utils/trackingIpExclusions";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -91,10 +95,8 @@ function buildGlobalFilters(searchParams) {
   };
 }
 
-function buildSessionMatch(fromDate, toDate, filters) {
-  const match = {
-    lastSeenAt: { $gte: fromDate, $lte: toDate },
-  };
+function buildBaseSessionMatch(filters) {
+  const match = {};
 
   const sourceRegex = buildContainsRegex(filters.source);
   if (sourceRegex) {
@@ -145,6 +147,18 @@ function buildSessionMatch(fromDate, toDate, filters) {
     ];
   }
 
+  return match;
+}
+
+function buildSessionMatch(fromDate, toDate, filters) {
+  const match = buildBaseSessionMatch(filters);
+  match.lastSeenAt = { $gte: fromDate, $lte: toDate };
+  return match;
+}
+
+function buildLiveSessionMatch(toDate, filters) {
+  const match = buildBaseSessionMatch(filters);
+  match.lastSeenAt = { $gte: new Date(Date.now() - LIVE_WINDOW_MS), $lte: toDate };
   return match;
 }
 
@@ -229,6 +243,21 @@ function normalizeDeviceType(visitor = {}) {
     return os;
   }
   return "unknown";
+}
+
+function buildExcludedIpCandidates(items = []) {
+  const values = new Set();
+  items.forEach((item) => {
+    const ip = normalizeIpAddress(item?.ipAddress);
+    if (!ip) {
+      return;
+    }
+    values.add(ip);
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
+      values.add(`::ffff:${ip}`);
+    }
+  });
+  return [...values];
 }
 
 function mapEventType(eventType) {
@@ -317,8 +346,14 @@ export async function GET(request) {
     const page = toInteger(searchParams.get("page"), 1);
     const limit = Math.min(100, toInteger(searchParams.get("limit"), 20));
     const offset = (page - 1) * limit;
+    const excludedIps = buildExcludedIpCandidates(await listExcludedTrackingIps());
 
     const sessionMatch = buildSessionMatch(fromDate, toDate, filters);
+    const liveSessionMatch = buildLiveSessionMatch(toDate, filters);
+    if (excludedIps.length > 0) {
+      sessionMatch["visitor.ipAddress"] = { $nin: excludedIps };
+      liveSessionMatch["visitor.ipAddress"] = { $nin: excludedIps };
+    }
     const leadMatch = buildLeadMatch(fromDate, toDate, filters);
 
     const sessions = await VisitorSession.find(sessionMatch)
@@ -698,7 +733,20 @@ export async function GET(request) {
     const totalSessions = sessions.length;
     const allSessionRows = sessions.map(toSessionRow);
     const sessionRows = allSessionRows.slice(offset, offset + limit);
-    const liveRows = allSessionRows.filter((row) => row.isLive);
+    const liveSessions = await VisitorSession.find(liveSessionMatch)
+      .sort({ lastSeenAt: -1 })
+      .select({
+        sessionId: 1,
+        rfid: 1,
+        lastSeenAt: 1,
+        firstSeenAt: 1,
+        attribution: 1,
+        location: 1,
+        visitor: 1,
+        metrics: 1,
+      })
+      .lean();
+    const liveRows = liveSessions.map(toSessionRow).filter((row) => row.isLive);
     const liveVisitorCount = new Set(
       liveRows.map((row) => row.rfid || `session:${row.sessionId}`).filter(Boolean),
     ).size;

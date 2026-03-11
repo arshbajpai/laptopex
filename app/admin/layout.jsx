@@ -73,6 +73,7 @@ const NAV_ITEMS = [
         href: "/admin/modules/visitor-crm",
         label: "Visitor Attribution + CRM Analytics",
       },
+      { href: "/admin/crm/tracking-ip-exclusions", label: "Tracking IP Exclusions" },
       { href: "/admin/crm/settings", label: "CRM Settings" },
     ],
   },

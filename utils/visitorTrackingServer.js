@@ -4,6 +4,7 @@ import VisitorEvent from "@/models/VisitorEvent";
 import { getRequestIp } from "@/utils/requestIp";
 import { normalizePincode } from "@/utils/checkoutRules";
 import { normalizeAttributionPayload } from "@/utils/visitorAttribution";
+import { isTrackingIpExcluded } from "@/utils/trackingIpExclusions";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -271,6 +272,14 @@ export async function recordVisitorEvent({
     ? normalizedEventTypeRaw
     : "page_view";
   const normalized = normalizeTrackingPayload(payload, request);
+  if (await isTrackingIpExcluded(normalized?.visitor?.ipAddress)) {
+    return {
+      skipped: true,
+      reason: "excluded_ip",
+      rfid: normalized.rfid,
+      sessionId: normalized.sessionId,
+    };
+  }
 
   const sessionUpdate = {
     $setOnInsert: {
