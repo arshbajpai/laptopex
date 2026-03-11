@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { cookies } from "next/headers";
 import ProductPage from "@/components/public/ProductPage";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
@@ -7,6 +8,7 @@ import { buildAbsoluteUrl, getSiteUrl, resolveCanonicalUrl } from "@/utils/seo";
 import connectToDatabase from "@/lib/mongodb";
 import Settings from "@/models/Settings";
 import Review from "@/models/Review";
+import { isAdminRequestFromCookieStore } from "@/utils/cityPageAccess";
 
 export const dynamic = "force-dynamic";
 
@@ -556,6 +558,7 @@ export default async function ProductDetailPage({ params }) {
     notFound();
   }
 
+  const isAdmin = isAdminRequestFromCookieStore(cookies());
   const context = await getSchemaContextData(resolved.product);
   const structuredData = buildProductStructuredDataGraph(resolved.product, context);
 
@@ -573,6 +576,7 @@ export default async function ProductDetailPage({ params }) {
         product={resolved.product}
         relatedProducts={resolved.relatedProducts}
         structuredDataSeed={structuredData?.activeVariantSeed || null}
+        canEditProduct={Boolean(isAdmin)}
       />
       <WebsiteFooter />
     </>

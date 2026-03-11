@@ -9,6 +9,11 @@ function normalizeCode(value) {
     .replace(/[^a-z0-9_]/g, "");
 }
 
+function isWarrantyKey(value) {
+  const normalized = normalizeCode(value);
+  return normalized === "warranty" || normalized.includes("warranty");
+}
+
 function formatWarrantyLabel(rawValue, fallback) {
   const value = normalizeWhitespace(rawValue);
   if (!value) {
@@ -27,9 +32,7 @@ export function getProductWarrantyLabel(product, fallback = "3 Year Warranty") {
     ? product.productAttributes
     : [];
   const fromProductAttribute = productAttributes.find((item) => {
-    const code = normalizeCode(item?.code);
-    const name = normalizeCode(item?.name);
-    return code === "warranty" || name === "warranty";
+    return isWarrantyKey(item?.code) || isWarrantyKey(item?.name);
   })?.value;
   if (normalizeWhitespace(fromProductAttribute)) {
     return formatWarrantyLabel(fromProductAttribute, safeFallback);
@@ -39,9 +42,7 @@ export function getProductWarrantyLabel(product, fallback = "3 Year Warranty") {
     ? product.filterAttributeIndex
     : [];
   const fromFilterAttribute = filterAttributeIndex.find((item) => {
-    const code = normalizeCode(item?.code);
-    const name = normalizeCode(item?.name);
-    return code === "warranty" || name === "warranty";
+    return isWarrantyKey(item?.code) || isWarrantyKey(item?.name);
   })?.values?.[0];
   if (normalizeWhitespace(fromFilterAttribute)) {
     return formatWarrantyLabel(fromFilterAttribute, safeFallback);
@@ -50,4 +51,3 @@ export function getProductWarrantyLabel(product, fallback = "3 Year Warranty") {
   const legacyWarranty = product?.attributes?.warranty || product?.warranty;
   return formatWarrantyLabel(legacyWarranty, safeFallback);
 }
-

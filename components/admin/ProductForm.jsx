@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import ImageUploader from "@/components/admin/ImageUploader";
 import slugify from "@/utils/slugify";
@@ -745,6 +746,7 @@ export default function ProductForm({ mode = "create", productId = null }) {
   const [saving, setSaving] = useState(false);
   const [seoOpen, setSeoOpen] = useState(false);
   const [originalSlug, setOriginalSlug] = useState("");
+  const [productHighlightUploading, setProductHighlightUploading] = useState({});
 
   const activeAttributeDefinitions = useMemo(
     () =>
@@ -1394,6 +1396,41 @@ export default function ProductForm({ mode = "create", productId = null }) {
         },
       };
     });
+  }
+
+  async function uploadProductHighlightCardImage(index, file) {
+    if (!file || saving) {
+      return;
+    }
+
+    setFormError("");
+    setProductHighlightUploading((previous) => ({ ...previous, [index]: true }));
+
+    try {
+      const formDataPayload = new FormData();
+      formDataPayload.append("file", file);
+      formDataPayload.append("folder", "products/highlights");
+
+      const response = await fetch("/api/admin/uploads", {
+        method: "POST",
+        body: formDataPayload,
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || !data?.success || !data?.file?.url) {
+        throw new Error(data?.message || "Failed to upload highlight image.");
+      }
+
+      updateProductHighlightCard(index, "image", normalizeText(data.file.url));
+    } catch (error) {
+      setFormError(error?.message || "Failed to upload highlight image.");
+    } finally {
+      setProductHighlightUploading((previous) => {
+        const next = { ...previous };
+        delete next[index];
+        return next;
+      });
+    }
   }
 
   function updateDetailedDescriptionBox(index, key, value) {
@@ -2311,15 +2348,52 @@ export default function ProductForm({ mode = "create", productId = null }) {
                     placeholder="Card title"
                     className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
                   />
-                  <input
-                    type="text"
-                    value={card.image}
-                    onChange={(event) =>
-                      updateProductHighlightCard(index, "image", event.target.value)
-                    }
-                    placeholder="Image URL"
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-                  />
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      value={card.image}
+                      onChange={(event) =>
+                        updateProductHighlightCard(index, "image", event.target.value)
+                      }
+                      placeholder="Image URL"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100">
+                        {productHighlightUploading[index] ? "Uploading..." : "Upload Image"}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          disabled={saving || Boolean(productHighlightUploading[index])}
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            event.target.value = "";
+                            if (file) {
+                              void uploadProductHighlightCardImage(index, file);
+                            }
+                          }}
+                        />
+                      </label>
+                      {card.image ? (
+                        <span className="text-xs text-emerald-700">Image selected</span>
+                      ) : (
+                        <span className="text-xs text-slate-500">No image selected</span>
+                      )}
+                    </div>
+                    {card.image ? (
+                      <div className="h-16 w-20 overflow-hidden rounded-md border border-slate-200 bg-slate-50">
+                        <Image
+                          src={card.image}
+                          alt={`Product highlight ${index + 1}`}
+                          width={160}
+                          height={120}
+                          unoptimized
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                    ) : null}
+                  </div>
                   <input
                     type="text"
                     value={card.description}

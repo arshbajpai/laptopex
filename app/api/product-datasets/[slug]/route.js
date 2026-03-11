@@ -73,7 +73,7 @@ export async function GET(request, { params }) {
       isDeleted: false,
     })
       .select(
-        "title slug shortDescription basePrice comparePrice stockStatus images brand attributes featured bestSeller",
+        "title slug shortDescription basePrice comparePrice stockStatus images brand attributes productAttributes filterAttributeIndex featured bestSeller",
       )
       .lean();
 

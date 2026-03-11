@@ -765,7 +765,12 @@ function getStockState(stockStatus) {
   return { label: "Out of Stock", className: "text-rose-700" };
 }
 
-export default function ProductPage({ product, relatedProducts = [], structuredDataSeed = null }) {
+export default function ProductPage({
+  product,
+  relatedProducts = [],
+  structuredDataSeed = null,
+  canEditProduct = false,
+}) {
   const router = useRouter();
 
   const imageItems = useMemo(() => {
@@ -1111,6 +1116,18 @@ export default function ProductPage({ product, relatedProducts = [], structuredD
           </div>
 
           <div className="flex flex-col gap-4 self-start sm:gap-5">
+            {canEditProduct && product?._id ? (
+              <div className="flex items-center">
+                <Link
+                  href={`/admin/products/${String(product._id)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center rounded-md border border-[#ead585] bg-[#ead585] px-3 py-1.5 text-xs font-semibold text-slate-900 transition hover:bg-[#dbc56f]"
+                >
+                  Edit Product
+                </Link>
+              </div>
+            ) : null}
             <h1 className="text-2xl font-extrabold leading-tight text-slate-900 sm:text-3xl md:text-4xl">
               {product?.title}
             </h1>
