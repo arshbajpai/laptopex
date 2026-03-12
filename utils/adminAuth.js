@@ -39,7 +39,9 @@ export async function authorizeAdminRequest(request) {
   try {
     await connectToDatabase();
     const user = await User.findById(decoded.id)
-      .select("_id name email role roleId roleName status isActive mobileNumber whatsappNumber")
+      .select(
+        "_id name email role roleId roleName accessRoleId accessRoleName permissions status isActive mobileNumber whatsappNumber",
+      )
       .lean();
 
     if (!user || !isAdminRole(user.role) || user.status === "inactive" || user.isActive === false) {
@@ -59,6 +61,9 @@ export async function authorizeAdminRequest(request) {
         role: user.role || "",
         roleId: user.roleId || "",
         roleName: user.roleName || "",
+        accessRoleId: user.accessRoleId || user.roleId || "",
+        accessRoleName: user.accessRoleName || user.roleName || "",
+        permissions: Array.isArray(user.permissions) ? user.permissions : [],
         status: user.status || "",
         mobileNumber: user.mobileNumber || "",
         whatsappNumber: user.whatsappNumber || "",

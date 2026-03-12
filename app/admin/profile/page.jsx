@@ -261,7 +261,9 @@ export default function AdminProfilePage() {
             <dl className="mt-4 space-y-3 text-sm">
               <div>
                 <dt className="text-xs uppercase tracking-wide text-slate-500">Role</dt>
-                <dd className="mt-1 font-semibold text-slate-900">{profile?.roleName || "-"}</dd>
+                <dd className="mt-1 font-semibold text-slate-900">
+                  {profile?.accessRoleName || profile?.roleName || "-"}
+                </dd>
               </div>
               <div>
                 <dt className="text-xs uppercase tracking-wide text-slate-500">Status</dt>
@@ -278,4 +280,3 @@ export default function AdminProfilePage() {
     </section>
   );
 }
-

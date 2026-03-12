@@ -1,18 +1,17 @@
 import { notFound } from "next/navigation";
-import { cookies } from "next/headers";
 import CityTemplateRenderer from "@/components/public/city/CityTemplateRenderer";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import { getStaticCityPageBySlug } from "@/config/city-pages-static";
-import { resolveCanonicalUrl } from "@/utils/seo";
 import connectToDatabase from "@/lib/mongodb";
 import CityPage from "@/models/CityPage";
-import { isAdminRequestFromCookieStore, toRenderableCityPage } from "@/utils/cityPageAccess";
+import { toRenderableCityPage } from "@/utils/cityPageAccess";
 import { buildCityPageStructuredDataGraph } from "@/utils/cityStructuredData";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 
 const CITY_PAGE_SLUG = "second-hand-laptop-in-amravati";
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
 
 async function getRouteCityPage() {
   try {
@@ -21,10 +20,7 @@ async function getRouteCityPage() {
 
     if (dbCityPage) {
       if (dbCityPage.status !== "public") {
-        const isAdmin = isAdminRequestFromCookieStore(cookies());
-        if (!isAdmin) {
-          return null;
-        }
+        return null;
       }
 
       return toRenderableCityPage(dbCityPage);
@@ -38,6 +34,7 @@ async function getRouteCityPage() {
 
 export async function generateMetadata() {
   const cityPage = await getRouteCityPage();
+  const globalDefaults = await getGlobalSeoDefaults();
 
   if (!cityPage) {
     return {
@@ -47,20 +44,12 @@ export async function generateMetadata() {
 
   const seo = cityPage.seo || {};
 
-  return {
-    title: seo.metaTitle || `Second Hand Laptop in ${cityPage.cityName} | LaptopEx`,
-    description: seo.metaDescription || "",
-    alternates: {
-      canonical: resolveCanonicalUrl({
-        canonical: seo.canonical,
-        pathname: `/${cityPage.slug}`,
-      }),
-    },
-    robots:
-      seo.index === false
-        ? { index: false, follow: false }
-        : { index: true, follow: true },
-  };
+  return buildMetadataWithGlobalSeo({
+    seo,
+    pathname: `/${cityPage.slug}`,
+    fallbackTitle: `Second Hand Laptop in ${cityPage.cityName} | LaptopEx`,
+    globalDefaults,
+  });
 }
 
 export default async function AmravatiCityPage() {

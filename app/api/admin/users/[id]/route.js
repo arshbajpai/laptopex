@@ -4,14 +4,13 @@ import User from "@/models/User";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import {
   ADMIN_ROLE_IDS,
-  CREATABLE_ADMIN_ROLE_IDS,
   SUPER_ADMIN_ROLE_IDS,
-  getDefaultPermissionsForRole,
   isSuperAdminRole,
   normalizeRoleId,
   normalizeUserStatus,
   toRoleMetadata,
 } from "@/config/user-access";
+import { findAdminRoleByKey, flattenPermissionTokens } from "@/utils/adminRoles";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -23,6 +22,8 @@ function normalizeEmail(value) {
 
 function toUserPayload(userDoc) {
   const roleMeta = toRoleMetadata(userDoc?.role);
+  const accessRoleId = normalizeRoleId(userDoc?.accessRoleId) || roleMeta.roleId || roleMeta.role || "";
+  const accessRoleName = normalizeText(userDoc?.accessRoleName) || roleMeta.roleName || "";
   return {
     id: userDoc?._id?.toString?.() || "",
     userId: userDoc?._id?.toString?.() || "",
@@ -30,9 +31,11 @@ function toUserPayload(userDoc) {
     email: normalizeEmail(userDoc?.email),
     mobileNumber: normalizeText(userDoc?.mobileNumber || userDoc?.phone),
     whatsappNumber: normalizeText(userDoc?.whatsappNumber),
-    role: roleMeta.roleId || roleMeta.role || "",
-    roleId: roleMeta.roleId || "",
-    roleName: roleMeta.roleName || "",
+    role: accessRoleId,
+    roleId: accessRoleId,
+    roleName: accessRoleName,
+    baseRole: roleMeta.roleId || roleMeta.role || "",
+    baseRoleName: roleMeta.roleName || "",
     status: normalizeUserStatus(userDoc?.status, userDoc?.isActive === false ? "inactive" : "active"),
     lastLogin: userDoc?.lastLoginAt ? new Date(userDoc.lastLoginAt).toISOString() : "",
     createdAt: userDoc?.createdAt ? new Date(userDoc.createdAt).toISOString() : "",
@@ -94,16 +97,21 @@ export async function PATCH(request, context) {
       );
     }
 
-    const nextRole = role || normalizeRoleId(user.role);
+    let selectedRole = null;
+    if (role) {
+      selectedRole = await findAdminRoleByKey(role);
+      if (!selectedRole) {
+        return NextResponse.json(
+          { success: false, message: "Invalid or inactive role selected." },
+          { status: 400 },
+        );
+      }
+    }
+
+    const nextRole = selectedRole?.baseRole || normalizeRoleId(user.role);
     const nextStatus =
       status ||
       normalizeUserStatus(user.status, user.isActive === false ? "inactive" : "active");
-    if (role && !CREATABLE_ADMIN_ROLE_IDS.includes(role)) {
-      return NextResponse.json(
-        { success: false, message: "Invalid role selected." },
-        { status: 400 },
-      );
-    }
 
     if (status && !["active", "inactive"].includes(status)) {
       return NextResponse.json(
@@ -149,11 +157,13 @@ export async function PATCH(request, context) {
       updatePayload.whatsappNumber = whatsappNumber;
     }
     if (role !== undefined) {
-      const roleMeta = toRoleMetadata(role);
-      updatePayload.role = role;
+      const roleMeta = toRoleMetadata(selectedRole.baseRole);
+      updatePayload.role = selectedRole.baseRole;
       updatePayload.roleId = roleMeta.roleId;
       updatePayload.roleName = roleMeta.roleName;
-      updatePayload.permissions = getDefaultPermissionsForRole(role);
+      updatePayload.accessRoleId = selectedRole.key;
+      updatePayload.accessRoleName = selectedRole.name;
+      updatePayload.permissions = flattenPermissionTokens(selectedRole.permissions);
     }
     if (status !== undefined) {
       updatePayload.status = status;

@@ -1,16 +1,16 @@
 import { notFound } from "next/navigation";
-import { cookies } from "next/headers";
 import ProductPage from "@/components/public/ProductPage";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import { fetchFromApi } from "@/utils/serverApi";
 import { buildAbsoluteUrl, getSiteUrl, resolveCanonicalUrl } from "@/utils/seo";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 import connectToDatabase from "@/lib/mongodb";
+import Product from "@/models/Product";
 import Settings from "@/models/Settings";
 import Review from "@/models/Review";
-import { isAdminRequestFromCookieStore } from "@/utils/cityPageAccess";
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
 
 const REFURBISHED_CONDITION_URL = "https://schema.org/RefurbishedCondition";
 const MEMORY_VARY_BY_URL = "https://schema.org/memory";
@@ -37,6 +37,25 @@ async function getProductBySlug(slug) {
     product: response.product,
     relatedProducts: Array.isArray(response.relatedProducts) ? response.relatedProducts : [],
   };
+}
+
+export async function generateStaticParams() {
+  try {
+    await connectToDatabase();
+
+    const products = await Product.find({
+      isDeleted: false,
+      isActive: true,
+    })
+      .select("slug")
+      .lean();
+
+    return (Array.isArray(products) ? products : [])
+      .map((item) => ({ slug: normalizeText(item?.slug) }))
+      .filter((item) => item.slug);
+  } catch {
+    return [];
+  }
 }
 
 async function getSchemaContextData(product) {
@@ -391,21 +410,8 @@ function buildBreadcrumbSchema(product, productUrl) {
 
 function buildMetadataFromProduct(product) {
   const seo = product?.seo || {};
-
-  return {
-    title: seo.metaTitle || product?.title || "LaptopEx",
-    description: seo.metaDescription || product?.shortDescription || "",
-    alternates: {
-      canonical: resolveCanonicalUrl({
-        canonical: seo.canonical,
-        pathname: `/product/${product?.slug || ""}`,
-      }),
-    },
-    robots:
-      seo.index === false
-        ? { index: false, follow: false }
-        : { index: true, follow: true },
-  };
+  const primaryImage = Array.isArray(product?.images) ? product.images[0] : "";
+  return { seo, primaryImage };
 }
 
 function buildProductStructuredDataGraph(product, context = {}) {
@@ -541,6 +547,7 @@ function buildProductStructuredDataGraph(product, context = {}) {
 
 export async function generateMetadata({ params }) {
   const resolved = await getProductBySlug(params.slug);
+  const globalDefaults = await getGlobalSeoDefaults();
 
   if (!resolved) {
     return {
@@ -548,7 +555,15 @@ export async function generateMetadata({ params }) {
     };
   }
 
-  return buildMetadataFromProduct(resolved.product);
+  const { seo, primaryImage } = buildMetadataFromProduct(resolved.product);
+  return buildMetadataWithGlobalSeo({
+    seo,
+    pathname: `/product/${resolved.product?.slug || params.slug}`,
+    fallbackTitle: resolved.product?.title || "LaptopEx",
+    fallbackDescription: resolved.product?.shortDescription || "",
+    fallbackOgImage: primaryImage || "",
+    globalDefaults,
+  });
 }
 
 export default async function ProductDetailPage({ params }) {
@@ -558,7 +573,6 @@ export default async function ProductDetailPage({ params }) {
     notFound();
   }
 
-  const isAdmin = isAdminRequestFromCookieStore(cookies());
   const context = await getSchemaContextData(resolved.product);
   const structuredData = buildProductStructuredDataGraph(resolved.product, context);
 
@@ -576,7 +590,7 @@ export default async function ProductDetailPage({ params }) {
         product={resolved.product}
         relatedProducts={resolved.relatedProducts}
         structuredDataSeed={structuredData?.activeVariantSeed || null}
-        canEditProduct={Boolean(isAdmin)}
+        canEditProduct={false}
       />
       <WebsiteFooter />
     </>

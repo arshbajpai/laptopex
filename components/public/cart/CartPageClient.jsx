@@ -31,6 +31,7 @@ import {
 } from "@/utils/customerAuthClient";
 import { ensureRfidCookie } from "@/utils/rfidClient";
 import { getVisitorTrackingContext } from "@/utils/visitorTrackingClient";
+import { executeRecaptcha } from "@/utils/recaptchaClient";
 
 function formatCurrency(value) {
   const amount = Number(value) || 0;
@@ -505,42 +506,44 @@ export default function CartPageClient() {
     setPlacingOrder(true);
     const trackingContext = getVisitorTrackingContext();
 
-    const payload = {
-      products: items.map((item) => ({
-        productId: item.productId,
-        quantity: item.quantity,
-        selectedVariation:
-          item.selectedVariation && Object.keys(item.selectedVariation).length > 0
-            ? item.selectedVariation
-            : undefined,
-      })),
-      customerDetails: {
-        name: customer.name.trim(),
-        email: customer.email.trim(),
-        phone: customer.phone.trim(),
-        address: customer.address.trim(),
-        city: customer.city.trim(),
-        pincode: normalizePincode(customer.pincode),
-      },
-      paymentMethod: selectedPaymentMethod,
-      createAccount: authUser ? false : createAccount,
-      rfid: ensureRfidCookie(),
-      page_url: typeof window !== "undefined" ? window.location.href : "",
-      location: {
-        city: customer.city.trim(),
-        pincode: normalizePincode(customer.pincode),
-        locationSource,
-      },
-      tracking: {
-        ...(trackingContext?.tracking || {}),
-        sessionId: trackingContext?.sessionId || "",
-        location: trackingContext?.location || {},
-        pageUrl: trackingContext?.pageUrl || "",
-        pagePath: trackingContext?.pagePath || "",
-      },
-    };
-
     try {
+      const recaptchaToken = await executeRecaptcha("checkout_order_submit");
+      const payload = {
+        products: items.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          selectedVariation:
+            item.selectedVariation && Object.keys(item.selectedVariation).length > 0
+              ? item.selectedVariation
+              : undefined,
+        })),
+        customerDetails: {
+          name: customer.name.trim(),
+          email: customer.email.trim(),
+          phone: customer.phone.trim(),
+          address: customer.address.trim(),
+          city: customer.city.trim(),
+          pincode: normalizePincode(customer.pincode),
+        },
+        paymentMethod: selectedPaymentMethod,
+        createAccount: authUser ? false : createAccount,
+        rfid: ensureRfidCookie(),
+        page_url: typeof window !== "undefined" ? window.location.href : "",
+        recaptchaToken,
+        location: {
+          city: customer.city.trim(),
+          pincode: normalizePincode(customer.pincode),
+          locationSource,
+        },
+        tracking: {
+          ...(trackingContext?.tracking || {}),
+          sessionId: trackingContext?.sessionId || "",
+          location: trackingContext?.location || {},
+          pageUrl: trackingContext?.pageUrl || "",
+          pagePath: trackingContext?.pagePath || "",
+        },
+      };
+
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

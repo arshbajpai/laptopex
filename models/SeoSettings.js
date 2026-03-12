@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { createDefaultGlobalSeo } from "@/config/seo-defaults";
 
 const seoIntegrationsSchema = new mongoose.Schema(
   {
@@ -19,10 +20,25 @@ const seoIntegrationsSchema = new mongoose.Schema(
   { _id: false, strict: true },
 );
 
+const defaultGlobalSeo = createDefaultGlobalSeo();
+
 const seoSettingsSchema = new mongoose.Schema(
   {
     robotsContent: { type: String, default: "", trim: false },
     integrations: { type: seoIntegrationsSchema, default: () => ({}) },
+    defaultMetaTitle: { type: String, trim: true, default: defaultGlobalSeo.defaultMetaTitle },
+    defaultMetaDescription: {
+      type: String,
+      trim: true,
+      default: defaultGlobalSeo.defaultMetaDescription,
+    },
+    defaultOgTitle: { type: String, trim: true, default: defaultGlobalSeo.defaultOgTitle },
+    defaultOgDescription: {
+      type: String,
+      trim: true,
+      default: defaultGlobalSeo.defaultOgDescription,
+    },
+    defaultOgImage: { type: String, trim: true, default: defaultGlobalSeo.defaultOgImage },
   },
   {
     strict: true,

@@ -31,6 +31,7 @@ export default function AdminAboutUsPageEditor() {
   const [loading, setLoading] = useState(true);
   const [savingDraft, setSavingDraft] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [regeneratingStatic, setRegeneratingStatic] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
@@ -186,6 +187,30 @@ export default function AdminAboutUsPageEditor() {
     }
   }
 
+  async function regenerateStaticPage() {
+    setRegeneratingStatic(true);
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const response = await fetch("/api/admin/pages/aboutus/regenerate", {
+        method: "POST",
+      });
+      const payload = await response.json().catch(() => ({}));
+
+      if (!response.ok || !payload?.success) {
+        setError(payload?.message || "Failed to regenerate About Us static version.");
+        return;
+      }
+
+      setSuccessMessage(payload?.message || "About Us static version regenerated.");
+    } catch {
+      setError("Failed to regenerate About Us static version.");
+    } finally {
+      setRegeneratingStatic(false);
+    }
+  }
+
   if (loading) {
     return (
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -230,6 +255,14 @@ export default function AdminAboutUsPageEditor() {
             className="rounded-md bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
           >
             {publishing ? "Publishing..." : "Publish"}
+          </button>
+          <button
+            type="button"
+            disabled={regeneratingStatic}
+            onClick={regenerateStaticPage}
+            className="rounded-md bg-[#eab308] px-3 py-2 text-xs font-semibold text-slate-900 hover:bg-[#facc15] disabled:opacity-60"
+          >
+            {regeneratingStatic ? "Regenerating..." : "Generate Page Static Version"}
           </button>
         </div>
       </div>
@@ -331,6 +364,9 @@ export default function AdminAboutUsPageEditor() {
         <input type="text" value={form.content.finalCta.secondaryHref} onChange={(event) => updateField(["content", "finalCta", "secondaryHref"], event.target.value)} placeholder="Secondary button href" className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900" />
         <input type="text" value={form.seo.metaTitle} onChange={(event) => updateField(["seo", "metaTitle"], event.target.value)} placeholder="Meta title" className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 md:col-span-2" />
         <textarea rows={3} value={form.seo.metaDescription} onChange={(event) => updateField(["seo", "metaDescription"], event.target.value)} placeholder="Meta description" className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 md:col-span-2" />
+        <input type="text" value={form.seo.ogTitle || ""} onChange={(event) => updateField(["seo", "ogTitle"], event.target.value)} placeholder="OG title" className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 md:col-span-2" />
+        <textarea rows={3} value={form.seo.ogDescription || ""} onChange={(event) => updateField(["seo", "ogDescription"], event.target.value)} placeholder="OG description" className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 md:col-span-2" />
+        <input type="text" value={form.seo.ogImage || ""} onChange={(event) => updateField(["seo", "ogImage"], event.target.value)} placeholder="OG image URL" className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 md:col-span-2" />
         <input type="text" value={form.seo.canonical} onChange={(event) => updateField(["seo", "canonical"], event.target.value)} placeholder="Canonical URL (optional)" className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900" />
         <label className="inline-flex items-center gap-2 text-sm text-slate-700">
           <input type="checkbox" checked={Boolean(form.seo.index)} onChange={(event) => updateField(["seo", "index"], event.target.checked)} />

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import Blog from "@/models/Blog";
+import { formatTagLabelFromSlug, toTagSlug } from "@/utils/tagUtils";
 
 const DEFAULT_LIMIT = 9;
 const MAX_LIMIT = 50;
@@ -63,6 +64,11 @@ export async function GET(request) {
       filter.categorySlug = categorySlug;
     }
 
+    const tagSlug = toTagSlug(searchParams.get("tag")?.trim() || searchParams.get("tagSlug")?.trim());
+    if (tagSlug) {
+      filter.tagSlugs = tagSlug;
+    }
+
     const authorSlug = searchParams.get("author")?.trim() || searchParams.get("authorSlug")?.trim();
     if (authorSlug) {
       filter.authorSlug = authorSlug;
@@ -80,7 +86,7 @@ export async function GET(request) {
 
     await connectToDatabase();
 
-    const [blogs, totalCount, categoryRows] = await Promise.all([
+    const [blogs, totalCount, categoryRows, tagRows] = await Promise.all([
       Blog.find(filter)
         .sort({ publishedAt: -1, createdAt: -1 })
         .skip(skip)
@@ -98,6 +104,29 @@ export async function GET(request) {
         },
         { $sort: { category: 1 } },
       ]),
+      Blog.aggregate([
+        { $match: baseFilter },
+        {
+          $project: {
+            tagPairs: {
+              $zip: {
+                inputs: [{ $ifNull: ["$tagSlugs", []] }, { $ifNull: ["$tags", []] }],
+                useLongestLength: false,
+              },
+            },
+          },
+        },
+        { $unwind: "$tagPairs" },
+        {
+          $group: {
+            _id: { $arrayElemAt: ["$tagPairs", 0] },
+            count: { $sum: 1 },
+            name: { $first: { $arrayElemAt: ["$tagPairs", 1] } },
+          },
+        },
+        { $match: { _id: { $type: "string", $ne: "" } } },
+        { $sort: { count: -1, name: 1 } },
+      ]),
     ]);
 
     const totalPages = totalCount === 0 ? 0 : Math.ceil(totalCount / limit);
@@ -111,6 +140,11 @@ export async function GET(request) {
       categories: categoryRows.map((row) => ({
         slug: row._id,
         name: row.category || row._id,
+        count: row.count,
+      })),
+      tags: tagRows.map((row) => ({
+        slug: row._id,
+        name: row.name || formatTagLabelFromSlug(row._id),
         count: row.count,
       })),
     });

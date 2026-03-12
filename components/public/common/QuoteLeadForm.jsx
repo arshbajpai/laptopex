@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ensureRfidCookie } from "@/utils/rfidClient";
 import { getVisitorTrackingContext } from "@/utils/visitorTrackingClient";
+import { executeRecaptcha } from "@/utils/recaptchaClient";
 import {
   fetchFormConfiguration,
   getDefaultFormConfiguration,
@@ -171,6 +172,7 @@ export default function QuoteLeadForm({
 
     try {
       const trackingContext = getVisitorTrackingContext();
+      const recaptchaToken = await executeRecaptcha("contact_submit");
       const response = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -186,6 +188,7 @@ export default function QuoteLeadForm({
           custom_fields: customFields,
           page_url: typeof window !== "undefined" ? window.location.href : "",
           timestamp: new Date().toISOString(),
+          recaptchaToken,
           tracking: {
             ...(trackingContext?.tracking || {}),
             sessionId: trackingContext?.sessionId || "",

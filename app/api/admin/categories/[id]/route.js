@@ -4,6 +4,8 @@ import Category from "@/models/Category";
 import Product from "@/models/Product";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { buildCategoryPayload, isValidObjectId } from "@/utils/categoryPayload";
+import { getCategoryStaticPaths } from "@/utils/publicStaticPaths";
+import { revalidateAndWarmStaticPaths } from "@/utils/staticRevalidation";
 
 function getCategoryId(params) {
   return typeof params?.id === "string" ? params.id.trim() : "";
@@ -108,6 +110,7 @@ export async function PUT(request, { params }) {
       );
     }
 
+    const previousStaticPaths = getCategoryStaticPaths(category.toObject());
     if (payloadResult.value.parentId !== undefined) {
       if (payloadResult.value.parentId === id) {
         return NextResponse.json(
@@ -143,6 +146,10 @@ export async function PUT(request, { params }) {
 
     Object.assign(category, payloadResult.value);
     await category.save();
+    await revalidateAndWarmStaticPaths(request, {
+      paths: [...previousStaticPaths, ...getCategoryStaticPaths(category.toObject())],
+      warm: false,
+    });
 
     return NextResponse.json({
       success: true,
@@ -203,7 +210,12 @@ export async function DELETE(request, { params }) {
       );
     }
 
+    const previousStaticPaths = getCategoryStaticPaths(category.toObject());
     if (category.isDeleted) {
+      await revalidateAndWarmStaticPaths(request, {
+        paths: previousStaticPaths,
+        warm: false,
+      });
       return NextResponse.json({
         success: true,
         message: "Category is already deleted.",
@@ -227,6 +239,10 @@ export async function DELETE(request, { params }) {
 
     category.isDeleted = true;
     await category.save();
+    await revalidateAndWarmStaticPaths(request, {
+      paths: previousStaticPaths,
+      warm: false,
+    });
 
     return NextResponse.json({
       success: true,

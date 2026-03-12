@@ -12,6 +12,7 @@ import { sendGoogleWelcomeEmail } from "@/utils/customerAuthEmail";
 import { generateRandomPassword } from "@/utils/passwords";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
+import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -69,6 +70,7 @@ export async function POST(request) {
     const body = await request.json().catch(() => ({}));
     const idToken = normalizeText(body?.idToken);
     const rememberMe = Boolean(body?.rememberMe);
+    const recaptchaToken = String(body?.recaptchaToken || body?.captchaToken || "").trim();
     const ip = getRequestIp(request);
 
     const limiter = consumeRateLimit({
@@ -85,6 +87,15 @@ export async function POST(request) {
           headers: { "Retry-After": String(limiter.retryAfterSeconds) },
         },
       );
+    }
+
+    const captchaError = await verifyRecaptchaToken({
+      request,
+      token: recaptchaToken,
+      action: "auth_google_login",
+    });
+    if (captchaError) {
+      return captchaError;
     }
 
     if (!idToken) {

@@ -21,6 +21,7 @@ import {
 } from "@/utils/supportTicket";
 import { SUPPORT_TICKET_STATUS } from "@/models/SupportTicket";
 import { ROLE_IDS } from "@/config/user-access";
+import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 
 const ALLOWED_STATUS_IN_PUBLIC_TRACK = new Set(SUPPORT_TICKET_STATUS);
 const SUPPORT_UPLOAD_FOLDER = "support/tickets";
@@ -217,6 +218,7 @@ export async function POST(request) {
     const orderNumber = normalizeText(formData.get("orderNumber")).slice(0, 80);
     const rfid = normalizeRfid(formData.get("rfid"));
     const pageUrl = normalizePageUrl(formData.get("pageUrl"));
+    const recaptchaToken = normalizeText(formData.get("recaptchaToken") || formData.get("captchaToken"));
     const files = formData.getAll("attachments");
 
     const limiter = consumeRateLimit({
@@ -233,6 +235,15 @@ export async function POST(request) {
           headers: { "Retry-After": String(limiter.retryAfterSeconds) },
         },
       );
+    }
+
+    const captchaError = await verifyRecaptchaToken({
+      request,
+      token: recaptchaToken,
+      action: "support_ticket_create",
+    });
+    if (captchaError) {
+      return captchaError;
     }
 
     if (!name) {

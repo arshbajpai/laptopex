@@ -23,6 +23,13 @@ const DEFAULT_CONTENT = {
   features: WHY_LAPTOPEX_FEATURES,
 };
 
+function normalizeHeadingText(value) {
+  return String(value || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function normalizeFeatures(features) {
   if (!Array.isArray(features) || features.length === 0) {
     return DEFAULT_CONTENT.features;
@@ -44,8 +51,8 @@ export default function WhyLaptopexSection({
   inlineEdit = null,
 }) {
   const whyContent = content?.whyLaptopex || {};
-  const headingLine1 = whyContent?.headingLine1 || DEFAULT_CONTENT.headingLine1;
-  const headingLine2 = whyContent?.headingLine2 || DEFAULT_CONTENT.headingLine2;
+  const headingLine1 = normalizeHeadingText(whyContent?.headingLine1) || DEFAULT_CONTENT.headingLine1;
+  const headingLine2 = normalizeHeadingText(whyContent?.headingLine2) || DEFAULT_CONTENT.headingLine2;
   const description = whyContent?.description || DEFAULT_CONTENT.description;
   const features = normalizeFeatures(whyContent?.features);
   const resourceType = inlineEdit?.resourceType || "city-page";
@@ -62,7 +69,8 @@ export default function WhyLaptopexSection({
           <CityInlineEditableText
             as="span"
             value={headingLine1}
-            className="block"
+            className="block text-black"
+            highlightLaptopex
             cityPageId={resourceId}
             resourceType={resourceType}
             resourceId={resourceId}
@@ -75,7 +83,8 @@ export default function WhyLaptopexSection({
           <CityInlineEditableText
             as="span"
             value={headingLine2}
-            className="block"
+            className="block text-black"
+            highlightLaptopex
             cityPageId={resourceId}
             resourceType={resourceType}
             resourceId={resourceId}
@@ -85,7 +94,7 @@ export default function WhyLaptopexSection({
             modalTitle="Edit Why LAPTOPEX heading (line 2)"
             modalMultiline={false}
           />
-          <span className="absolute bottom-0 left-1/2 h-[3px] w-[10%] -translate-x-1/2 bg-[#663300]" />
+          <span className="lp-section-underline absolute bottom-0 left-1/2 -translate-x-1/2" />
         </div>
 
         <CityInlineEditableText

@@ -14,9 +14,12 @@ function resolveFooterColumns(columns = []) {
   };
 }
 
-export default async function WebsiteFooter() {
-  const payload = await fetchFromApi("/api/settings/footer");
-  const settings = payload?.settings || DEFAULT_FOOTER_SETTINGS;
+/**
+ * @param {{ settings?: any }} props
+ */
+export default async function WebsiteFooter({ settings: preloadedSettings = null } = {}) {
+  const payload = preloadedSettings ? null : await fetchFromApi("/api/settings/footer");
+  const settings = preloadedSettings || payload?.settings || DEFAULT_FOOTER_SETTINGS;
   const { companyColumn, quickLinksColumn, storesColumn } = resolveFooterColumns(settings.columns);
 
   return (

@@ -27,6 +27,9 @@ const INITIAL_FORM = {
   seo: {
     metaTitle: "",
     metaDescription: "",
+    ogTitle: "",
+    ogDescription: "",
+    ogImage: "",
     canonical: "",
     index: true,
   },
@@ -74,6 +77,9 @@ function mapBlogToForm(blog) {
     seo: {
       metaTitle: blog?.seo?.metaTitle || "",
       metaDescription: blog?.seo?.metaDescription || "",
+      ogTitle: blog?.seo?.ogTitle || "",
+      ogDescription: blog?.seo?.ogDescription || "",
+      ogImage: blog?.seo?.ogImage || "",
       canonical: blog?.seo?.canonical || "",
       index: blog?.seo?.index !== false,
     },
@@ -284,6 +290,9 @@ function AdminBlogsPageContent() {
         seo: {
           metaTitle: form.seo.metaTitle.trim(),
           metaDescription: form.seo.metaDescription.trim(),
+          ogTitle: form.seo.ogTitle.trim(),
+          ogDescription: form.seo.ogDescription.trim(),
+          ogImage: form.seo.ogImage.trim(),
           canonical: form.seo.canonical.trim(),
           index: Boolean(form.seo.index),
         },
@@ -610,6 +619,27 @@ function AdminBlogsPageContent() {
                   placeholder="Meta description"
                   value={form.seo.metaDescription}
                   onChange={(event) => onSeoFieldChange("metaDescription", event.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                />
+                <input
+                  type="text"
+                  placeholder="OG title"
+                  value={form.seo.ogTitle || ""}
+                  onChange={(event) => onSeoFieldChange("ogTitle", event.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                />
+                <textarea
+                  rows={2}
+                  placeholder="OG description"
+                  value={form.seo.ogDescription || ""}
+                  onChange={(event) => onSeoFieldChange("ogDescription", event.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                />
+                <input
+                  type="text"
+                  placeholder="OG image URL"
+                  value={form.seo.ogImage || ""}
+                  onChange={(event) => onSeoFieldChange("ogImage", event.target.value)}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
                 />
                 <input

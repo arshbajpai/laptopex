@@ -33,6 +33,17 @@ function normalizeText(value) {
   return String(value || "").trim();
 }
 
+function normalizeBooleanish(value) {
+  if (typeof value === "boolean") {
+    return value;
+  }
+  if (typeof value === "number") {
+    return value === 1;
+  }
+  const normalized = normalizeText(value).toLowerCase();
+  return normalized === "true" || normalized === "1";
+}
+
 function normalizeName(value) {
   return normalizeText(value).toLowerCase().replace(/\s+/g, " ");
 }
@@ -236,6 +247,15 @@ export async function GET(_request, { params }) {
     if (breadcrumbCategories.length > 0) {
       product.breadcrumbCategories = breadcrumbCategories;
     }
+
+    const rawPriceSeoDescription =
+      product?.priceSeoDescription && typeof product.priceSeoDescription === "object"
+        ? product.priceSeoDescription
+        : {};
+    product.priceSeoDescription = {
+      showOnProductPage: normalizeBooleanish(rawPriceSeoDescription.showOnProductPage),
+      content: normalizeText(rawPriceSeoDescription.content),
+    };
 
     const [relatedProducts, reviewSummary] = await Promise.all([
       Product.find({

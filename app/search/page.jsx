@@ -5,6 +5,7 @@ import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import SearchInputPanel from "@/components/public/search/SearchInputPanel";
 import { fetchFromApi } from "@/utils/serverApi";
 import { getSiteUrl } from "@/utils/seo";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 import { DEFAULT_POPULAR_SEARCHES, DEFAULT_TRENDING_SEARCHES } from "@/config/search-defaults";
 import {
   generateSchemaScript,
@@ -85,26 +86,26 @@ function toOptions(list) {
   return Array.isArray(list) ? list : [];
 }
 
-export function generateMetadata({ searchParams }) {
+export async function generateMetadata({ searchParams }) {
   const q = getQueryValue(searchParams, "q");
   const siteUrl = getSiteUrl();
   const canonical = q
     ? `${siteUrl}/search?q=${encodeURIComponent(q)}`
     : `${siteUrl}/search`;
+  const globalDefaults = await getGlobalSeoDefaults();
 
-  return {
-    title: q ? `Search: ${q} | LaptopEx` : "Search | LaptopEx",
-    description: q
+  return buildMetadataWithGlobalSeo({
+    pathname: "/search",
+    seo: {
+      canonical,
+      index: q.length >= 3,
+    },
+    fallbackTitle: q ? `Search: ${q} | LaptopEx` : "Search | LaptopEx",
+    fallbackDescription: q
       ? `Search results for ${q} on LaptopEx products, blogs and guides.`
       : "Search LaptopEx products, blogs, FAQs and buying guides.",
-    alternates: {
-      canonical,
-    },
-    robots: {
-      index: q.length >= 3,
-      follow: true,
-    },
-  };
+    globalDefaults,
+  });
 }
 
 export default async function SearchPage({ searchParams }) {

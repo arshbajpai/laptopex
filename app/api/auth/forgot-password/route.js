@@ -6,6 +6,7 @@ import { BUYER_ROLE_IDS } from "@/config/user-access";
 import { sendPasswordResetEmail } from "@/utils/customerAuthEmail";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
+import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 
 const RESET_WINDOW_MINUTES = 30;
 
@@ -23,6 +24,7 @@ export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
     const email = normalizeEmail(body?.email);
+    const recaptchaToken = String(body?.recaptchaToken || body?.captchaToken || "").trim();
     const ip = getRequestIp(request);
 
     const limiter = consumeRateLimit({
@@ -39,6 +41,15 @@ export async function POST(request) {
           headers: { "Retry-After": String(limiter.retryAfterSeconds) },
         },
       );
+    }
+
+    const captchaError = await verifyRecaptchaToken({
+      request,
+      token: recaptchaToken,
+      action: "auth_forgot_password",
+    });
+    if (captchaError) {
+      return captchaError;
     }
 
     if (!email) {

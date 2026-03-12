@@ -16,6 +16,7 @@ import {
   getDefaultSeoIntegrations,
   normalizeSeoIntegrations,
 } from "@/utils/seoIntegrations";
+import { getGlobalSeoDefaults } from "@/utils/globalSeo";
 
 const lato = localFont({
   src: [
@@ -90,11 +91,25 @@ async function getHeaderFavicon() {
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  const faviconUrl = await getHeaderFavicon();
+  const [faviconUrl, globalDefaults] = await Promise.all([
+    getHeaderFavicon(),
+    getGlobalSeoDefaults(),
+  ]);
+  const title = globalDefaults?.defaultMetaTitle || "LaptopEx";
+  const description =
+    globalDefaults?.defaultMetaDescription ||
+    "Refurbished and second hand business laptops with warranty.";
+  const ogImage = globalDefaults?.defaultOgImage || "";
 
   return {
-    title: "LaptopEx",
-    description: "Refurbished and second hand business laptops with warranty.",
+    title,
+    description,
+    openGraph: {
+      title: globalDefaults?.defaultOgTitle || title,
+      description: globalDefaults?.defaultOgDescription || description,
+      type: "website",
+      ...(ogImage ? { images: [{ url: ogImage }] } : {}),
+    },
     icons: {
       icon: [{ url: faviconUrl }],
       shortcut: [{ url: faviconUrl }],
@@ -120,6 +135,9 @@ export default async function RootLayout({
     ),
   );
   const trackingBootstrapScript = buildTrackingBootstrapScript(integrations);
+  const safeInlineHeadScript = integrations.customInlineHeadScript
+    ? `(function(){try{var p=(window.location&&window.location.pathname)||"";if(/^\\/admin(\\/|$)/.test(p)){return;} ${integrations.customInlineHeadScript}}catch(_e){}})();`
+    : "";
 
   return (
     <html lang="en">
@@ -140,10 +158,26 @@ export default async function RootLayout({
             content={integrations.facebookDomainVerification}
           />
         ) : null}
-        {integrations.customInlineHeadScript ? (
+        {integrations.recaptchaSiteKey ? (
+          <meta
+            name="laptopex-recaptcha-site-key"
+            content={integrations.recaptchaSiteKey}
+          />
+        ) : null}
+        {integrations.recaptchaSiteKey ? (
+          <script
+            id="laptopex-recaptcha-runtime-key"
+            dangerouslySetInnerHTML={{
+              __html: `window.__laptopexRecaptchaSiteKey = ${JSON.stringify(
+                integrations.recaptchaSiteKey,
+              )};`,
+            }}
+          />
+        ) : null}
+        {safeInlineHeadScript ? (
           <script
             id="laptopex-custom-inline-head-script"
-            dangerouslySetInnerHTML={{ __html: integrations.customInlineHeadScript }}
+            dangerouslySetInnerHTML={{ __html: safeInlineHeadScript }}
           />
         ) : null}
       </head>

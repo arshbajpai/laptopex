@@ -39,6 +39,7 @@ export default function AdminHomePageEditor() {
   const [loading, setLoading] = useState(true);
   const [savingDraft, setSavingDraft] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [regeneratingStatic, setRegeneratingStatic] = useState(false);
   const [uploadingHeroImage, setUploadingHeroImage] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
@@ -184,6 +185,30 @@ export default function AdminHomePageEditor() {
     }
   }
 
+  async function regenerateStaticHome() {
+    setRegeneratingStatic(true);
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const response = await fetch("/api/admin/pages/home/regenerate", {
+        method: "POST",
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || !data?.success) {
+        setError(data?.message || "Failed to regenerate static home page.");
+        return;
+      }
+
+      setSuccessMessage(data?.message || "Home page static version regenerated.");
+    } catch {
+      setError("Failed to regenerate static home page.");
+    } finally {
+      setRegeneratingStatic(false);
+    }
+  }
+
   if (loading) {
     return (
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -229,6 +254,14 @@ export default function AdminHomePageEditor() {
             className="rounded-md bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
           >
             {publishing ? "Publishing..." : "Publish"}
+          </button>
+          <button
+            type="button"
+            disabled={regeneratingStatic}
+            onClick={regenerateStaticHome}
+            className="rounded-md bg-[#eab308] px-3 py-2 text-xs font-semibold text-slate-900 hover:bg-[#facc15] disabled:opacity-60"
+          >
+            {regeneratingStatic ? "Regenerating..." : "Generate Home Page Static Version"}
           </button>
         </div>
       </div>
@@ -456,6 +489,27 @@ export default function AdminHomePageEditor() {
             value={form.seo.metaDescription}
             onChange={(event) => updateForm(["seo", "metaDescription"], event.target.value)}
             placeholder="Meta Description"
+            className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 md:col-span-2"
+          />
+          <input
+            type="text"
+            value={form.seo.ogTitle || ""}
+            onChange={(event) => updateForm(["seo", "ogTitle"], event.target.value)}
+            placeholder="OG Title"
+            className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
+          />
+          <input
+            type="text"
+            value={form.seo.ogImage || ""}
+            onChange={(event) => updateForm(["seo", "ogImage"], event.target.value)}
+            placeholder="OG Image URL"
+            className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
+          />
+          <textarea
+            rows={3}
+            value={form.seo.ogDescription || ""}
+            onChange={(event) => updateForm(["seo", "ogDescription"], event.target.value)}
+            placeholder="OG Description"
             className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 md:col-span-2"
           />
           <label className="inline-flex items-center gap-2 text-sm text-slate-700">

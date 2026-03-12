@@ -6,6 +6,7 @@ import Review from "@/models/Review";
 import { uploadBufferToS3 } from "@/utils/s3Storage";
 import { getReviewSummaryForProduct } from "@/utils/reviewSummary";
 import { notifyAdminsForNewReview } from "@/utils/reviewNotification";
+import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 
 const MAX_NAME_LENGTH = 120;
 const MAX_COMMENT_LENGTH = 3000;
@@ -342,6 +343,7 @@ export async function POST(request) {
     const valueForMoneyText = normalizeMultilineText(formData.get("valueForMoneyText")).slice(0, 1000);
     const consentRaw = normalizeText(formData.get("consent")).toLowerCase();
     const consent = ["true", "1", "yes", "on"].includes(consentRaw);
+    const recaptchaToken = normalizeText(formData.get("recaptchaToken") || formData.get("captchaToken"));
 
     const ratingProductQuality = parseRating(formData.get("ratingProductQuality"));
     const ratingService = parseRating(formData.get("ratingService"));
@@ -415,6 +417,15 @@ export async function POST(request) {
         { success: false, message: "Too many submissions. Please try again later." },
         { status: 429 },
       );
+    }
+
+    const captchaError = await verifyRecaptchaToken({
+      request,
+      token: recaptchaToken,
+      action: "review_submit",
+    });
+    if (captchaError) {
+      return captchaError;
     }
 
     await connectToDatabase();

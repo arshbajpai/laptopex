@@ -189,6 +189,9 @@ function normalizeCityPage(cityPage) {
     seo: {
       metaTitle: cityPage?.seo?.metaTitle || "",
       metaDescription: cityPage?.seo?.metaDescription || "",
+      ogTitle: cityPage?.seo?.ogTitle || "",
+      ogDescription: cityPage?.seo?.ogDescription || "",
+      ogImage: cityPage?.seo?.ogImage || "",
       canonical: cityPage?.seo?.canonical || "",
       index: cityPage?.seo?.index !== false,
     },
@@ -210,6 +213,9 @@ function prepareCityPagePayload(form, overrideStatus) {
     seo: {
       metaTitle: form.seo.metaTitle.trim(),
       metaDescription: form.seo.metaDescription.trim(),
+      ogTitle: form.seo.ogTitle.trim(),
+      ogDescription: form.seo.ogDescription.trim(),
+      ogImage: form.seo.ogImage.trim(),
       canonical: form.seo.canonical.trim(),
       index: Boolean(form.seo.index),
     },
@@ -265,6 +271,7 @@ export default function AdminCityPageEditor() {
   const [form, setForm] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [regeneratingStatic, setRegeneratingStatic] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
@@ -392,6 +399,34 @@ export default function AdminCityPageEditor() {
     }
   }
 
+  async function regenerateStaticPage() {
+    if (!cityPageId) {
+      return;
+    }
+
+    setRegeneratingStatic(true);
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const response = await fetch(`/api/admin/city-pages/${cityPageId}/regenerate`, {
+        method: "POST",
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data?.success) {
+        setError(data?.message || "Failed to regenerate city page static version.");
+        return;
+      }
+
+      setSuccessMessage(data?.message || "City page static version regenerated.");
+    } catch {
+      setError("Failed to regenerate city page static version.");
+    } finally {
+      setRegeneratingStatic(false);
+    }
+  }
+
   const commonTextFields = [
     {
       label: "Refurbished Intro",
@@ -500,6 +535,14 @@ export default function AdminCityPageEditor() {
           >
             {saving ? "Saving..." : "Save and Publish"}
           </button>
+          <button
+            type="button"
+            disabled={saving || regeneratingStatic}
+            onClick={regenerateStaticPage}
+            className="rounded-md bg-[#eab308] px-3 py-2 text-xs font-semibold text-slate-900 hover:bg-[#facc15] disabled:opacity-60"
+          >
+            {regeneratingStatic ? "Regenerating..." : "Generate City Page Static Version"}
+          </button>
         </div>
       </div>
 
@@ -571,11 +614,31 @@ export default function AdminCityPageEditor() {
             placeholder="https://www.laptopex.com/..."
           />
           <InlineEditableField
+            label="OG Title"
+            value={form.seo.ogTitle}
+            onChange={(value) => updateField(["seo", "ogTitle"], value)}
+            placeholder="Open Graph title"
+          />
+          <InlineEditableField
             label="SEO Meta Description"
             value={form.seo.metaDescription}
             onChange={(value) => updateField(["seo", "metaDescription"], value)}
             multiline
             rows={4}
+          />
+          <InlineEditableField
+            label="OG Description"
+            value={form.seo.ogDescription}
+            onChange={(value) => updateField(["seo", "ogDescription"], value)}
+            multiline
+            rows={4}
+            placeholder="Open Graph description"
+          />
+          <InlineEditableField
+            label="OG Image URL"
+            value={form.seo.ogImage}
+            onChange={(value) => updateField(["seo", "ogImage"], value)}
+            placeholder="https://..."
           />
           <InlineEditableField
             label="Allow Search Engine Indexing"

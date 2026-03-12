@@ -12,6 +12,7 @@ import { createCustomerAccountIfNeeded } from "@/utils/customerAccount";
 import { getCustomerFromRequest } from "@/utils/customerAuth";
 import { markRelatedLeadsConverted, upsertOrderCrmLead } from "@/utils/crmLead";
 import { normalizeCrmTrackingContext, recordVisitorEvent } from "@/utils/visitorTrackingServer";
+import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 
 const VARIATION_MATCH_KEYS = ["combinationKey", "sku", "ram", "storage"];
 const PAYMENT_METHODS = ["phonepe", "cod", "pay_after_delivery"];
@@ -429,6 +430,7 @@ export async function POST(request) {
   try {
     const body = await request.json();
     const rfid = normalizeRfid(body?.rfid);
+    const recaptchaToken = typeof body?.recaptchaToken === "string" ? body.recaptchaToken.trim() : "";
     const trackingPayload = normalizeTrackingPayload(body?.tracking);
     const requestPageUrl =
       typeof body?.page_url === "string" ? body.page_url.trim() : "";
@@ -454,6 +456,15 @@ export async function POST(request) {
         { success: false, message: paymentMethodResult.error },
         { status: 400 },
       );
+    }
+
+    const captchaError = await verifyRecaptchaToken({
+      request,
+      token: recaptchaToken,
+      action: "checkout_order_submit",
+    });
+    if (captchaError) {
+      return captchaError;
     }
 
     const requestedCreateAccount = normalizeCreateAccountFlag(body?.createAccount);

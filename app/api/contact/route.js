@@ -7,6 +7,7 @@ import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
 import { createCrmLeadEntry } from "@/utils/crmLead";
 import { normalizeCrmTrackingContext, recordVisitorEvent } from "@/utils/visitorTrackingServer";
+import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 
 function normalizeText(value) {
   return typeof value === "string" ? value.trim() : "";
@@ -142,6 +143,7 @@ export async function POST(request) {
     const rfid = normalizeRfid(body?.rfid);
     const clientTimestamp = normalizeTimestamp(body?.timestamp) || new Date().toISOString();
     const trackingPayload = normalizeTrackingPayload(body?.tracking);
+    const recaptchaToken = normalizeText(body?.recaptchaToken || body?.captchaToken);
     const message = rawMessage || "Lead captured from website form.";
 
     const ip = getRequestIp(request);
@@ -159,6 +161,15 @@ export async function POST(request) {
           headers: { "Retry-After": String(limiter.retryAfterSeconds) },
         },
       );
+    }
+
+    const captchaError = await verifyRecaptchaToken({
+      request,
+      token: recaptchaToken,
+      action: "contact_submit",
+    });
+    if (captchaError) {
+      return captchaError;
     }
 
     if (!name) {

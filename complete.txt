@@ -26,8 +26,10 @@ likho so every blog look readable and user friendly
 
 https://dev.laptopex.com/aboutus schema is pending 
 
-
+Hamburger Menu
 https://dev.laptopex.com/contact schema pending 
+
+mobile view filter 
 
 footer me gmb ka link lagna hai
 Supoort - schema 
@@ -42,3 +44,47 @@ Clarity: elcpr2fso6
 Google site verification: VeWJT5H5iqz5k4bVJQGorzc1Ji5U-ADN1yRv2jECbBc
 reCAPTCHA key detect hua
 extra script URL: https://cdn.trustindex.io/loader.js?ver=1
+
+Internal link is linked with localhost 
+http://localhost/laptopex/commercial-series-laptop-vs-home-series-laptopex/
+
+google merchant 
+tag import and created pages for that tag
+
+Underline in every heading 
+
+
+in admin there is some changes in menu arrangement 
+
+In Admin create a Menu CMS 
+under CMS menu Create a submenu 
+Pages /admin/pages remove from main menu 
+City Pages /admin/city-pages from main menu 
+City  /admin/modules/city   remove from Module 
+Common Sections /admin/modules/common remove from Module 
+Header /admin/modules/header remove from Module 
+Footer /admin/modules/footer remove from Module
+
+Create Manin Menu Support
+under Support create submenu 
+Support Tickets remove from Module
+Support Settings remove from Module
+
+Rename Content menu to Blog Management 
+
+Create a Main Menu Lead Configuration
+under this menu shift 
+WhatsApp Leads Distribution
+Form Submission Distribution
+Form Settings   /admin/modules/popup
+Popup Settings  /admin/modules/popup
+
+Product page me Price ke niche short SEO description hona chahiye. - NTW
+Example : Refurbished Dell Latitude E7470 i7 laptop with 8GB RAM and 256GB SSD.
+Perfect business laptop for office work, coding and online meetings.
+Includes 3 year warranty and 20 day return policy.
+
+Admin me ise manage krne ke liye bhi option do 
+Display in product page 
+Content 
+by default sare product ke liye uncheck rakho jaise jaise content dalenge active kar lenge 

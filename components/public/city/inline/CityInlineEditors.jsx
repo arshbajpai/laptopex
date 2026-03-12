@@ -10,6 +10,42 @@ function parsePath(path) {
     .map((segment) => (String(Number(segment)) === segment ? Number(segment) : segment));
 }
 
+function renderLaptopexBrandText(textValue) {
+  const text = String(textValue || "");
+  if (!text) {
+    return "";
+  }
+
+  const parts = [];
+  const regex = /laptopex/gi;
+  let lastIndex = 0;
+  let match;
+
+  while ((match = regex.exec(text)) !== null) {
+    const start = match.index;
+    const end = start + match[0].length;
+
+    if (start > lastIndex) {
+      parts.push(text.slice(lastIndex, start));
+    }
+
+    parts.push(
+      <span key={`laptopex-${start}`} className="whitespace-nowrap">
+        <span className="text-[#f7a400]">LAPTOP</span>
+        <span className="text-black">EX</span>
+      </span>,
+    );
+
+    lastIndex = end;
+  }
+
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
+  }
+
+  return parts.length > 0 ? parts : text;
+}
+
 function setNestedValue(target, path, value) {
   const keys = parsePath(path);
   if (keys.length === 0) {
@@ -213,6 +249,7 @@ export function CityInlineEditableText({
   modalMultiline = true,
   modalRows = 6,
   reloadOnSave = false,
+  highlightLaptopex = false,
 }) {
   const Component = as;
   const Wrapper = wrapperAs || (as === "span" ? "span" : "div");
@@ -274,7 +311,15 @@ export function CityInlineEditableText({
   return (
     <Wrapper className={`relative ${wrapperClassName}`.trim()}>
       <Component className={className}>
-        {multilineDisplay ? <span className="whitespace-pre-line">{localValue}</span> : localValue}
+        {multilineDisplay ? (
+          <span className="whitespace-pre-line">
+            {highlightLaptopex ? renderLaptopexBrandText(localValue) : localValue}
+          </span>
+        ) : highlightLaptopex ? (
+          renderLaptopexBrandText(localValue)
+        ) : (
+          localValue
+        )}
       </Component>
 
       {canEdit ? <PencilButton onClick={() => setOpen(true)} /> : null}

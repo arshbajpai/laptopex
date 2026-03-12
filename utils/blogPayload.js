@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import slugify from "@/utils/slugify";
 
-const SEO_KEYS = ["metaTitle", "metaDescription", "canonical"];
+const SEO_KEYS = ["metaTitle", "metaDescription", "ogTitle", "ogDescription", "ogImage", "canonical"];
 
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);

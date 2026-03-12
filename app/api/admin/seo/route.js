@@ -3,7 +3,11 @@ import connectToDatabase from "@/lib/mongodb";
 import SeoSettings from "@/models/SeoSettings";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { canManageSeoRedirects } from "@/config/user-access";
-import { normalizeSeoIntegrations, normalizeSeoSettingsForResponse } from "@/utils/seoIntegrations";
+import {
+  normalizeGlobalSeoDefaultsFromPayload,
+  normalizeSeoIntegrations,
+  normalizeSeoSettingsForResponse,
+} from "@/utils/seoIntegrations";
 
 function normalizeRobotsContent(value) {
   if (typeof value !== "string") {
@@ -74,12 +78,17 @@ export async function PUT(request) {
         : {}),
       ...(body?.integrations && typeof body.integrations === "object" ? body.integrations : {}),
     });
+    const nextDefaults = normalizeGlobalSeoDefaultsFromPayload({
+      ...(existingSettings && typeof existingSettings === "object" ? existingSettings : {}),
+      ...(body?.defaults && typeof body.defaults === "object" ? body.defaults : {}),
+    });
 
     const settings = await SeoSettings.findOneAndUpdate(
       {},
       {
         $set: {
           robotsContent: robotsContentResult.value,
+          ...nextDefaults,
           integrations: nextIntegrations,
         },
       },

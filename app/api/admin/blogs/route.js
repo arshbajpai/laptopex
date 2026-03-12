@@ -3,6 +3,8 @@ import connectToDatabase from "@/lib/mongodb";
 import Blog from "@/models/Blog";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { buildBlogPayload } from "@/utils/blogPayload";
+import { getBlogStaticPaths } from "@/utils/publicStaticPaths";
+import { revalidateAndWarmStaticPaths } from "@/utils/staticRevalidation";
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -40,6 +42,18 @@ function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function isPublicBlog(blog) {
+  if (!blog || blog.isDeleted || blog.isActive === false) {
+    return false;
+  }
+
+  if (!blog.publishedAt) {
+    return true;
+  }
+
+  return new Date(blog.publishedAt).getTime() <= Date.now();
+}
+
 export async function POST(request) {
   const auth = await authorizeAdminRequest(request);
   if (auth.error) {
@@ -66,6 +80,12 @@ export async function POST(request) {
 
     const created = await Blog.create(payload);
     const blog = await Blog.findById(created._id).lean();
+    if (isPublicBlog(blog)) {
+      await revalidateAndWarmStaticPaths(request, {
+        paths: getBlogStaticPaths(blog),
+        warm: false,
+      });
+    }
 
     return NextResponse.json(
       { success: true, message: "Blog created successfully.", blog },

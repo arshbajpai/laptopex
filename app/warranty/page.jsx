@@ -1,10 +1,16 @@
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 
-export const metadata = {
-  title: "Warranty | LaptopEx",
-  description: "LaptopEx warranty and support coverage details.",
-};
+export async function generateMetadata() {
+  const globalDefaults = await getGlobalSeoDefaults();
+  return buildMetadataWithGlobalSeo({
+    pathname: "/warranty",
+    fallbackTitle: "Warranty | LaptopEx",
+    fallbackDescription: "LaptopEx warranty and support coverage details.",
+    globalDefaults,
+  });
+}
 
 export default function WarrantyPage() {
   return (
@@ -28,4 +34,3 @@ export default function WarrantyPage() {
     </>
   );
 }
-

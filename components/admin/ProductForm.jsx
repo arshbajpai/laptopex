@@ -603,6 +603,13 @@ function normalizeProductForForm(product) {
     title: product?.title || "",
     slug: product?.slug || "",
     shortDescription: product?.shortDescription || "",
+    priceSeoDescription: {
+      showOnProductPage:
+        typeof product?.priceSeoDescription?.showOnProductPage === "boolean"
+          ? product.priceSeoDescription.showOnProductPage
+          : false,
+      content: product?.priceSeoDescription?.content || "",
+    },
     description: product?.description || "",
     usp: {
       showOnProductPage:
@@ -700,6 +707,9 @@ function normalizeProductForForm(product) {
     seo: {
       metaTitle: seo.metaTitle || "",
       metaDescription: seo.metaDescription || "",
+      ogTitle: seo.ogTitle || "",
+      ogDescription: seo.ogDescription || "",
+      ogImage: seo.ogImage || "",
       canonical: seo.canonical || "",
       index: seo.index !== false,
     },
@@ -744,6 +754,7 @@ export default function ProductForm({ mode = "create", productId = null }) {
   const [formSuccess, setFormSuccess] = useState("");
   const [loading, setLoading] = useState(isEditMode);
   const [saving, setSaving] = useState(false);
+  const [regeneratingStatic, setRegeneratingStatic] = useState(false);
   const [seoOpen, setSeoOpen] = useState(false);
   const [originalSlug, setOriginalSlug] = useState("");
   const [productHighlightUploading, setProductHighlightUploading] = useState({});
@@ -1078,6 +1089,12 @@ export default function ProductForm({ mode = "create", productId = null }) {
       if (path.startsWith("aboutProduct.")) {
         const key = path.replace("aboutProduct.", "");
         next.aboutProduct = { ...previous.aboutProduct, [key]: value };
+        return next;
+      }
+
+      if (path.startsWith("priceSeoDescription.")) {
+        const key = path.replace("priceSeoDescription.", "");
+        next.priceSeoDescription = { ...previous.priceSeoDescription, [key]: value };
         return next;
       }
 
@@ -1832,6 +1849,10 @@ export default function ProductForm({ mode = "create", productId = null }) {
       title: formData.title.trim(),
       ...(normalizedManualSlug ? { slug: normalizedManualSlug } : {}),
       shortDescription: formData.shortDescription.trim(),
+      priceSeoDescription: {
+        showOnProductPage: Boolean(formData.priceSeoDescription.showOnProductPage),
+        content: String(formData.priceSeoDescription.content || "").trim(),
+      },
       description: formData.description.trim(),
       usp: {
         showOnProductPage: Boolean(formData.usp.showOnProductPage),
@@ -1921,6 +1942,9 @@ export default function ProductForm({ mode = "create", productId = null }) {
       seo: {
         metaTitle: formData.seo.metaTitle.trim(),
         metaDescription: formData.seo.metaDescription.trim(),
+        ogTitle: formData.seo.ogTitle.trim(),
+        ogDescription: formData.seo.ogDescription.trim(),
+        ogImage: formData.seo.ogImage.trim(),
         canonical: formData.seo.canonical.trim(),
         index: formData.seo.index,
       },
@@ -1958,6 +1982,34 @@ export default function ProductForm({ mode = "create", productId = null }) {
       setFormError("Unable to save product.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function regenerateStaticProduct() {
+    if (!isEditMode || !productId) {
+      return;
+    }
+
+    setRegeneratingStatic(true);
+    setFormError("");
+    setFormSuccess("");
+
+    try {
+      const response = await fetch(`/api/admin/products/${productId}/regenerate`, {
+        method: "POST",
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || !data?.success) {
+        setFormError(data?.message || "Failed to regenerate product static version.");
+        return;
+      }
+
+      setFormSuccess(data?.message || "Product page static version regenerated.");
+    } catch {
+      setFormError("Failed to regenerate product static version.");
+    } finally {
+      setRegeneratingStatic(false);
     }
   }
 
@@ -2085,6 +2137,33 @@ export default function ProductForm({ mode = "create", productId = null }) {
                 value={formData.description}
                 onChange={(event) => setField("description", event.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+              />
+            </div>
+
+            <div className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <h3 className="text-sm font-semibold text-slate-900">Price SEO Description (Below Price)</h3>
+              <p className="mt-1 text-xs text-slate-600">
+                Product page me price ke niche yeh short SEO content dikhega.
+              </p>
+              <label className="mt-3 flex items-center gap-2 text-sm font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={Boolean(formData.priceSeoDescription.showOnProductPage)}
+                  onChange={(event) =>
+                    setField("priceSeoDescription.showOnProductPage", event.target.checked)
+                  }
+                  className="h-4 w-4 rounded border-slate-300"
+                />
+                Show on product page
+              </label>
+              <textarea
+                rows={4}
+                value={formData.priceSeoDescription.content}
+                onChange={(event) => setField("priceSeoDescription.content", event.target.value)}
+                placeholder="Refurbished Dell Latitude E7470 i7 laptop with 8GB RAM and 256GB SSD.
+Perfect business laptop for office work, coding and online meetings.
+Includes 3 year warranty and 20 day return policy."
+                className="mt-3 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
               />
             </div>
 
@@ -2958,6 +3037,27 @@ export default function ProductForm({ mode = "create", productId = null }) {
               />
               <input
                 type="text"
+                placeholder="OG title"
+                value={formData.seo.ogTitle}
+                onChange={(event) => setField("seo.ogTitle", event.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+              />
+              <textarea
+                rows={3}
+                placeholder="OG description"
+                value={formData.seo.ogDescription}
+                onChange={(event) => setField("seo.ogDescription", event.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+              />
+              <input
+                type="text"
+                placeholder="OG image URL"
+                value={formData.seo.ogImage}
+                onChange={(event) => setField("seo.ogImage", event.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+              />
+              <input
+                type="text"
                 placeholder="Canonical URL"
                 value={formData.seo.canonical}
                 onChange={(event) => setField("seo.canonical", event.target.value)}
@@ -2994,6 +3094,16 @@ export default function ProductForm({ mode = "create", productId = null }) {
               >
                 View Product
               </Link>
+            ) : null}
+            {isEditMode && productId ? (
+              <button
+                type="button"
+                onClick={regenerateStaticProduct}
+                disabled={saving || regeneratingStatic}
+                className="rounded-lg bg-[#eab308] px-4 py-2.5 text-sm font-medium text-slate-900 transition hover:bg-[#facc15] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {regeneratingStatic ? "Regenerating..." : "Generate Product Page Static Version"}
+              </button>
             ) : null}
             <button
               type="button"

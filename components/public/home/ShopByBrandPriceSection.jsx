@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SHOP_BY_BRAND_ITEMS, SHOP_BY_PRICE_ITEMS } from "@/config/website-static-content";
 import { fetchFromApi } from "@/utils/serverApi";
+import SectionHeading from "@/components/public/common/SectionHeading";
 
 export default async function ShopByBrandPriceSection() {
   const payload = await fetchFromApi("/api/settings/shared-modules");
@@ -19,9 +20,12 @@ export default async function ShopByBrandPriceSection() {
   return (
     <section className="bg-white px-4 py-10">
       <div className="mx-auto max-w-[1200px]">
-        <h3 className="text-center text-[26px] font-bold leading-tight text-black md:text-[30px]">
-          {brandTitle}
-        </h3>
+        <SectionHeading
+          title={brandTitle}
+          as="h2"
+          align="center"
+          titleClassName="text-[26px] font-bold leading-tight text-black md:text-[30px]"
+        />
 
         <div className="mt-6 grid gap-6 md:grid-cols-3">
           {brandItems.map((item) => (
@@ -45,9 +49,12 @@ export default async function ShopByBrandPriceSection() {
 
         <div className="my-8 border-t border-[#cecece]" />
 
-        <h3 className="text-center text-[26px] font-bold leading-tight text-black md:text-[30px]">
-          {priceTitle}
-        </h3>
+        <SectionHeading
+          title={priceTitle}
+          as="h2"
+          align="center"
+          titleClassName="text-[26px] font-bold leading-tight text-black md:text-[30px]"
+        />
         <div className="mt-6 flex flex-wrap items-center justify-center gap-4">
           {priceItems.map((item) => (
             <Link

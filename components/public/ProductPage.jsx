@@ -135,6 +135,15 @@ function normalizeWhitespace(value) {
     .trim();
 }
 
+function toTagSlug(value) {
+  return normalizeWhitespace(value)
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
 function normalizeAttributeCode(value) {
   return normalizeWhitespace(value)
     .toLowerCase()
@@ -395,6 +404,31 @@ function resolveImportedAssetUrl(rawUrl) {
   return normalizedPath;
 }
 
+function getResolvedPriceSeoDescription(product) {
+  const rawShow = product?.priceSeoDescription?.showOnProductPage;
+  const normalizedShow =
+    typeof rawShow === "boolean"
+      ? rawShow
+      : typeof rawShow === "number"
+        ? rawShow === 1
+        : ["true", "1"].includes(String(rawShow || "").trim().toLowerCase());
+
+  const content = String(product?.priceSeoDescription?.content || "")
+    .replace(/\r\n?/g, "\n")
+    .trim();
+
+  if (!normalizedShow) {
+    // Legacy compatibility: if boolean was never persisted but content exists,
+    // still render so admin-entered text is not silently hidden.
+    if (rawShow === undefined || rawShow === null) {
+      return content || "";
+    }
+    return "";
+  }
+
+  return content || "";
+}
+
 function getResolvedUspData(product) {
   const showOnProductPage =
     typeof product?.usp?.showOnProductPage === "boolean"
@@ -466,33 +500,13 @@ function getResolvedAboutProductData(product) {
         .filter((item) => item.label && item.value)
     : [];
 
-  const dynamicProductAttributes = normalizeDynamicAttributeItems(product?.productAttributes);
-  const dynamicSpecificationAttributes = normalizeDynamicAttributeItems(
-    product?.specificationAttributes,
-  );
-
-  const dynamicSpecs = [...dynamicProductAttributes, ...dynamicSpecificationAttributes].map((item) => ({
-    label: item.name,
-    value: item.value,
-  }));
-
-  const mergedSpecsMap = new Map();
-  [...configuredFeatures, ...dynamicSpecs].forEach((item) => {
-    const key = normalizeAttributeCode(item.label);
-    if (!key || !item.value || mergedSpecsMap.has(key)) {
-      return;
-    }
-    mergedSpecsMap.set(key, item);
-  });
-  const mergedSpecs = Array.from(mergedSpecsMap.values());
-
-  if (mergedSpecs.length === 0) {
+  if (configuredFeatures.length === 0) {
     return null;
   }
 
   return {
     title: normalizeWhitespace(product?.aboutProduct?.title) || DEFAULT_ABOUT_PRODUCT_TITLE,
-    specs: mergedSpecs,
+    specs: configuredFeatures,
     paragraphs: [],
   };
 }
@@ -792,8 +806,27 @@ export default function ProductPage({
       : [];
   }, [product?.imageAssets, product?.images]);
   const images = useMemo(() => imageItems.map((item) => item.url), [imageItems]);
+  const productTagItems = useMemo(() => {
+    const seen = new Set();
+    return (Array.isArray(product?.tags) ? product.tags : [])
+      .map((item) => normalizeWhitespace(item))
+      .filter(Boolean)
+      .map((name) => {
+        const slug = toTagSlug(name);
+        if (!slug || seen.has(slug)) {
+          return null;
+        }
+        seen.add(slug);
+        return { name, slug };
+      })
+      .filter(Boolean);
+  }, [product?.tags]);
   const resolvedUspData = useMemo(
     () => getResolvedUspData(product),
+    [product],
+  );
+  const resolvedPriceSeoDescription = useMemo(
+    () => getResolvedPriceSeoDescription(product),
     [product],
   );
   const resolvedOtherProductLinkData = useMemo(
@@ -1132,24 +1165,45 @@ export default function ProductPage({
               {product?.title}
             </h1>
 
+            {productTagItems.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {productTagItems.map((item) => (
+                  <Link
+                    key={`product-tag-${item.slug}`}
+                    href={`/product-tag/${item.slug}`}
+                    className="rounded-full border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
+                  >
+                    #{item.name}
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+
             <div className="flex flex-wrap items-end gap-3">
               <p className="text-2xl font-extrabold text-[#0B3C5D] sm:text-3xl">{formatCurrency(currentPrice)}</p>
               {currentComparePrice > currentPrice ? (
                 <p className="text-base text-slate-400 line-through sm:text-lg">{formatCurrency(currentComparePrice)}</p>
               ) : null}
             </div>
+            {resolvedPriceSeoDescription ? (
+              <p className="text-sm leading-6 text-slate-600 whitespace-pre-line">
+                {resolvedPriceSeoDescription}
+              </p>
+            ) : null}
 
             <p className={`text-sm font-semibold ${stockState.className}`}>{stockState.label}</p>
-            <div className="flex items-center gap-2">
-              <p className="text-sm font-semibold text-slate-800">? {reviewSummary.label}</p>
-              <button
-                type="button"
-                onClick={scrollToReviews}
-                className="text-xs font-medium text-[#0B3C5D] underline-offset-2 transition hover:underline"
-              >
-                See all reviews
-              </button>
-            </div>
+            {reviewSummary.totalReviews > 0 ? (
+              <div className="flex items-center gap-2">
+                <p className="text-sm font-semibold text-slate-800">? {reviewSummary.label}</p>
+                <button
+                  type="button"
+                  onClick={scrollToReviews}
+                  className="text-xs font-medium text-[#0B3C5D] underline-offset-2 transition hover:underline"
+                >
+                  See all reviews
+                </button>
+              </div>
+            ) : null}
 
             {resolvedUspData || resolvedOtherProductLinkData || resolvedAboutProductData ? (
               <section className="space-y-3">

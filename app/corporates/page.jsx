@@ -7,6 +7,7 @@ import ProductDataSetGridSection from "@/components/public/home/ProductDataSetGr
 import connectToDatabase from "@/lib/mongodb";
 import Settings from "@/models/Settings";
 import { resolveCanonicalUrl, getSiteUrl } from "@/utils/seo";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 import { fetchFromApi } from "@/utils/serverApi";
 import { DEFAULT_HEADER_LOGO_URL } from "@/config/header-settings-defaults";
 import { resolveHomePageDataFromSettings } from "@/config/home-page-defaults";
@@ -332,10 +333,24 @@ function buildStructuredData(context) {
 }
 
 export async function generateMetadata() {
-  return {
-    title: "Refurbished Corporate Laptops for Businesses in India | LaptopEx",
-    description:
+  const globalDefaults = await getGlobalSeoDefaults();
+  const metadata = buildMetadataWithGlobalSeo({
+    pathname: "/corporates",
+    fallbackTitle: "Refurbished Corporate Laptops for Businesses in India | LaptopEx",
+    fallbackDescription:
       "Corporate laptop supplier in India for bulk business requirements. Get refurbished laptops for employees with warranty, trial and PAN India support.",
+    seo: {
+      ogTitle: "Refurbished Corporate Laptops for Businesses in India",
+      ogDescription:
+        "Enterprise grade refurbished laptops for business teams with bulk pricing and nationwide support.",
+      ogImage: CORPORATE_IMAGE_URLS.hero,
+    },
+    fallbackOgImage: CORPORATE_IMAGE_URLS.hero,
+    globalDefaults,
+  });
+
+  return {
+    ...metadata,
     keywords: [
       "corporate laptop supplier India",
       "bulk laptops for company",
@@ -344,17 +359,6 @@ export async function generateMetadata() {
       "laptops for employees",
       "corporate laptop pricing",
     ],
-    alternates: {
-      canonical: resolveCanonicalUrl({ pathname: "/corporates" }),
-    },
-    openGraph: {
-      title: "Refurbished Corporate Laptops for Businesses in India",
-      description:
-        "Enterprise grade refurbished laptops for business teams with bulk pricing and nationwide support.",
-      url: resolveCanonicalUrl({ pathname: "/corporates" }),
-      images: [CORPORATE_IMAGE_URLS.hero],
-    },
-    robots: { index: true, follow: true },
   };
 }
 

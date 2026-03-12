@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ensureRfidCookie } from "@/utils/rfidClient";
 import { getVisitorTrackingContext } from "@/utils/visitorTrackingClient";
+import { executeRecaptcha } from "@/utils/recaptchaClient";
 
 const DEFAULT_EMPLOYEES = 50;
 const DEFAULT_NEW_PRICE = 60000;
@@ -124,6 +125,7 @@ export default function CorporateInteractiveSection() {
       : `Corporate enquiry for ${laptopsRequired} laptops from ${companyName}.`;
 
     try {
+      const recaptchaToken = await executeRecaptcha("contact_submit");
       const response = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -138,6 +140,7 @@ export default function CorporateInteractiveSection() {
           rfid: ensureRfidCookie(),
           page_url: typeof window !== "undefined" ? window.location.href : "",
           timestamp: new Date().toISOString(),
+          recaptchaToken,
           custom_fields: [
             { key: "company_name", label: "Company Name", value: companyName },
             { key: "city", label: "City", value: city },

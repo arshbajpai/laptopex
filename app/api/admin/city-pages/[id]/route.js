@@ -4,6 +4,8 @@ import CityPage from "@/models/CityPage";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { buildCityPagePayload, isValidObjectId } from "@/utils/cmsPayload";
 import { getRendererTemplateKeyByTemplateId } from "@/config/city-page-cms";
+import { getCityPageStaticPaths } from "@/utils/publicStaticPaths";
+import { revalidateAndWarmStaticPaths } from "@/utils/staticRevalidation";
 
 function getCityPageId(params) {
   return typeof params?.id === "string" ? params.id.trim() : "";
@@ -100,6 +102,7 @@ export async function PUT(request, { params }) {
       );
     }
 
+    const previousStaticPaths = getCityPageStaticPaths(cityPage.toObject());
     if (payloadResult.value.templateId) {
       payloadResult.value.templateKey =
         payloadResult.value.templateKey ||
@@ -118,6 +121,13 @@ export async function PUT(request, { params }) {
 
     Object.assign(cityPage, payloadResult.value);
     await cityPage.save();
+    await revalidateAndWarmStaticPaths(request, {
+      paths:
+        cityPage.status === "public" && !cityPage.isDeleted
+          ? [...previousStaticPaths, ...getCityPageStaticPaths(cityPage.toObject())]
+          : previousStaticPaths,
+      warm: false,
+    });
 
     return NextResponse.json({
       success: true,
@@ -175,10 +185,15 @@ export async function DELETE(request, { params }) {
       );
     }
 
+    const previousStaticPaths = getCityPageStaticPaths(cityPage.toObject());
     if (!cityPage.isDeleted) {
       cityPage.isDeleted = true;
       await cityPage.save();
     }
+    await revalidateAndWarmStaticPaths(request, {
+      paths: previousStaticPaths,
+      warm: false,
+    });
 
     return NextResponse.json({
       success: true,

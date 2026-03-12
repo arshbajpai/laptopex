@@ -12,6 +12,8 @@ import {
   validateRedirectInput,
 } from "@/utils/seoRedirects";
 import { sanitizeDynamicProductAttributes } from "@/utils/productAttributeSanitizer";
+import { getProductStaticPaths } from "@/utils/publicStaticPaths";
+import { revalidateAndWarmStaticPaths } from "@/utils/staticRevalidation";
 
 function resolveAllowedAttributeCodes(attributeSetDoc, activeAttributes = []) {
   const selectedIds = Array.isArray(attributeSetDoc?.attributes)
@@ -35,6 +37,32 @@ function resolveAllowedAttributeCodes(attributeSetDoc, activeAttributes = []) {
 
 function getProductId(params) {
   return typeof params?.id === "string" ? params.id.trim() : "";
+}
+
+async function getProductStaticPathSet(product) {
+  if (!product?.slug) {
+    return [];
+  }
+
+  const categoryIds = Array.isArray(product.categoryIds)
+    ? product.categoryIds.filter(Boolean)
+    : product.categoryId
+      ? [product.categoryId]
+      : [];
+
+  if (categoryIds.length === 0) {
+    return getProductStaticPaths(product, []);
+  }
+
+  const categories = await Category.find({
+    _id: { $in: categoryIds },
+    isDeleted: false,
+    isActive: true,
+  })
+    .select("slug")
+    .lean();
+
+  return getProductStaticPaths(product, categories);
 }
 
 export async function GET(request, { params }) {
@@ -113,6 +141,7 @@ export async function PUT(request, { params }) {
       );
     }
 
+    const previousStaticPaths = await getProductStaticPathSet(product.toObject());
     if (payloadResult.value.categoryId || Array.isArray(payloadResult.value.categoryIds)) {
       const payloadCategoryIds = Array.isArray(payloadResult.value.categoryIds)
         ? payloadResult.value.categoryIds
@@ -145,7 +174,30 @@ export async function PUT(request, { params }) {
       }
     }
 
-    Object.assign(product, payloadResult.value);
+    const nextPayload = { ...payloadResult.value };
+
+    // Set nested SEO block explicitly to avoid edge-cases where subdocument
+    // updates are not persisted reliably via shallow Object.assign.
+    if (
+      nextPayload.priceSeoDescription &&
+      typeof nextPayload.priceSeoDescription === "object"
+    ) {
+      if (nextPayload.priceSeoDescription.showOnProductPage !== undefined) {
+        product.set(
+          "priceSeoDescription.showOnProductPage",
+          Boolean(nextPayload.priceSeoDescription.showOnProductPage),
+        );
+      }
+      if (nextPayload.priceSeoDescription.content !== undefined) {
+        product.set(
+          "priceSeoDescription.content",
+          String(nextPayload.priceSeoDescription.content || "").trim(),
+        );
+      }
+      delete nextPayload.priceSeoDescription;
+    }
+
+    Object.assign(product, nextPayload);
 
     const activeAttributes = await Attribute.find({
       isDeleted: false,
@@ -180,6 +232,10 @@ export async function PUT(request, { params }) {
     Object.assign(product, sanitizedDynamic);
 
     await product.save();
+    await revalidateAndWarmStaticPaths(request, {
+      paths: [...previousStaticPaths, ...(await getProductStaticPathSet(product.toObject()))],
+      warm: false,
+    });
 
     return NextResponse.json({
       success: true,
@@ -248,6 +304,7 @@ export async function DELETE(request, { params }) {
       );
     }
 
+    const previousStaticPaths = await getProductStaticPathSet(product.toObject());
     let createdRedirect = null;
     if (redirectConfig?.createRedirect === true && product?.slug) {
       const oldUrl = `/product/${product.slug}`;
@@ -302,6 +359,10 @@ export async function DELETE(request, { params }) {
       product.isDeleted = true;
       await product.save();
     }
+    await revalidateAndWarmStaticPaths(request, {
+      paths: previousStaticPaths,
+      warm: false,
+    });
 
     if (createdRedirect) {
       invalidateRedirectCache();

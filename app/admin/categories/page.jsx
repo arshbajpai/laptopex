@@ -15,6 +15,9 @@ const INITIAL_FORM = {
   seo: {
     metaTitle: "",
     metaDescription: "",
+    ogTitle: "",
+    ogDescription: "",
+    ogImage: "",
     canonical: "",
     index: true,
   },
@@ -31,6 +34,9 @@ function createFormFromCategory(category) {
     seo: {
       metaTitle: category?.seo?.metaTitle || "",
       metaDescription: category?.seo?.metaDescription || "",
+      ogTitle: category?.seo?.ogTitle || "",
+      ogDescription: category?.seo?.ogDescription || "",
+      ogImage: category?.seo?.ogImage || "",
       canonical: category?.seo?.canonical || "",
       index: category?.seo?.index !== false,
     },
@@ -220,6 +226,9 @@ export default function AdminCategoriesPage() {
       seo: {
         metaTitle: form.seo.metaTitle.trim(),
         metaDescription: form.seo.metaDescription.trim(),
+        ogTitle: form.seo.ogTitle.trim(),
+        ogDescription: form.seo.ogDescription.trim(),
+        ogImage: form.seo.ogImage.trim(),
         canonical: form.seo.canonical.trim(),
         index: Boolean(form.seo.index),
       },
@@ -466,6 +475,27 @@ export default function AdminCategoriesPage() {
                   placeholder="Meta description"
                   value={form.seo.metaDescription}
                   onChange={(event) => onSeoChange("metaDescription", event.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                />
+                <input
+                  type="text"
+                  placeholder="OG title"
+                  value={form.seo.ogTitle || ""}
+                  onChange={(event) => onSeoChange("ogTitle", event.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                />
+                <textarea
+                  rows={2}
+                  placeholder="OG description"
+                  value={form.seo.ogDescription || ""}
+                  onChange={(event) => onSeoChange("ogDescription", event.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                />
+                <input
+                  type="text"
+                  placeholder="OG image URL"
+                  value={form.seo.ogImage || ""}
+                  onChange={(event) => onSeoChange("ogImage", event.target.value)}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
                 />
                 <input

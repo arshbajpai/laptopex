@@ -42,6 +42,30 @@ function normalizeSeo(value) {
     normalized.metaDescription = result.value;
   }
 
+  if (value.ogTitle !== undefined) {
+    const result = normalizeString(value.ogTitle, "seo.ogTitle");
+    if (result.error) {
+      return result;
+    }
+    normalized.ogTitle = result.value;
+  }
+
+  if (value.ogDescription !== undefined) {
+    const result = normalizeString(value.ogDescription, "seo.ogDescription");
+    if (result.error) {
+      return result;
+    }
+    normalized.ogDescription = result.value;
+  }
+
+  if (value.ogImage !== undefined) {
+    const result = normalizeString(value.ogImage, "seo.ogImage");
+    if (result.error) {
+      return result;
+    }
+    normalized.ogImage = result.value;
+  }
+
   if (value.canonical !== undefined) {
     const result = normalizeString(value.canonical, "seo.canonical");
     if (result.error) {

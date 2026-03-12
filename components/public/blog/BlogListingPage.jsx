@@ -5,17 +5,32 @@ import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import { resolveCanonicalUrl } from "@/utils/seo";
 import { generateBlogListingSchema } from "@/utils/secondaryPageStructuredData";
 import { fetchFromApi } from "@/utils/serverApi";
+import { formatTagLabelFromSlug, toTagSlug } from "@/utils/tagUtils";
 
 function normalizeText(value) {
   return String(value || "").trim();
 }
 
-function toCategoryHref(categorySlug, page = 1) {
-  const slug = normalizeText(categorySlug).replace(/^\/+|\/+$/g, "");
-  if (!slug) {
-    return page > 1 ? `/blogs?page=${page}` : "/blogs";
+function toArchiveHref({ archiveType = "all", slug = "", page = 1 }) {
+  const safeSlug = normalizeText(slug).replace(/^\/+|\/+$/g, "");
+
+  if (archiveType === "tag") {
+    if (!safeSlug) {
+      return page > 1 ? `/blogs?page=${page}` : "/blogs";
+    }
+    return page > 1
+      ? `/tag/${encodeURIComponent(safeSlug)}?page=${page}`
+      : `/tag/${encodeURIComponent(safeSlug)}`;
   }
-  return page > 1 ? `/${encodeURIComponent(slug)}?page=${page}` : `/${encodeURIComponent(slug)}`;
+
+  if (archiveType === "category") {
+    if (!safeSlug) {
+      return page > 1 ? `/blogs?page=${page}` : "/blogs";
+    }
+    return page > 1 ? `/${encodeURIComponent(safeSlug)}?page=${page}` : `/${encodeURIComponent(safeSlug)}`;
+  }
+
+  return page > 1 ? `/blogs?page=${page}` : "/blogs";
 }
 
 function parsePage(value) {
@@ -32,6 +47,16 @@ function formatCategoryLabel(slug) {
     .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
+}
+
+function resolveArchiveType({ categorySlug, tagSlug }) {
+  if (tagSlug) {
+    return "tag";
+  }
+  if (categorySlug) {
+    return "category";
+  }
+  return "all";
 }
 
 export function parseBlogListingQuery(searchParams) {
@@ -67,20 +92,49 @@ export async function resolveBlogCategory(slug) {
   };
 }
 
-export async function renderBlogListingPage({ categorySlug = "", page = 1 }) {
+export async function resolveBlogTag(slug) {
+  const normalizedSlug = toTagSlug(slug);
+  if (!normalizedSlug) {
+    return null;
+  }
+
+  const response = await fetchFromApi(`/api/blogs?tag=${encodeURIComponent(normalizedSlug)}&page=1&limit=1`);
+  if (!response?.success) {
+    return null;
+  }
+
+  const tags = Array.isArray(response?.tags) ? response.tags : [];
+  const matched = tags.find((item) => normalizeText(item?.slug).toLowerCase() === normalizedSlug);
+  if (!matched) {
+    return null;
+  }
+
+  return {
+    slug: normalizeText(matched.slug) || normalizedSlug,
+    name: normalizeText(matched.name) || formatTagLabelFromSlug(normalizedSlug),
+  };
+}
+
+export async function renderBlogListingPage({ categorySlug = "", tagSlug = "", page = 1 }) {
   const activeCategorySlug = normalizeText(categorySlug).toLowerCase();
+  const activeTagSlug = toTagSlug(tagSlug);
+  const archiveType = resolveArchiveType({ categorySlug: activeCategorySlug, tagSlug: activeTagSlug });
   const safePage = parsePage(page);
 
   const params = new URLSearchParams();
   params.set("page", String(safePage));
   params.set("limit", "9");
-  if (activeCategorySlug) {
+  if (archiveType === "category" && activeCategorySlug) {
     params.set("category", activeCategorySlug);
+  }
+  if (archiveType === "tag" && activeTagSlug) {
+    params.set("tag", activeTagSlug);
   }
 
   const response = await fetchFromApi(`/api/blogs?${params.toString()}`);
   const blogs = Array.isArray(response?.blogs) ? response.blogs : [];
   const categories = Array.isArray(response?.categories) ? response.categories : [];
+  const tags = Array.isArray(response?.tags) ? response.tags : [];
   const totalPages = Number.isFinite(response?.totalPages) ? response.totalPages : 0;
   const currentPage = Number.isFinite(response?.currentPage) ? response.currentPage : safePage;
 
@@ -89,29 +143,49 @@ export async function renderBlogListingPage({ categorySlug = "", page = 1 }) {
     : null;
   const activeCategoryName =
     normalizeText(activeCategory?.name) || formatCategoryLabel(activeCategorySlug);
+  const activeTag =
+    activeTagSlug ? tags.find((item) => normalizeText(item?.slug).toLowerCase() === activeTagSlug) : null;
+  const activeTagName = normalizeText(activeTag?.name) || formatTagLabelFromSlug(activeTagSlug);
 
   const previousPage = currentPage > 1 ? currentPage - 1 : null;
   const nextPage = currentPage < totalPages ? currentPage + 1 : null;
-
-  const canonicalPath = activeCategorySlug ? `/${activeCategorySlug}` : "/blogs";
+  const activeArchiveSlug = archiveType === "tag" ? activeTagSlug : activeCategorySlug;
+  const canonicalPath =
+    archiveType === "tag" && activeTagSlug
+      ? `/tag/${activeTagSlug}`
+      : activeCategorySlug
+        ? `/${activeCategorySlug}`
+        : "/blogs";
+  const archiveTitle =
+    archiveType === "tag"
+      ? `${activeTagName || "Tag"} Blogs`
+      : activeCategorySlug
+        ? `${activeCategoryName} Blogs`
+        : "LaptopEx Blog";
+  const archiveDescription =
+    archiveType === "tag"
+      ? `Articles tagged with ${activeTagName || "selected tag"} on LaptopEx.`
+      : activeCategorySlug
+        ? `Read ${activeCategoryName} related guides and insights from LaptopEx.`
+        : "Read guides and insights about refurbished laptops, buying tips and technology updates.";
+  const sidebarItems = archiveType === "tag" ? tags : categories;
+  const sidebarTitle = archiveType === "tag" ? "Blog Tags" : "Blog Categories";
   const schemaPageUrl = resolveCanonicalUrl({
-    pathname: currentPage > 1 ? toCategoryHref(activeCategorySlug, currentPage) : canonicalPath,
+    pathname: currentPage > 1 ? toArchiveHref({ archiveType, slug: activeArchiveSlug, page: currentPage }) : canonicalPath,
   });
 
   const blogListingSchema = generateBlogListingSchema({
     pageUrl: schemaPageUrl,
-    name: activeCategorySlug ? `${activeCategoryName} Blogs | LaptopEx` : "LaptopEx Blog",
-    headline: activeCategorySlug ? `${activeCategoryName} Blogs` : "LaptopEx Blog",
-    description: activeCategorySlug
-      ? `Read ${activeCategoryName} related guides and insights from LaptopEx.`
-      : "Read guides and insights about refurbished laptops, buying tips and technology updates.",
+    name: archiveTitle,
+    headline: archiveTitle,
+    description: archiveDescription,
     blogUrls: blogs.map((blog) => `/${blog?.slug || ""}`).filter((url) => url !== "/"),
   });
 
   return (
     <>
       <script
-        id={`laptopex-blogs-schema-${activeCategorySlug || "all"}-${currentPage}`}
+        id={`laptopex-blogs-schema-${archiveType}-${activeArchiveSlug || "all"}-${currentPage}`}
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(blogListingSchema) }}
       />
@@ -121,12 +195,14 @@ export async function renderBlogListingPage({ categorySlug = "", page = 1 }) {
         <div className="mx-auto max-w-[1200px]">
           <div className="rounded-2xl bg-white p-6 shadow-sm">
             <h1 className="text-3xl font-bold text-slate-900">
-              {activeCategorySlug ? `${activeCategoryName} Blogs` : "LaptopEx Blogs"}
+              {archiveTitle}
             </h1>
             <p className="mt-2 text-sm text-slate-600">
-              {activeCategorySlug
-                ? `Guides and insights from the ${activeCategoryName} category.`
-                : "Guides, tips, and updates on refurbished laptops."}
+              {archiveType === "tag"
+                ? `Guides and insights tagged with ${activeTagName || "selected tag"}.`
+                : activeCategorySlug
+                  ? `Guides and insights from the ${activeCategoryName} category.`
+                  : "Guides, tips, and updates on refurbished laptops."}
             </p>
           </div>
 
@@ -151,7 +227,7 @@ export async function renderBlogListingPage({ categorySlug = "", page = 1 }) {
                 <div className="flex items-center gap-2">
                   {previousPage ? (
                     <Link
-                      href={toCategoryHref(activeCategorySlug, previousPage)}
+                      href={toArchiveHref({ archiveType, slug: activeArchiveSlug, page: previousPage })}
                       className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
                     >
                       Previous
@@ -164,7 +240,7 @@ export async function renderBlogListingPage({ categorySlug = "", page = 1 }) {
 
                   {nextPage ? (
                     <Link
-                      href={toCategoryHref(activeCategorySlug, nextPage)}
+                      href={toArchiveHref({ archiveType, slug: activeArchiveSlug, page: nextPage })}
                       className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
                     >
                       Next
@@ -179,12 +255,12 @@ export async function renderBlogListingPage({ categorySlug = "", page = 1 }) {
             </section>
 
             <aside className="h-fit rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-              <h2 className="text-lg font-semibold text-slate-900">Blog Categories</h2>
+              <h2 className="text-lg font-semibold text-slate-900">{sidebarTitle}</h2>
               <div className="mt-3 space-y-2 text-sm">
                 <Link
                   href="/blogs"
                   className={`flex items-center justify-between rounded-lg px-3 py-2 transition ${
-                    !activeCategorySlug
+                    archiveType === "all"
                       ? "bg-slate-900 text-white"
                       : "text-slate-700 hover:bg-slate-100"
                   }`}
@@ -192,13 +268,14 @@ export async function renderBlogListingPage({ categorySlug = "", page = 1 }) {
                   <span>All</span>
                 </Link>
 
-                {categories.map((item) => {
+                {sidebarItems.map((item) => {
                   const itemSlug = normalizeText(item?.slug).toLowerCase();
-                  const active = activeCategorySlug === itemSlug;
+                  const active =
+                    archiveType === "tag" ? activeTagSlug === itemSlug : activeCategorySlug === itemSlug;
                   return (
                     <Link
                       key={item.slug}
-                      href={toCategoryHref(itemSlug, 1)}
+                      href={toArchiveHref({ archiveType, slug: itemSlug, page: 1 })}
                       className={`flex items-center justify-between rounded-lg px-3 py-2 transition ${
                         active ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"
                       }`}
@@ -218,4 +295,3 @@ export async function renderBlogListingPage({ categorySlug = "", page = 1 }) {
     </>
   );
 }
-

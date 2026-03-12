@@ -3,6 +3,8 @@ import connectToDatabase from "@/lib/mongodb";
 import Category from "@/models/Category";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { buildCategoryPayload } from "@/utils/categoryPayload";
+import { getCategoryStaticPaths } from "@/utils/publicStaticPaths";
+import { revalidateAndWarmStaticPaths } from "@/utils/staticRevalidation";
 
 function parseBooleanParam(value) {
   if (value === null) {
@@ -61,6 +63,10 @@ export async function POST(request) {
 
     const created = await Category.create(payloadResult.value);
     const category = await Category.findById(created._id).lean();
+    await revalidateAndWarmStaticPaths(request, {
+      paths: getCategoryStaticPaths(category),
+      warm: false,
+    });
 
     return NextResponse.json(
       { success: true, message: "Category created successfully.", category },

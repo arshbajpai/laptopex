@@ -1,13 +1,19 @@
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import MyOrdersClient from "@/components/public/account/MyOrdersClient";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = {
-  title: "My Orders | LaptopEx",
-  description: "Track your LaptopEx orders and payment status.",
-};
+export async function generateMetadata() {
+  const globalDefaults = await getGlobalSeoDefaults();
+  return buildMetadataWithGlobalSeo({
+    pathname: "/my-orders",
+    fallbackTitle: "My Orders | LaptopEx",
+    fallbackDescription: "Track your LaptopEx orders and payment status.",
+    globalDefaults,
+  });
+}
 
 export default function MyOrdersPage() {
   return (
@@ -20,4 +26,3 @@ export default function MyOrdersPage() {
     </>
   );
 }
-

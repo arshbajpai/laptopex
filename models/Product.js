@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import slugify from "../utils/slugify";
 import { SEO_FIELDS } from "../config/model-constants";
+import { buildTagSlugs, normalizeTagArray } from "../utils/tagUtils";
 
 const DEFAULT_ABOUT_PRODUCT_FEATURES = [
   { label: "Processor", value: "" },
@@ -185,6 +186,10 @@ const productSchema = new mongoose.Schema(
     title: { type: String, required: true, trim: true },
     slug: { type: String, required: true, trim: true },
     shortDescription: { type: String, default: "" },
+    priceSeoDescription: {
+      showOnProductPage: { type: Boolean, default: false },
+      content: { type: String, trim: true, default: "" },
+    },
     description: { type: String, default: "" },
     usp: {
       showOnProductPage: { type: Boolean, default: true },
@@ -337,6 +342,7 @@ const productSchema = new mongoose.Schema(
     isActive: { type: Boolean, default: true, index: true },
     isDeleted: { type: Boolean, default: false, index: true },
     tags: { type: [String], default: [], index: true },
+    tagSlugs: { type: [String], default: [], index: true },
     source: {
       platform: { type: String, trim: true, default: "manual" },
       wpProductId: { type: Number },
@@ -518,6 +524,9 @@ productSchema.pre("validate", async function productPreValidate() {
     }))
     .filter((item) => item.code && item.values.length > 0);
 
+  this.tags = normalizeTagArray(this.tags);
+  this.tagSlugs = buildTagSlugs(this.tags);
+
   const usedVariationSkus = new Set();
   this.variations = this.variations.map((item, index) => {
     const options = Array.isArray(item?.options)
@@ -604,5 +613,6 @@ productSchema.index({ isDeleted: 1, createdAt: -1 });
 productSchema.index({ categoryId: 1, featured: 1 });
 productSchema.index({ categoryIds: 1, featured: 1 });
 productSchema.index({ "filterAttributeIndex.code": 1, "filterAttributeIndex.values": 1 });
+productSchema.index({ tagSlugs: 1, featured: 1 });
 
 export default mongoose.models.Product || mongoose.model("Product", productSchema);

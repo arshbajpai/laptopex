@@ -1,8 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
-import { cookies } from "next/headers";
 import sanitizeHtml from "@/utils/sanitizeHtml";
 import { resolveCanonicalUrl } from "@/utils/seo";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 import { fetchFromApi } from "@/utils/serverApi";
 import connectToDatabase from "@/lib/mongodb";
 import Settings from "@/models/Settings";
@@ -12,7 +12,7 @@ import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import BlogCommentForm from "@/components/public/blog/BlogCommentForm";
 import BlogReadTracker from "@/components/public/blog/BlogReadTracker";
 import BlogHighlightsSection from "@/components/public/blog/BlogHighlightsSection";
-import { isAdminRequestFromCookieStore } from "@/utils/cityPageAccess";
+import { toTagSlug } from "@/utils/tagUtils";
 
 function toDateText(value) {
   if (!value) {
@@ -112,6 +112,7 @@ async function getApprovedCommentsBySlug(slug, page = 1) {
 
 export async function generateBlogDetailMetadata(slug) {
   const resolved = await getBlogBySlug(slug);
+  const globalDefaults = await getGlobalSeoDefaults();
 
   if (!resolved) {
     return {
@@ -120,17 +121,14 @@ export async function generateBlogDetailMetadata(slug) {
   }
 
   const seo = resolved.blog?.seo || {};
-  return {
-    title: seo.metaTitle || resolved.blog.title || "LaptopEx",
-    description: seo.metaDescription || resolved.blog.excerpt || "",
-    alternates: {
-      canonical: resolveCanonicalUrl({
-        canonical: seo.canonical,
-        pathname: `/${resolved.blog.slug}`,
-      }),
-    },
-    robots: seo.index === false ? { index: false, follow: false } : { index: true, follow: true },
-  };
+  return buildMetadataWithGlobalSeo({
+    seo,
+    pathname: `/${resolved.blog.slug}`,
+    fallbackTitle: resolved.blog.title || "LaptopEx",
+    fallbackDescription: resolved.blog.excerpt || "",
+    fallbackOgImage: resolved.blog.featuredImage || "",
+    globalDefaults,
+  });
 }
 
 export default async function BlogDetailRenderer({ slug, searchParams }) {
@@ -138,7 +136,6 @@ export default async function BlogDetailRenderer({ slug, searchParams }) {
   if (!resolved) {
     return null;
   }
-  const isAdmin = isAdminRequestFromCookieStore(cookies());
 
   const commentPage = parseCommentPage(getQueryValue(searchParams, "commentPage"));
   const [categoryResponse, commentsPayload, sharedModulesResponse, schemaSettings] = await Promise.all([
@@ -221,17 +218,27 @@ export default async function BlogDetailRenderer({ slug, searchParams }) {
                     {resolved.blog.author || "Laptopex"}
                   </Link>
                 </p>
-                {isAdmin && resolved.blog?._id ? (
-                  <Link
-                    href={`/admin/blogs?edit=${encodeURIComponent(String(resolved.blog._id))}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center rounded-md border border-[#ead585] bg-[#ead585] px-3 py-1.5 text-xs font-semibold text-slate-900 transition hover:bg-[#dbc56f]"
-                  >
-                    Edit Blog
-                  </Link>
-                ) : null}
               </div>
+
+              {Array.isArray(resolved.blog.tags) && resolved.blog.tags.length > 0 ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {resolved.blog.tags.map((tag) => {
+                    const slug = toTagSlug(tag);
+                    if (!slug) {
+                      return null;
+                    }
+                    return (
+                      <Link
+                        key={`tag-${slug}`}
+                        href={`/tag/${slug}`}
+                        className="rounded-full border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
+                      >
+                        #{tag}
+                      </Link>
+                    );
+                  })}
+                </div>
+              ) : null}
 
               {resolved.blog.featuredImage ? (
                 <Image

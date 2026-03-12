@@ -1,3 +1,5 @@
+import { createDefaultGlobalSeo } from "@/config/seo-defaults";
+
 const INTEGRATION_DEFAULTS = Object.freeze({
   googleTagManagerId: "",
   googleAnalyticsId: "",
@@ -14,6 +16,8 @@ const INTEGRATION_DEFAULTS = Object.freeze({
   customInlineBodyScript: "",
 });
 
+const GLOBAL_SEO_DEFAULTS = Object.freeze(createDefaultGlobalSeo());
+
 const THIRD_PARTY_SCRIPT_HOST_ALLOW_LIST = [
   /googletagmanager\.com/i,
   /connect\.facebook\.net/i,
@@ -26,6 +30,20 @@ const THIRD_PARTY_SCRIPT_HOST_ALLOW_LIST = [
 
 function normalizeText(value) {
   return String(value || "").trim();
+}
+
+function normalizeGlobalSeoDefaults(input) {
+  const source = input && typeof input === "object" ? input : {};
+
+  return {
+    defaultMetaTitle: normalizeText(source.defaultMetaTitle) || GLOBAL_SEO_DEFAULTS.defaultMetaTitle,
+    defaultMetaDescription:
+      normalizeText(source.defaultMetaDescription) || GLOBAL_SEO_DEFAULTS.defaultMetaDescription,
+    defaultOgTitle: normalizeText(source.defaultOgTitle) || GLOBAL_SEO_DEFAULTS.defaultOgTitle,
+    defaultOgDescription:
+      normalizeText(source.defaultOgDescription) || GLOBAL_SEO_DEFAULTS.defaultOgDescription,
+    defaultOgImage: normalizeText(source.defaultOgImage) || GLOBAL_SEO_DEFAULTS.defaultOgImage,
+  };
 }
 
 function normalizeUppercaseId(value) {
@@ -166,6 +184,10 @@ export function getDefaultSeoIntegrations() {
   return { ...INTEGRATION_DEFAULTS };
 }
 
+export function getDefaultGlobalSeoDefaults() {
+  return { ...GLOBAL_SEO_DEFAULTS };
+}
+
 export function normalizeSeoSettingsForResponse(doc) {
   const settings = doc && typeof doc === "object" ? doc : {};
   const robotsContent =
@@ -173,8 +195,13 @@ export function normalizeSeoSettingsForResponse(doc) {
 
   return {
     robotsContent,
+    defaults: normalizeGlobalSeoDefaults(settings),
     integrations: normalizeSeoIntegrations(settings.integrations),
   };
+}
+
+export function normalizeGlobalSeoDefaultsFromPayload(value) {
+  return normalizeGlobalSeoDefaults(value);
 }
 
 export function extractSeoIntegrationsFromHtml(htmlInput) {

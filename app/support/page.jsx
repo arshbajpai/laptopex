@@ -2,14 +2,21 @@ import connectToDatabase from "@/lib/mongodb";
 import Settings from "@/models/Settings";
 import { getSupportSettingsFromDoc } from "@/utils/supportTicket";
 import { generateSupportSchema } from "@/utils/supportStructuredData";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import SupportDeskClient from "@/components/public/support/SupportDeskClient";
 
-export const metadata = {
-  title: "Support | LaptopEx",
-  description: "Raise and track support tickets for LaptopEx service, warranty and product issues.",
-};
+export async function generateMetadata() {
+  const globalDefaults = await getGlobalSeoDefaults();
+  return buildMetadataWithGlobalSeo({
+    pathname: "/support",
+    fallbackTitle: "Support | LaptopEx",
+    fallbackDescription:
+      "Raise and track support tickets for LaptopEx service, warranty and product issues.",
+    globalDefaults,
+  });
+}
 
 export default async function SupportPage() {
   let supportSettings = getSupportSettingsFromDoc(null);

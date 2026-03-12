@@ -1,13 +1,19 @@
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import MyAccountClient from "@/components/public/account/MyAccountClient";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = {
-  title: "My Account | LaptopEx",
-  description: "Manage your LaptopEx profile details.",
-};
+export async function generateMetadata() {
+  const globalDefaults = await getGlobalSeoDefaults();
+  return buildMetadataWithGlobalSeo({
+    pathname: "/my-account",
+    fallbackTitle: "My Account | LaptopEx",
+    fallbackDescription: "Manage your LaptopEx profile details.",
+    globalDefaults,
+  });
+}
 
 export default function MyAccountPage() {
   return (
@@ -20,4 +26,3 @@ export default function MyAccountPage() {
     </>
   );
 }
-

@@ -56,13 +56,13 @@ export async function GET() {
 
     const [products, categories, blogs, cityPages, pages] = await Promise.all([
       Product.find({ isDeleted: false, isActive: true })
-        .select("slug updatedAt")
+        .select("slug updatedAt tagSlugs")
         .lean(),
       Category.find({ isDeleted: false, isActive: true })
         .select("slug updatedAt")
         .lean(),
       Blog.find({ isDeleted: false, isActive: true })
-        .select("slug publishedAt updatedAt")
+        .select("slug publishedAt updatedAt tagSlugs")
         .lean(),
       CityPage.find({ isDeleted: false })
         .select("slug updatedAt")
@@ -102,6 +102,40 @@ export async function GET() {
       entries.push({
         loc: `${siteUrl}/${item.slug}`,
         updatedAt: item.publishedAt || item.updatedAt || null,
+      });
+    });
+
+    const productTagSlugs = new Set();
+    products.forEach((item) => {
+      const tagSlugs = Array.isArray(item?.tagSlugs) ? item.tagSlugs : [];
+      tagSlugs.forEach((slug) => {
+        if (typeof slug === "string" && slug.trim()) {
+          productTagSlugs.add(slug.trim());
+        }
+      });
+    });
+
+    const blogTagSlugs = new Set();
+    blogs.forEach((item) => {
+      const tagSlugs = Array.isArray(item?.tagSlugs) ? item.tagSlugs : [];
+      tagSlugs.forEach((slug) => {
+        if (typeof slug === "string" && slug.trim()) {
+          blogTagSlugs.add(slug.trim());
+        }
+      });
+    });
+
+    blogTagSlugs.forEach((slug) => {
+      entries.push({
+        loc: `${siteUrl}/tag/${slug}`,
+        updatedAt: null,
+      });
+    });
+
+    productTagSlugs.forEach((slug) => {
+      entries.push({
+        loc: `${siteUrl}/product-tag/${slug}`,
+        updatedAt: null,
       });
     });
 

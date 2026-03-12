@@ -27,6 +27,9 @@ function toQuickEdit(cityPage) {
     status: cityPage?.status || "draft",
     metaTitle: cityPage?.seo?.metaTitle || "",
     metaDescription: cityPage?.seo?.metaDescription || "",
+    ogTitle: cityPage?.seo?.ogTitle || "",
+    ogDescription: cityPage?.seo?.ogDescription || "",
+    ogImage: cityPage?.seo?.ogImage || "",
     canonical: cityPage?.seo?.canonical || "",
     index: cityPage?.seo?.index !== false,
   };
@@ -149,6 +152,9 @@ export default function AdminCityPagesPage() {
           seo: {
             metaTitle: quickEdit.metaTitle,
             metaDescription: quickEdit.metaDescription,
+            ogTitle: quickEdit.ogTitle,
+            ogDescription: quickEdit.ogDescription,
+            ogImage: quickEdit.ogImage,
             canonical: quickEdit.canonical,
             index: Boolean(quickEdit.index),
           },
@@ -425,6 +431,22 @@ export default function AdminCityPagesPage() {
                                 </div>
                                 <div>
                                   <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">
+                                    OG Title
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={quickEdit.ogTitle}
+                                    onChange={(event) =>
+                                      setQuickEdit((previous) => ({
+                                        ...previous,
+                                        ogTitle: event.target.value,
+                                      }))
+                                    }
+                                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">
                                     Canonical URL
                                   </label>
                                   <input
@@ -450,6 +472,38 @@ export default function AdminCityPagesPage() {
                                       setQuickEdit((previous) => ({
                                         ...previous,
                                         metaDescription: event.target.value,
+                                      }))
+                                    }
+                                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                                  />
+                                </div>
+                                <div className="md:col-span-2">
+                                  <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">
+                                    OG Description
+                                  </label>
+                                  <textarea
+                                    rows={2}
+                                    value={quickEdit.ogDescription}
+                                    onChange={(event) =>
+                                      setQuickEdit((previous) => ({
+                                        ...previous,
+                                        ogDescription: event.target.value,
+                                      }))
+                                    }
+                                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                                  />
+                                </div>
+                                <div className="md:col-span-2">
+                                  <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">
+                                    OG Image URL
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={quickEdit.ogImage}
+                                    onChange={(event) =>
+                                      setQuickEdit((previous) => ({
+                                        ...previous,
+                                        ogImage: event.target.value,
                                       }))
                                     }
                                     className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"

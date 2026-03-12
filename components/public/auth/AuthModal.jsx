@@ -7,6 +7,7 @@ import {
   dispatchCustomerAuthUpdated,
 } from "@/utils/customerAuthClient";
 import { getPasswordStrength, PASSWORD_RULES_TEXT } from "@/utils/passwords";
+import { executeRecaptcha } from "@/utils/recaptchaClient";
 
 const GOOGLE_SCRIPT_ID = "laptopex-google-gsi";
 const AUTH_HERO_IMAGE_PATH =
@@ -163,10 +164,14 @@ export default function AuthModal({
     setLoading(true);
 
     try {
+      const recaptchaToken = await executeRecaptcha("auth_login");
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(loginForm),
+        body: JSON.stringify({
+          ...loginForm,
+          recaptchaToken,
+        }),
       });
       const data = await response.json().catch(() => ({}));
 
@@ -190,10 +195,14 @@ export default function AuthModal({
     setLoading(true);
 
     try {
+      const recaptchaToken = await executeRecaptcha("auth_register");
       const response = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(registerForm),
+        body: JSON.stringify({
+          ...registerForm,
+          recaptchaToken,
+        }),
       });
       const data = await response.json().catch(() => ({}));
 
@@ -217,10 +226,14 @@ export default function AuthModal({
     setLoading(true);
 
     try {
+      const recaptchaToken = await executeRecaptcha("auth_forgot_password");
       const response = await fetch("/api/auth/forgot-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: forgotEmail }),
+        body: JSON.stringify({
+          email: forgotEmail,
+          recaptchaToken,
+        }),
       });
       const data = await response.json().catch(() => ({}));
 
@@ -238,12 +251,14 @@ export default function AuthModal({
   }
 
   async function loginWithGoogleCredential(idToken, rememberMe) {
+    const recaptchaToken = await executeRecaptcha("auth_google_login");
     const response = await fetch("/api/auth/google", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         idToken,
         rememberMe,
+        recaptchaToken,
       }),
     });
     const data = await response.json().catch(() => ({}));

@@ -1,22 +1,28 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { cookies } from "next/headers";
+import { unstable_cache } from "next/cache";
+import { promises as fs } from "fs";
+import path from "path";
 import StaticHomeContent from "@/components/public/home/StaticHomeContent";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import { buildAbsoluteUrl, getSiteUrl, resolveCanonicalUrl } from "@/utils/seo";
 import connectToDatabase from "@/lib/mongodb";
 import Settings from "@/models/Settings";
-import { isAdminRequestFromCookieStore } from "@/utils/cityPageAccess";
 import { resolveHomePageDataFromSettings } from "@/config/home-page-defaults";
+import { DEFAULT_FOOTER_SETTINGS } from "@/config/footer-settings-defaults";
 import ProductDataSet from "@/models/ProductDataSet";
 import Product from "@/models/Product";
-import { fetchFromApi } from "@/utils/serverApi";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
+import { toPublicFooterSettings } from "@/utils/footerSettingsPayload";
+import { HOME_PAGE_STATIC_TAG } from "@/utils/cacheTags";
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
 
 const FALLBACK_HOME_TITLE = "Second Hand Laptop, Buy Refurbished Laptops, 3 Year Warranty";
 const FALLBACK_HOME_DESCRIPTION =
   "Second Hand Laptop, Refurbished Laptops, Used Laptops, Old Laptops starting from 15000 with 3 Year Warranty.";
+
+const GOOGLE_REVIEW_CACHE_FILE = path.resolve(process.cwd(), "content", "google-reviews-cache.json");
 
 const HOME_ITEMLIST_CONFIGS = [
   {
@@ -264,41 +270,47 @@ async function buildHomeItemListSchemas(homePage: any) {
     .filter(Boolean);
 }
 
-async function getHomeReviewSchemas(homeUrl: string, organizationId: string) {
+async function readGoogleReviewsFromCache() {
   try {
-    const payload = await fetchFromApi("/api/google-reviews?limit=8");
-    const reviews = Array.isArray(payload?.reviews) ? payload.reviews : [];
-
-    return reviews
-      .map((review: any, index: number) => {
-        const authorName = normalizeText(review?.name) || "LaptopEx Customer";
-        const reviewBody = stripHtml(review?.text);
-        const rating = Number(review?.rating);
-        if (!reviewBody || !Number.isFinite(rating) || rating <= 0) {
-          return null;
-        }
-
-        return {
-          "@type": "Review",
-          "@id": `${homeUrl}#review-${index + 1}`,
-          author: {
-            "@type": "Person",
-            name: authorName,
-          },
-          reviewBody,
-          reviewRating: {
-            "@type": "Rating",
-            ratingValue: Math.min(Math.max(rating, 1), 5),
-            bestRating: "5",
-            worstRating: "1",
-          },
-          itemReviewed: { "@id": organizationId },
-        };
-      })
-      .filter(Boolean);
+    const raw = await fs.readFile(GOOGLE_REVIEW_CACHE_FILE, "utf8");
+    const parsed = JSON.parse(raw);
+    const reviews = Array.isArray(parsed?.reviews) ? parsed.reviews : [];
+    return reviews.slice(0, 8);
   } catch {
     return [];
   }
+}
+
+async function getHomeReviewSchemas(homeUrl: string, organizationId: string) {
+  const reviews = await readGoogleReviewsFromCache();
+
+  return reviews
+    .map((review: any, index: number) => {
+      const authorName = normalizeText(review?.name) || "LaptopEx Customer";
+      const reviewBody = stripHtml(review?.text);
+      const rating = Number(review?.rating);
+      if (!reviewBody || !Number.isFinite(rating) || rating <= 0) {
+        return null;
+      }
+
+      return {
+        "@type": "Review",
+        "@id": `${homeUrl}#review-${index + 1}`,
+        author: {
+          "@type": "Person",
+          name: authorName,
+        },
+        reviewBody,
+        reviewRating: {
+          "@type": "Rating",
+          ratingValue: Math.min(Math.max(rating, 1), 5),
+          bestRating: "5",
+          worstRating: "1",
+        },
+        itemReviewed: { "@id": organizationId },
+      };
+    })
+    .filter(Boolean);
 }
 
 function buildFaqSchema(homePage: any, homeUrl: string) {
@@ -442,44 +454,48 @@ async function buildHomeSchemaGraph({ homePage, settings }: { homePage: any; set
   };
 }
 
-async function getHomePageForRender() {
+async function loadHomePageForRender() {
   try {
     await connectToDatabase();
     const settings = await Settings.findOne({}).sort({ updatedAt: -1 }).lean();
-    const isAdmin = isAdminRequestFromCookieStore(cookies());
-    const resolved = resolveHomePageDataFromSettings(settings, { isAdmin });
+    const resolved = resolveHomePageDataFromSettings(settings, { isAdmin: false });
+
     return {
       ...resolved,
-      isAdmin,
-      settings,
+      isAdmin: false,
+      settings: settings || {},
+      footerSettings: toPublicFooterSettings(settings),
     };
   } catch {
     const resolved = resolveHomePageDataFromSettings(null, { isAdmin: false });
     return {
       ...resolved,
       isAdmin: false,
-      settings: null,
+      settings: {},
+      footerSettings: DEFAULT_FOOTER_SETTINGS,
     };
   }
 }
 
+const getHomePageForRender = unstable_cache(
+  async () => loadHomePageForRender(),
+  ["home-page-public-render-v1"],
+  { tags: [HOME_PAGE_STATIC_TAG] },
+);
+
 export async function generateMetadata() {
   const resolved = await getHomePageForRender();
   const seo = resolved?.page?.seo || {};
+  const globalDefaults = await getGlobalSeoDefaults();
 
-  return {
-    title: seo.metaTitle || "Second Hand Laptop, Buy Refurbished Laptops, 3 Year Warranty",
-    description:
-      seo.metaDescription ||
-      "Second Hand Laptop, Refurbished Laptops, Used Laptops, Old Laptops starting from 15000 with 3 Year Warranty.",
-    alternates: {
-      canonical: resolveCanonicalUrl({
-        canonical: seo.canonical,
-        pathname: "/",
-      }),
-    },
-    robots: seo.index === false ? { index: false, follow: false } : { index: true, follow: true },
-  };
+  return buildMetadataWithGlobalSeo({
+    seo,
+    pathname: "/",
+    fallbackTitle: FALLBACK_HOME_TITLE,
+    fallbackDescription: FALLBACK_HOME_DESCRIPTION,
+    fallbackOgImage: resolved?.page?.content?.hero?.imageUrl || "",
+    globalDefaults,
+  });
 }
 
 export default async function HomePage() {
@@ -489,16 +505,6 @@ export default async function HomePage() {
     settings: resolved?.settings || {},
   });
 
-  const inlineEdit =
-    resolved?.isAdmin
-      ? {
-          enabled: true,
-          resourceType: "home-page",
-          resourceId: "home",
-          scope: "content",
-        }
-      : null;
-
   return (
     <>
       <script
@@ -507,8 +513,8 @@ export default async function HomePage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(homeSchemaGraph) }}
       />
       <WebsiteHeader />
-      <StaticHomeContent homePage={resolved?.page} inlineEdit={inlineEdit} />
-      <WebsiteFooter />
+      <StaticHomeContent homePage={resolved?.page} inlineEdit={null} />
+      <WebsiteFooter settings={resolved?.footerSettings} />
     </>
   );
 }

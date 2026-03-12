@@ -7,6 +7,7 @@ import { BUYER_ROLE_IDS } from "@/config/user-access";
 import { PASSWORD_RULES_TEXT, isStrongPassword } from "@/utils/passwords";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
+import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 
 function hashToken(token) {
   return crypto.createHash("sha256").update(String(token || "")).digest("hex");
@@ -18,6 +19,7 @@ export async function POST(request) {
     const token = String(body?.token || "").trim();
     const password = String(body?.password || "");
     const confirmPassword = String(body?.confirmPassword || "");
+    const recaptchaToken = String(body?.recaptchaToken || body?.captchaToken || "").trim();
     const ip = getRequestIp(request);
 
     const limiter = consumeRateLimit({
@@ -34,6 +36,15 @@ export async function POST(request) {
           headers: { "Retry-After": String(limiter.retryAfterSeconds) },
         },
       );
+    }
+
+    const captchaError = await verifyRecaptchaToken({
+      request,
+      token: recaptchaToken,
+      action: "auth_reset_password",
+    });
+    if (captchaError) {
+      return captchaError;
     }
 
     if (!token || !password || !confirmPassword) {

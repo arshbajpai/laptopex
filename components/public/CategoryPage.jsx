@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { fetchFromApi } from "@/utils/serverApi";
 import { getProductWarrantyLabel } from "@/utils/productWarranty";
+import { formatTagLabelFromSlug, toTagSlug } from "@/utils/tagUtils";
 import {
   generateCategorySchema,
   generateSchemaScript,
@@ -164,6 +165,10 @@ function getCategoryHeroDescription({ category, descriptionOverride }) {
 function getActiveFilterChips(filters) {
   const chips = [];
 
+  if (filters.tagLabel) {
+    chips.push({ key: "tag", label: `Tag: ${filters.tagLabel}` });
+  }
+
   if (filters.search) {
     chips.push({ key: "search", label: `Search: ${filters.search}` });
   }
@@ -202,11 +207,14 @@ function buildWhatsappProductLink(productTitle = "") {
 export default async function CategoryPage({
   category = null,
   slug = "",
+  tagSlug = "",
   basePath: basePathProp = "",
   searchParams,
   titleOverride = "",
   descriptionOverride = "",
 }) {
+  const normalizedTagSlug = toTagSlug(tagSlug);
+  const tagLabel = normalizedTagSlug ? formatTagLabelFromSlug(normalizedTagSlug) : "";
   const basePath = basePathProp || (slug ? `/${slug}` : "/store");
   const filters = {
     search: getParamValue(searchParams, "search"),
@@ -230,6 +238,10 @@ export default async function CategoryPage({
     apiParams.set("categorySlug", slug);
   }
 
+  if (normalizedTagSlug) {
+    apiParams.set("tag", normalizedTagSlug);
+  }
+
   Object.entries(filters).forEach(([key, value]) => {
     if (value && key !== "sort") {
       apiParams.set(key, value);
@@ -246,35 +258,62 @@ export default async function CategoryPage({
   const totalPages =
     Number.isFinite(response?.totalPages) && response.totalPages > 0 ? response.totalPages : 1;
   const facets = response?.facets || {};
+  const fixedBrand =
+    facets?.fixedBrand &&
+    typeof facets.fixedBrand === "object" &&
+    typeof facets.fixedBrand.value === "string" &&
+    typeof facets.fixedBrand.label === "string"
+      ? {
+          value: facets.fixedBrand.value.trim(),
+          label: facets.fixedBrand.label.trim(),
+        }
+      : null;
   const facetBrands = normalizeFacetOptions(facets.brands, filters.brand);
   const facetAttributeFilters = Array.isArray(facets.attributeFilters)
     ? facets.attributeFilters.map((item) => ({
         code: normalizeAttributeCode(item?.code),
         name: typeof item?.name === "string" ? item.name.trim() : "",
+        selectedValue:
+          dynamicAttributeFilters.find(
+            (entry) => entry.code === normalizeAttributeCode(item?.code),
+          )?.value || "",
         options: normalizeFacetOptions(
           item?.options,
-          dynamicAttributeFilters.find((entry) => entry.code === normalizeAttributeCode(item?.code))?.value || "",
+          dynamicAttributeFilters.find((entry) => entry.code === normalizeAttributeCode(item?.code))
+            ?.value || "",
         ),
+      }))
+      .filter((item) => item.code && item.name && (item.options.length > 0 || item.selectedValue))
+      .map((item) => ({
+        code: item.code,
+        name: item.name,
+        options: item.options,
       }))
     : [];
 
   const hasLegacyAttributeCode = (code) =>
     facetAttributeFilters.some((item) => item.code === code);
-  if (!hasLegacyAttributeCode("processor") && Array.isArray(facets.processors)) {
+  const hasStorageLikeAttributeCode =
+    hasLegacyAttributeCode("storage") || hasLegacyAttributeCode("ssd");
+  if (
+    !hasLegacyAttributeCode("processor") &&
+    Array.isArray(facets.processors) &&
+    facets.processors.length > 0
+  ) {
     facetAttributeFilters.unshift({
       code: "processor",
       name: "Processor",
       options: normalizeFacetOptions(facets.processors, filters.processor),
     });
   }
-  if (!hasLegacyAttributeCode("ram") && Array.isArray(facets.rams)) {
+  if (!hasLegacyAttributeCode("ram") && Array.isArray(facets.rams) && facets.rams.length > 0) {
     facetAttributeFilters.push({
       code: "ram",
       name: "RAM",
       options: normalizeFacetOptions(facets.rams, filters.ram),
     });
   }
-  if (!hasLegacyAttributeCode("storage") && Array.isArray(facets.storages)) {
+  if (!hasStorageLikeAttributeCode && Array.isArray(facets.storages) && facets.storages.length > 0) {
     facetAttributeFilters.push({
       code: "storage",
       name: "Storage",
@@ -287,6 +326,7 @@ export default async function CategoryPage({
   const dynamicSelections = Object.fromEntries(dynamicFilterMap.entries());
   const chipFilters = {
     ...filters,
+    tagLabel,
     dynamicAttributes: dynamicAttributeFilters.map((item) => {
       const definition = facetAttributeFilters.find((entry) => entry.code === item.code);
       return {
@@ -314,8 +354,16 @@ export default async function CategoryPage({
         })
       : null;
   const activeFilterChips = getActiveFilterChips(chipFilters);
-  const heroTitle = getCategoryHeroTitle({ category, titleOverride });
-  const heroDescription = getCategoryHeroDescription({ category, descriptionOverride });
+  const heroTitle =
+    titleOverride ||
+    (normalizedTagSlug
+      ? `${tagLabel || "Tagged"} Laptops`
+      : getCategoryHeroTitle({ category, titleOverride }));
+  const heroDescription =
+    descriptionOverride ||
+    (normalizedTagSlug
+      ? `Browse refurbished laptops tagged with ${tagLabel || "selected tag"} from LaptopEx.`
+      : getCategoryHeroDescription({ category, descriptionOverride }));
   const visibleProductUrls = products
     .map((item) => (item?.slug ? `/product/${item.slug}` : ""))
     .filter(Boolean);
@@ -364,6 +412,7 @@ export default async function CategoryPage({
             <h1 className="mt-2 text-3xl font-extrabold leading-tight text-slate-900 md:text-4xl">
               {heroTitle}
             </h1>
+            <div className="lp-section-underline mt-3" />
             <p className="mt-4 max-w-3xl text-sm leading-7 text-slate-600 md:text-base">
               {heroDescription}
             </p>
@@ -394,6 +443,7 @@ export default async function CategoryPage({
           filters={filters}
           sortOptions={SORT_OPTIONS}
           facetBrands={facetBrands}
+          fixedBrand={fixedBrand}
           facetAttributeFilters={facetAttributeFilters}
           dynamicSelections={dynamicSelections}
           priceRange={priceRange}
@@ -433,15 +483,22 @@ export default async function CategoryPage({
               <label className="mb-1 block text-xs font-medium text-slate-600">Brand</label>
               <select
                 name="brand"
-                defaultValue={filters.brand}
+                defaultValue={fixedBrand?.value || filters.brand}
+                disabled={Boolean(fixedBrand)}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#0B3C5D] focus:outline-none focus:ring-2 focus:ring-[#0B3C5D]/20"
               >
-                <option value="">All Brands</option>
-                {facetBrands.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label} ({option.count})
-                  </option>
-                ))}
+                {fixedBrand ? (
+                  <option value={fixedBrand.value}>{fixedBrand.label}</option>
+                ) : (
+                  <>
+                    <option value="">All Brands</option>
+                    {facetBrands.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label} ({option.count})
+                      </option>
+                    ))}
+                  </>
+                )}
               </select>
             </div>
 

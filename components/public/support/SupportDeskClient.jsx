@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { executeRecaptcha } from "@/utils/recaptchaClient";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -118,6 +119,7 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
     setSubmittingRaise(true);
 
     try {
+      const recaptchaToken = await executeRecaptcha("support_ticket_create");
       const formData = new FormData();
       Object.entries(raiseForm).forEach(([key, value]) => {
         formData.append(key, normalizeText(value));
@@ -128,6 +130,7 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
       }
 
       raiseAttachments.forEach((file) => formData.append("attachments", file));
+      formData.append("recaptchaToken", recaptchaToken);
 
       const response = await fetch("/api/support/tickets", {
         method: "POST",
@@ -208,12 +211,14 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
     setSubmittingReply(true);
 
     try {
+      const recaptchaToken = await executeRecaptcha("support_ticket_reply");
       const formData = new FormData();
       formData.append("ticketNumber", trackedTicket.ticketNumber);
       formData.append("email", trackForm.email);
       formData.append("name", normalizeText(replyForm.name));
       formData.append("message", normalizeText(replyForm.message));
       replyAttachments.forEach((file) => formData.append("attachments", file));
+      formData.append("recaptchaToken", recaptchaToken);
 
       const response = await fetch("/api/support/tickets/reply", {
         method: "POST",

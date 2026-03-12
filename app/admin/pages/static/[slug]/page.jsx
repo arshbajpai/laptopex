@@ -14,6 +14,9 @@ function createInitialForm(slug = "") {
     seo: {
       metaTitle: "",
       metaDescription: "",
+      ogTitle: "",
+      ogDescription: "",
+      ogImage: "",
       canonical: slug ? `/${slug}` : "",
       index: true,
     },
@@ -33,6 +36,9 @@ function mapPageToForm(page, slug) {
     seo: {
       metaTitle: page?.seo?.metaTitle || "",
       metaDescription: page?.seo?.metaDescription || "",
+      ogTitle: page?.seo?.ogTitle || "",
+      ogDescription: page?.seo?.ogDescription || "",
+      ogImage: page?.seo?.ogImage || "",
       canonical: page?.seo?.canonical || `/${slug}`,
       index: page?.seo?.index !== false,
     },
@@ -53,6 +59,7 @@ export default function AdminStaticPageEditor() {
   const [form, setForm] = useState(createInitialForm(slug));
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [regeneratingStatic, setRegeneratingStatic] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [sourceLabel, setSourceLabel] = useState("");
@@ -133,6 +140,9 @@ export default function AdminStaticPageEditor() {
         seo: {
           metaTitle: form.seo.metaTitle,
           metaDescription: form.seo.metaDescription,
+          ogTitle: form.seo.ogTitle,
+          ogDescription: form.seo.ogDescription,
+          ogImage: form.seo.ogImage,
           canonical: form.seo.canonical,
           index: Boolean(form.seo.index),
         },
@@ -159,6 +169,30 @@ export default function AdminStaticPageEditor() {
       setError("Failed to save page.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function regenerateStaticPage() {
+    setRegeneratingStatic(true);
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const response = await fetch(`/api/admin/pages/static/${encodeURIComponent(slug)}/regenerate`, {
+        method: "POST",
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || !data?.success) {
+        setError(data?.message || "Failed to regenerate page static version.");
+        return;
+      }
+
+      setSuccessMessage(data?.message || "Page static version regenerated.");
+    } catch {
+      setError("Failed to regenerate page static version.");
+    } finally {
+      setRegeneratingStatic(false);
     }
   }
 
@@ -210,6 +244,14 @@ export default function AdminStaticPageEditor() {
             className="rounded-md bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
           >
             {saving ? "Saving..." : "Save Page"}
+          </button>
+          <button
+            type="button"
+            disabled={saving || regeneratingStatic}
+            onClick={regenerateStaticPage}
+            className="rounded-md bg-[#eab308] px-3 py-2 text-xs font-semibold text-slate-900 hover:bg-[#facc15] disabled:opacity-60"
+          >
+            {regeneratingStatic ? "Regenerating..." : "Generate Page Static Version"}
           </button>
         </div>
       </div>
@@ -304,6 +346,54 @@ export default function AdminStaticPageEditor() {
               setForm((previous) => ({
                 ...previous,
                 seo: { ...previous.seo, metaDescription: event.target.value },
+              }))
+            }
+            className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
+          />
+        </div>
+        <div className="md:col-span-2">
+          <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            OG Title
+          </label>
+          <input
+            type="text"
+            value={form.seo.ogTitle || ""}
+            onChange={(event) =>
+              setForm((previous) => ({
+                ...previous,
+                seo: { ...previous.seo, ogTitle: event.target.value },
+              }))
+            }
+            className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
+          />
+        </div>
+        <div className="md:col-span-2">
+          <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            OG Description
+          </label>
+          <textarea
+            rows={3}
+            value={form.seo.ogDescription || ""}
+            onChange={(event) =>
+              setForm((previous) => ({
+                ...previous,
+                seo: { ...previous.seo, ogDescription: event.target.value },
+              }))
+            }
+            className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            OG Image URL
+          </label>
+          <input
+            type="text"
+            value={form.seo.ogImage || ""}
+            onChange={(event) =>
+              setForm((previous) => ({
+                ...previous,
+                seo: { ...previous.seo, ogImage: event.target.value },
               }))
             }
             className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"

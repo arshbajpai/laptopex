@@ -2,13 +2,19 @@ import { Suspense } from "react";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import ResetPasswordClient from "@/components/public/auth/ResetPasswordClient";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = {
-  title: "Reset Password | LaptopEx",
-  description: "Reset your LaptopEx account password.",
-};
+export async function generateMetadata() {
+  const globalDefaults = await getGlobalSeoDefaults();
+  return buildMetadataWithGlobalSeo({
+    pathname: "/reset-password",
+    fallbackTitle: "Reset Password | LaptopEx",
+    fallbackDescription: "Reset your LaptopEx account password.",
+    globalDefaults,
+  });
+}
 
 export default function ResetPasswordPage() {
   return (
@@ -23,4 +29,3 @@ export default function ResetPasswordPage() {
     </>
   );
 }
-

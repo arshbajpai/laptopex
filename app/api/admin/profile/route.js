@@ -24,6 +24,9 @@ function toProfilePayload(userDoc) {
     role: normalizeText(userDoc?.role),
     roleId: normalizeText(userDoc?.roleId),
     roleName: normalizeText(userDoc?.roleName),
+    accessRoleId: normalizeText(userDoc?.accessRoleId || userDoc?.roleId),
+    accessRoleName: normalizeText(userDoc?.accessRoleName || userDoc?.roleName),
+    permissions: Array.isArray(userDoc?.permissions) ? userDoc.permissions : [],
     status: normalizeText(userDoc?.status || (userDoc?.isActive ? "active" : "inactive")),
     lastLogin: userDoc?.lastLoginAt ? new Date(userDoc.lastLoginAt).toISOString() : "",
   };
@@ -39,7 +42,7 @@ export async function GET(request) {
     await connectToDatabase();
     const user = await User.findById(auth.admin.id)
       .select(
-        "_id name email mobileNumber whatsappNumber phone role roleId roleName status isActive lastLoginAt",
+        "_id name email mobileNumber whatsappNumber phone role roleId roleName accessRoleId accessRoleName permissions status isActive lastLoginAt",
       )
       .lean();
 

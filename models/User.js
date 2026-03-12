@@ -26,6 +26,8 @@ const userSchema = new mongoose.Schema(
     },
     roleId: { type: String, trim: true, default: "" },
     roleName: { type: String, trim: true, default: "" },
+    accessRoleId: { type: String, trim: true, default: "" },
+    accessRoleName: { type: String, trim: true, default: "" },
     permissions: { type: [String], default: [] },
     mobileNumber: { type: String, trim: true, default: "" },
     whatsappNumber: { type: String, trim: true, default: "" },
@@ -62,6 +64,8 @@ userSchema.pre("validate", function syncUserRoleAndStatus() {
   const roleMeta = toRoleMetadata(normalizedRole);
   this.roleId = roleMeta.roleId || normalizedRole;
   this.roleName = this.roleName || roleMeta.roleName || normalizedRole;
+  this.accessRoleId = this.accessRoleId || this.roleId;
+  this.accessRoleName = this.accessRoleName || this.roleName;
 
   if (!Array.isArray(this.permissions) || this.permissions.length === 0) {
     this.permissions = getDefaultPermissionsForRole(normalizedRole);

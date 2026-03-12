@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ensureRfidCookie } from "@/utils/rfidClient";
 import { getVisitorTrackingContext } from "@/utils/visitorTrackingClient";
+import { executeRecaptcha } from "@/utils/recaptchaClient";
 import { DEFAULT_POPUP_SETTINGS } from "@/config/popup-settings-defaults";
 import {
   fetchFormConfiguration,
@@ -468,6 +469,7 @@ export default function LeadCapturePopup() {
 
     try {
       const trackingContext = getVisitorTrackingContext();
+      const recaptchaToken = await executeRecaptcha("contact_submit");
       const response = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -481,6 +483,7 @@ export default function LeadCapturePopup() {
           rfid: ensureRfidCookie(),
           page_url: typeof window !== "undefined" ? window.location.href : "",
           timestamp: new Date().toISOString(),
+          recaptchaToken,
           custom_fields: customFields,
           tracking: {
             ...(trackingContext?.tracking || {}),

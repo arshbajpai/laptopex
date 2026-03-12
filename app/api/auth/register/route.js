@@ -10,6 +10,7 @@ import {
 import { PASSWORD_RULES_TEXT, isStrongPassword } from "@/utils/passwords";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
+import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 
 function normalizeEmail(value) {
   return String(value || "")
@@ -31,6 +32,7 @@ export async function POST(request) {
     const password = String(body?.password || "");
     const confirmPassword = String(body?.confirmPassword || "");
     const rememberMe = Boolean(body?.rememberMe);
+    const recaptchaToken = String(body?.recaptchaToken || body?.captchaToken || "").trim();
 
     const limiter = consumeRateLimit({
       key: `auth:register:${ip}:${email || "unknown"}`,
@@ -49,6 +51,15 @@ export async function POST(request) {
           headers: { "Retry-After": String(limiter.retryAfterSeconds) },
         },
       );
+    }
+
+    const captchaError = await verifyRecaptchaToken({
+      request,
+      token: recaptchaToken,
+      action: "auth_register",
+    });
+    if (captchaError) {
+      return captchaError;
     }
 
     if (!name || !email || !phone || !password || !confirmPassword) {

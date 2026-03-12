@@ -15,6 +15,7 @@ import {
   sanitizeMessage,
   serializeSupportTicket,
 } from "@/utils/supportTicket";
+import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 
 const SUPPORT_UPLOAD_FOLDER = "support/replies";
 
@@ -100,6 +101,7 @@ export async function POST(request) {
     const email = normalizeEmail(formData.get("email"));
     const name = normalizeText(formData.get("name")).slice(0, 120);
     const message = sanitizeMessage(formData.get("message"), 5000);
+    const recaptchaToken = normalizeText(formData.get("recaptchaToken") || formData.get("captchaToken"));
     const files = formData.getAll("attachments");
 
     const limiter = consumeRateLimit({
@@ -116,6 +118,15 @@ export async function POST(request) {
           headers: { "Retry-After": String(limiter.retryAfterSeconds) },
         },
       );
+    }
+
+    const captchaError = await verifyRecaptchaToken({
+      request,
+      token: recaptchaToken,
+      action: "support_ticket_reply",
+    });
+    if (captchaError) {
+      return captchaError;
     }
 
     if (!ticketNumber) {

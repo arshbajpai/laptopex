@@ -4,6 +4,7 @@ import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import ContactFormClient from "@/components/public/contact/ContactFormClient";
 import { resolveCanonicalUrl } from "@/utils/seo";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 import { generateContactSchema } from "@/utils/contactStructuredData";
 import { fetchFromApi } from "@/utils/serverApi";
 import connectToDatabase from "@/lib/mongodb";
@@ -40,17 +41,18 @@ const CITY_FALLBACK_LINKS = [
   { cityName: "Hyderabad", href: "/second-hand-laptop-in-hyderabad" },
 ];
 
-export function generateMetadata() {
-  return {
-    title:
+export const dynamic = "force-static";
+
+export async function generateMetadata() {
+  const globalDefaults = await getGlobalSeoDefaults();
+  return buildMetadataWithGlobalSeo({
+    pathname: "/contact",
+    fallbackTitle:
       "Contact LaptopEx | Refurbished Laptops in India, Corporate & Bulk Enquiry",
-    description:
+    fallbackDescription:
       "Contact LaptopEx for refurbished laptops in India, second hand laptops with warranty, and corporate refurbished laptop bulk requirements.",
-    alternates: {
-      canonical: resolveCanonicalUrl({ pathname: "/contact" }),
-    },
-    robots: { index: true, follow: true },
-  };
+    globalDefaults,
+  });
 }
 
 export default async function ContactPage() {

@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { cookies } from "next/headers";
 import SectionRenderer from "@/components/SectionRenderer";
 import FaqSection from "@/components/sections/FaqSection";
 import CategoryPage from "@/components/public/CategoryPage";
@@ -16,17 +15,17 @@ import {
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import { fetchFromApi } from "@/utils/serverApi";
-import { resolveCanonicalUrl } from "@/utils/seo";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 import connectToDatabase from "@/lib/mongodb";
 import Blog from "@/models/Blog";
+import Category from "@/models/Category";
 import CityPage from "@/models/CityPage";
-import { isAdminRequestFromCookieStore, toRenderableCityPage } from "@/utils/cityPageAccess";
+import Page from "@/models/Page";
+import { toRenderableCityPage } from "@/utils/cityPageAccess";
 import { buildCityPageStructuredDataGraph } from "@/utils/cityStructuredData";
 import { extractPolicyHtmlFromSections } from "@/utils/legalPageContent";
 import { isStaticPolicySlug } from "@/config/static-pages-config";
 import { generatePolicySchema } from "@/utils/PolicySchema";
-
-export const dynamic = "force-dynamic";
 
 async function getCategoryBySlug(slug) {
   const response = await fetchFromApi(`/api/categories?slug=${encodeURIComponent(slug)}`);
@@ -48,10 +47,7 @@ async function getCityPageBySlug(slug) {
   }
 
   if (cityPage.status !== "public") {
-    const isAdmin = isAdminRequestFromCookieStore(cookies());
-    if (!isAdmin) {
-      return null;
-    }
+    return null;
   }
 
   return {
@@ -145,30 +141,90 @@ async function resolveSlug(slug) {
   return null;
 }
 
+function normalizeSlugValue(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+export async function generateStaticParams() {
+  try {
+    await connectToDatabase();
+
+    const now = new Date();
+    const [categoryRows, cityRows, pageRows, blogRows] = await Promise.all([
+      Category.find({
+        isDeleted: false,
+        isActive: true,
+      })
+        .select("slug")
+        .lean(),
+      CityPage.find({
+        isDeleted: false,
+        status: "public",
+      })
+        .select("slug")
+        .lean(),
+      Page.find({
+        isDeleted: false,
+      })
+        .select("slug")
+        .lean(),
+      Blog.find({
+        isDeleted: false,
+        isActive: true,
+        $or: [{ publishedAt: null }, { publishedAt: { $lte: now } }],
+      })
+        .select("slug categorySlug")
+        .lean(),
+    ]);
+
+    const staticParams = [];
+    const seenSlugs = new Set();
+    const addSlug = (value) => {
+      const slug = normalizeSlugValue(value);
+      if (!slug || seenSlugs.has(slug)) {
+        return;
+      }
+
+      seenSlugs.add(slug);
+      staticParams.push({ slug });
+    };
+
+    (Array.isArray(cityRows) ? cityRows : [])
+      .map((item) => normalizeSlugValue(item?.slug))
+      .filter((slug) => slug.startsWith("second-hand-laptop-in-"))
+      .forEach(addSlug);
+
+    (Array.isArray(categoryRows) ? categoryRows : []).forEach((item) => addSlug(item?.slug));
+    (Array.isArray(cityRows) ? cityRows : []).forEach((item) => addSlug(item?.slug));
+    (Array.isArray(pageRows) ? pageRows : []).forEach((item) => addSlug(item?.slug));
+    (Array.isArray(blogRows) ? blogRows : []).forEach((item) => addSlug(item?.slug));
+    (Array.isArray(blogRows) ? blogRows : []).forEach((item) => addSlug(item?.categorySlug));
+
+    return staticParams;
+  } catch {
+    return [];
+  }
+}
+
 function buildMetadataFromSeo({
   titleFallback,
   descriptionFallback = "",
   seo = {},
   canonicalPath = "/",
+  globalDefaults = undefined,
 }) {
-  return {
-    title: seo.metaTitle || titleFallback,
-    description: seo.metaDescription || descriptionFallback,
-    alternates: {
-      canonical: resolveCanonicalUrl({
-        canonical: seo.canonical,
-        pathname: canonicalPath,
-      }),
-    },
-    robots:
-      seo.index === false
-        ? { index: false, follow: false }
-        : { index: true, follow: true },
-  };
+  return buildMetadataWithGlobalSeo({
+    seo,
+    pathname: canonicalPath,
+    fallbackTitle: titleFallback,
+    fallbackDescription: descriptionFallback,
+    globalDefaults,
+  });
 }
 
 export async function generateMetadata({ params }) {
   const resolved = await resolveSlug(params.slug);
+  const globalDefaults = await getGlobalSeoDefaults();
 
   if (!resolved) {
     return {
@@ -182,6 +238,7 @@ export async function generateMetadata({ params }) {
       descriptionFallback: resolved.data.description || "",
       seo: resolved.data.seo || {},
       canonicalPath: `/${resolved.data.slug || params.slug}`,
+      globalDefaults,
     });
   }
 
@@ -190,6 +247,7 @@ export async function generateMetadata({ params }) {
       titleFallback: resolved.data.cityName || "LaptopEx",
       seo: resolved.data.seo || {},
       canonicalPath: `/${resolved.data.slug || params.slug}`,
+      globalDefaults,
     });
   }
 
@@ -201,14 +259,12 @@ export async function generateMetadata({ params }) {
     const categorySlug = resolved?.data?.slug || params.slug;
     const categoryName = resolved?.data?.name || "Blog";
     return {
-      title: `${categoryName} Blogs | LaptopEx`,
-      description: `Read ${categoryName} guides and insights from LaptopEx.`,
-      alternates: {
-        canonical: resolveCanonicalUrl({
-          pathname: `/${categorySlug}`,
-        }),
-      },
-      robots: { index: true, follow: true },
+      ...buildMetadataWithGlobalSeo({
+        pathname: `/${categorySlug}`,
+        fallbackTitle: `${categoryName} Blogs | LaptopEx`,
+        fallbackDescription: `Read ${categoryName} guides and insights from LaptopEx.`,
+        globalDefaults,
+      }),
     };
   }
 
@@ -216,6 +272,7 @@ export async function generateMetadata({ params }) {
     titleFallback: resolved.data.title || "LaptopEx",
     seo: resolved.data.seo || {},
     canonicalPath: `/${resolved.data.slug || params.slug}`,
+    globalDefaults,
   });
 }
 

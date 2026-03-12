@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { Inter } from "next/font/google";
-import { cookies } from "next/headers";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import { resolveCanonicalUrl } from "@/utils/seo";
 import { generateAboutSchema } from "@/utils/aboutStructuredData";
 import connectToDatabase from "@/lib/mongodb";
 import Settings from "@/models/Settings";
-import { isAdminRequestFromCookieStore } from "@/utils/cityPageAccess";
 import { resolveAboutPageDataFromSettings } from "@/config/about-page-defaults";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -16,15 +15,14 @@ const inter = Inter({
   weight: ["400", "500", "600", "700", "800"],
 });
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
 
 async function getAboutPageForRender() {
   try {
     await connectToDatabase();
     const settings = await Settings.findOne({}).sort({ updatedAt: -1 }).lean();
-    const isAdmin = isAdminRequestFromCookieStore(cookies());
     return {
-      ...resolveAboutPageDataFromSettings(settings, { isAdmin }),
+      ...resolveAboutPageDataFromSettings(settings, { isAdmin: false }),
       settings,
     };
   } catch {
@@ -38,22 +36,17 @@ async function getAboutPageForRender() {
 export async function generateMetadata() {
   const resolved = await getAboutPageForRender();
   const seo = resolved?.page?.seo || {};
+  const globalDefaults = await getGlobalSeoDefaults();
 
-  return {
-    title:
-      seo.metaTitle ||
-      "About LaptopEx | Refurbished Laptops in India, 3-Year Warranty & Corporate Supply",
-    description:
-      seo.metaDescription ||
+  return buildMetadataWithGlobalSeo({
+    seo,
+    pathname: "/aboutus",
+    fallbackTitle: "About LaptopEx | Refurbished Laptops in India, 3-Year Warranty & Corporate Supply",
+    fallbackDescription:
       "Learn about LaptopEx, India's trusted refurbished laptop company for imported commercial laptops, second hand laptops with warranty, and corporate bulk supply.",
-    alternates: {
-      canonical: resolveCanonicalUrl({
-        canonical: seo.canonical,
-        pathname: "/aboutus",
-      }),
-    },
-    robots: seo.index === false ? { index: false, follow: false } : { index: true, follow: true },
-  };
+    fallbackOgImage: resolved?.page?.content?.hero?.imageUrl || "",
+    globalDefaults,
+  });
 }
 
 function toList(value) {

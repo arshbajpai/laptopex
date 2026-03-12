@@ -3,21 +3,23 @@ import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import { fetchFromApi } from "@/utils/serverApi";
 import { resolveCanonicalUrl } from "@/utils/seo";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 import { generateThankYouSchema } from "@/utils/secondaryPageStructuredData";
 
 function normalizeDigits(value) {
   return String(value || "").replace(/\D+/g, "");
 }
 
-export function generateMetadata() {
-  return {
-    title: "Thank You | LaptopEx",
-    description: "Your request has been received successfully. Our laptop expert will contact you shortly.",
-    alternates: {
-      canonical: resolveCanonicalUrl({ pathname: "/thank-you" }),
-    },
-    robots: { index: false, follow: false },
-  };
+export async function generateMetadata() {
+  const globalDefaults = await getGlobalSeoDefaults();
+  return buildMetadataWithGlobalSeo({
+    pathname: "/thank-you",
+    fallbackTitle: "Thank You | LaptopEx",
+    fallbackDescription:
+      "Your request has been received successfully. Our laptop expert will contact you shortly.",
+    seo: { index: false },
+    globalDefaults,
+  });
 }
 
 export default async function ThankYouPage() {

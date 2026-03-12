@@ -1,11 +1,9 @@
-import { resolveCanonicalUrl } from "@/utils/seo";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 import {
   parseBlogListingQuery,
   renderBlogListingPage,
   resolveBlogCategory,
 } from "@/components/public/blog/BlogListingPage";
-
-export const dynamic = "force-dynamic";
 
 function getQueryValue(searchParams, key) {
   const value = searchParams?.[key];
@@ -16,29 +14,26 @@ function getQueryValue(searchParams, key) {
 }
 
 export async function generateMetadata({ searchParams }) {
+  const globalDefaults = await getGlobalSeoDefaults();
   const categorySlug = getQueryValue(searchParams, "category").toLowerCase();
   if (!categorySlug) {
-    return {
-      title: "Blogs | LaptopEx",
-      description: "Read laptop buying guides, tips, and updates from LaptopEx.",
-      alternates: {
-        canonical: resolveCanonicalUrl({ pathname: "/blogs" }),
-      },
-      robots: { index: true, follow: true },
-    };
+    return buildMetadataWithGlobalSeo({
+      pathname: "/blogs",
+      fallbackTitle: "Blogs | LaptopEx",
+      fallbackDescription: "Read laptop buying guides, tips, and updates from LaptopEx.",
+      globalDefaults,
+    });
   }
 
   const resolvedCategory = await resolveBlogCategory(categorySlug);
   const categoryName = resolvedCategory?.name || "Blog";
 
-  return {
-    title: `${categoryName} Blogs | LaptopEx`,
-    description: `Read ${categoryName} guides and insights from LaptopEx.`,
-    alternates: {
-      canonical: resolveCanonicalUrl({ pathname: `/${categorySlug}` }),
-    },
-    robots: { index: true, follow: true },
-  };
+  return buildMetadataWithGlobalSeo({
+    pathname: `/${categorySlug}`,
+    fallbackTitle: `${categoryName} Blogs | LaptopEx`,
+    fallbackDescription: `Read ${categoryName} guides and insights from LaptopEx.`,
+    globalDefaults,
+  });
 }
 
 export default async function BlogsPage({ searchParams }) {
@@ -46,4 +41,3 @@ export default async function BlogsPage({ searchParams }) {
   const page = parseBlogListingQuery(searchParams);
   return renderBlogListingPage({ categorySlug, page });
 }
-

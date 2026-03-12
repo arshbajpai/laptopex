@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { dispatchCustomerAuthRequired } from "@/utils/customerAuthClient";
 import { getPasswordStrength, PASSWORD_RULES_TEXT } from "@/utils/passwords";
+import { executeRecaptcha } from "@/utils/recaptchaClient";
 
 export default function ResetPasswordClient() {
   const searchParams = useSearchParams();
@@ -27,6 +28,7 @@ export default function ResetPasswordClient() {
     setLoading(true);
 
     try {
+      const recaptchaToken = await executeRecaptcha("auth_reset_password");
       const response = await fetch("/api/auth/reset-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -34,6 +36,7 @@ export default function ResetPasswordClient() {
           token,
           password: form.password,
           confirmPassword: form.confirmPassword,
+          recaptchaToken,
         }),
       });
       const data = await response.json().catch(() => ({}));

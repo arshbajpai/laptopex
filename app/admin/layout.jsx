@@ -4,86 +4,125 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { canUserViewPermission } from "@/utils/adminPermissionChecks";
 
 const ADMIN_DASHBOARD_LOGO_URL =
   "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/media-library/1773191762473-3fb18f78720a.png";
 
 const NAV_ITEMS = [
-  { href: "/admin", label: "Dashboard" },
+  { href: "/admin", label: "Dashboard", accessKey: "dashboard.overview" },
   {
     label: "Catalogue",
     children: [
-      { href: "/admin/products", label: "All Products" },
-      { href: "/admin/products/datasets", label: "Product Data Set" },
-      { href: "/admin/categories", label: "Category" },
-      { href: "/admin/attributes", label: "Attribute" },
-      { href: "/admin/attributes/sets", label: "Attribute Set" },
+      { href: "/admin/products", label: "All Products", accessKey: "catalogue.products" },
+      { href: "/admin/products/datasets", label: "Product Data Set", accessKey: "catalogue.product_datasets" },
+      { href: "/admin/categories", label: "Category", accessKey: "catalogue.categories" },
+      { href: "/admin/attributes", label: "Attribute", accessKey: "catalogue.attributes" },
+      { href: "/admin/attributes/sets", label: "Attribute Set", accessKey: "catalogue.attribute_sets" },
+    ],
+  },
+  {
+    label: "CMS",
+    children: [
+      { href: "/admin/modules/city", label: "City", accessKey: "cms.city" },
+      { href: "/admin/pages", label: "Pages", accessKey: "cms.pages" },
+      { href: "/admin/city-pages", label: "City Pages", accessKey: "cms.city_pages" },
+      { href: "/admin/modules/common", label: "Common Sections", accessKey: "cms.common_sections" },
+      { href: "/admin/modules/header", label: "Header", accessKey: "cms.header" },
+      { href: "/admin/modules/footer", label: "Footer", accessKey: "cms.footer" },
     ],
   },
   {
     label: "Module",
     children: [
-      { href: "/admin/modules/city", label: "City" },
-      { href: "/admin/modules/common", label: "Common Sections" },
-      { href: "/admin/modules/happy-customers", label: "#HappyCustomers" },
-      { href: "/admin/modules/form-configuration", label: "Form Configuration" },
-      { href: "/admin/modules/checkout", label: "Checkout & Payments" },
-      { href: "/admin/modules/popup", label: "Popup Settings" },
-      { href: "/admin/modules/whatsapp-distribution", label: "WhatsApp Leads Distribution" },
+      { href: "/admin/modules/happy-customers", label: "#HappyCustomers", accessKey: "module.happy_customers" },
+      { href: "/admin/modules/checkout", label: "Checkout & Payments", accessKey: "module.checkout_payments" },
+      { href: "/admin/media", label: "Media Library", accessKey: "module.media_library" },
+    ],
+  },
+  {
+    label: "Blog Management",
+    children: [
+      { href: "/admin/blogs", label: "Blogs", accessKey: "blog.blogs" },
+      { href: "/admin/blog-comments", label: "Blog Comments", accessKey: "blog.comments" },
+    ],
+  },
+  {
+    label: "Lead Configuration",
+    children: [
+      {
+        href: "/admin/modules/whatsapp-distribution",
+        label: "WhatsApp Leads Distribution",
+        accessKey: "lead.whatsapp_distribution",
+      },
       {
         href: "/admin/modules/form-submission-distribution",
         label: "Form Submission Distribution",
+        accessKey: "lead.form_submission_distribution",
       },
-      { href: "/admin/modules/header", label: "Header" },
-      { href: "/admin/modules/footer", label: "Footer" },
-      { href: "/admin/modules/support", label: "Support Tickets" },
-      { href: "/admin/modules/support/settings", label: "Support Settings" },
-      { href: "/admin/media", label: "Media Library" },
+      { href: "/admin/modules/popup", label: "Form Settings", accessKey: "lead.form_settings" },
+      { href: "/admin/modules/popup", label: "Popup Settings", accessKey: "lead.popup_settings" },
     ],
   },
   {
-    label: "Content",
+    label: "Support",
     children: [
-      { href: "/admin/blogs", label: "Blogs" },
-      { href: "/admin/blog-comments", label: "Blog Comments" },
+      { href: "/admin/modules/support", label: "Support Tickets", accessKey: "support.tickets" },
+      {
+        href: "/admin/modules/support/settings",
+        label: "Support Settings",
+        accessKey: "support.settings",
+      },
     ],
   },
-  { href: "/admin/pages", label: "Pages" },
-  { href: "/admin/city-pages", label: "City Pages" },
-  { href: "/admin/orders", label: "Orders" },
-  { href: "/admin/reviews", label: "Reviews" },
+  { href: "/admin/orders", label: "Orders", accessKey: "commerce.orders" },
+  { href: "/admin/reviews", label: "Reviews", accessKey: "commerce.reviews" },
   {
     label: "SEO Management",
     children: [
-      { href: "/admin/seo", label: "SEO Settings" },
-      { href: "/admin/seo/redirects", label: "Redirect Manager" },
-      { href: "/admin/seo/404-errors", label: "404 Errors" },
+      { href: "/admin/seo", label: "SEO Settings", accessKey: "seo.settings" },
+      { href: "/admin/seo/redirects", label: "Redirect Manager", accessKey: "seo.redirects" },
+      { href: "/admin/seo/404-errors", label: "404 Errors", accessKey: "seo.not_found_logs" },
     ],
   },
   {
     label: "CRM",
     children: [
-      { href: "/admin/crm/dashboard", label: "Dashboard" },
-      { href: "/admin/crm/all-leads", label: "All Leads" },
-      { href: "/admin/crm/form-leads", label: "Form Leads" },
-      { href: "/admin/crm/whatsapp-leads", label: "WhatsApp Leads" },
-      { href: "/admin/crm/orders", label: "Orders" },
-      { href: "/admin/crm/follow-ups", label: "Follow Ups" },
-      { href: "/admin/crm/sales-pipeline", label: "Sales Pipeline" },
-      { href: "/admin/crm/reports", label: "Reports" },
+      { href: "/admin/crm/dashboard", label: "Dashboard", accessKey: "crm.dashboard" },
+      { href: "/admin/crm/all-leads", label: "All Leads", accessKey: "crm.all_leads" },
+      { href: "/admin/crm/form-leads", label: "Form Leads", accessKey: "crm.form_leads" },
+      {
+        href: "/admin/crm/whatsapp-leads",
+        label: "WhatsApp Leads",
+        accessKey: "crm.whatsapp_leads",
+      },
+      { href: "/admin/crm/orders", label: "Orders", accessKey: "crm.orders" },
+      { href: "/admin/crm/follow-ups", label: "Follow Ups", accessKey: "crm.follow_ups" },
+      {
+        href: "/admin/crm/sales-pipeline",
+        label: "Sales Pipeline",
+        accessKey: "crm.sales_pipeline",
+      },
+      { href: "/admin/crm/reports", label: "Reports", accessKey: "crm.reports" },
       {
         href: "/admin/modules/visitor-crm",
         label: "Visitor Attribution + CRM Analytics",
+        accessKey: "crm.visitor_analytics",
       },
-      { href: "/admin/crm/tracking-ip-exclusions", label: "Tracking IP Exclusions" },
-      { href: "/admin/crm/settings", label: "CRM Settings" },
+      {
+        href: "/admin/crm/tracking-ip-exclusions",
+        label: "Tracking IP Exclusions",
+        accessKey: "crm.tracking_ip_exclusions",
+      },
+      { href: "/admin/crm/settings", label: "CRM Settings", accessKey: "crm.settings" },
     ],
   },
   {
     label: "Admin",
     children: [
-      { href: "/admin/users", label: "User Management" },
-      { href: "/admin/profile", label: "My Profile" },
+      { href: "/admin/users", label: "User Management", accessKey: "admin.users" },
+      { href: "/admin/roles", label: "Role Management", accessKey: "admin.roles" },
+      { href: "/admin/profile", label: "My Profile", accessKey: "admin.profile" },
     ],
   },
 ];
@@ -102,6 +141,9 @@ export default function AdminLayout({ children }) {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState({});
+  const [adminPermissions, setAdminPermissions] = useState([]);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [permissionsLoaded, setPermissionsLoaded] = useState(false);
 
   const isLoginPage = pathname === "/admin/login";
 
@@ -114,6 +156,63 @@ export default function AdminLayout({ children }) {
     });
     return defaults;
   }, [pathname]);
+
+  const filteredNavItems = useMemo(() => {
+    const hasAccess = (accessKey) => {
+      if (!accessKey) {
+        return true;
+      }
+      if (isSuperAdmin) {
+        return true;
+      }
+      return canUserViewPermission(adminPermissions, accessKey);
+    };
+
+    return NAV_ITEMS.map((item) => {
+      if (!item.children) {
+        return hasAccess(item.accessKey) ? item : null;
+      }
+      const children = item.children.filter((child) => hasAccess(child.accessKey));
+      if (children.length === 0) {
+        return null;
+      }
+      return { ...item, children };
+    }).filter(Boolean);
+  }, [adminPermissions, isSuperAdmin]);
+
+  const flatNavRoutes = useMemo(
+    () =>
+      NAV_ITEMS.flatMap((item) => {
+        if (item.children) {
+          return item.children.map((child) => ({
+            href: child.href,
+            accessKey: child.accessKey || "",
+          }));
+        }
+        return [{ href: item.href, accessKey: item.accessKey || "" }];
+      }),
+    [],
+  );
+
+  const currentRouteAccessKey = useMemo(() => {
+    if (isLoginPage) {
+      return "";
+    }
+    const matchedRoute = flatNavRoutes
+      .filter((route) => pathname === route.href || pathname.startsWith(`${route.href}/`))
+      .sort((left, right) => right.href.length - left.href.length)[0];
+    return matchedRoute?.accessKey || "";
+  }, [flatNavRoutes, isLoginPage, pathname]);
+
+  const hasCurrentPageAccess = useMemo(() => {
+    if (isLoginPage || isSuperAdmin || !permissionsLoaded) {
+      return true;
+    }
+    if (!currentRouteAccessKey) {
+      return true;
+    }
+    return canUserViewPermission(adminPermissions, currentRouteAccessKey);
+  }, [adminPermissions, currentRouteAccessKey, isLoginPage, isSuperAdmin, permissionsLoaded]);
 
   useEffect(() => {
     if (isLoginPage) {
@@ -136,6 +235,40 @@ export default function AdminLayout({ children }) {
     }
     setMobileSidebarOpen(false);
   }, [isLoginPage, pathname]);
+
+  useEffect(() => {
+    if (isLoginPage) {
+      setPermissionsLoaded(true);
+      return;
+    }
+
+    let ignore = false;
+    (async () => {
+      try {
+        const response = await fetch("/api/admin/profile", { method: "GET", cache: "no-store" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data?.success || ignore) {
+          if (!ignore) {
+            setPermissionsLoaded(true);
+          }
+          return;
+        }
+        const profile = data.profile || {};
+        setAdminPermissions(Array.isArray(profile.permissions) ? profile.permissions : []);
+        setIsSuperAdmin(Boolean(profile.role === "super_admin" || profile.role === "admin"));
+      } catch {
+        // Ignore profile access failure.
+      } finally {
+        if (!ignore) {
+          setPermissionsLoaded(true);
+        }
+      }
+    })();
+
+    return () => {
+      ignore = true;
+    };
+  }, [isLoginPage]);
 
   async function handleLogout() {
     try {
@@ -189,7 +322,7 @@ export default function AdminLayout({ children }) {
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-          {NAV_ITEMS.map((item) => {
+          {filteredNavItems.map((item) => {
             if (!item.children) {
               const active = isLinkActive(pathname, item.href);
               return (
@@ -247,7 +380,7 @@ export default function AdminLayout({ children }) {
                       const childActive = isLinkActive(pathname, child.href);
                       return (
                         <Link
-                          key={child.href}
+                          key={`${child.href}:${child.label}`}
                           href={child.href}
                           className={`block rounded-lg px-3 py-2 text-sm transition ${
                             childActive
@@ -294,7 +427,18 @@ export default function AdminLayout({ children }) {
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 pt-3 sm:pt-5 lg:pt-4">{children}</main>
+        <main className="min-w-0 flex-1 pt-3 sm:pt-5 lg:pt-4">
+          {hasCurrentPageAccess ? (
+            children
+          ) : (
+            <section className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-8 text-center">
+              <h1 className="text-xl font-semibold text-rose-700">Access Denied</h1>
+              <p className="mt-2 text-sm text-rose-700/90">
+                You do not have permission to view this page. Contact Super Admin to update your role access.
+              </p>
+            </section>
+          )}
+        </main>
       </div>
     </div>
   );

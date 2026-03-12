@@ -5,6 +5,7 @@ import BlogComment from "@/models/BlogComment";
 import sanitizeHtml from "@/utils/sanitizeHtml";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
+import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 20;
@@ -172,6 +173,7 @@ export async function POST(request, { params }) {
     const email = normalizeEmail(body?.email).slice(0, MAX_EMAIL_LENGTH);
     const website = normalizeWebsite(body?.website);
     const comment = sanitizeCommentText(body?.comment, MAX_COMMENT_LENGTH);
+    const recaptchaToken = normalizeText(body?.recaptchaToken || body?.captchaToken);
     const ip = getRequestIp(request);
 
     const limiter = consumeRateLimit({
@@ -184,6 +186,15 @@ export async function POST(request, { params }) {
         { success: false, message: "Too many comment submissions. Please try again later." },
         { status: 429, headers: { "Retry-After": String(limiter.retryAfterSeconds) } },
       );
+    }
+
+    const captchaError = await verifyRecaptchaToken({
+      request,
+      token: recaptchaToken,
+      action: "blog_comment_submit",
+    });
+    if (captchaError) {
+      return captchaError;
     }
 
     if (!name) {

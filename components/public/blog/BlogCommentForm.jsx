@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { executeRecaptcha } from "@/utils/recaptchaClient";
 
 const INITIAL_FORM = {
   name: "",
@@ -43,12 +44,16 @@ export default function BlogCommentForm({ slug }) {
     setSubmitting(true);
 
     try {
+      const recaptchaToken = await executeRecaptcha("blog_comment_submit");
       const response = await fetch(`/api/blogs/${encodeURIComponent(slug)}/comments`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          ...payload,
+          recaptchaToken,
+        }),
       });
 
       const data = await response.json().catch(() => ({}));

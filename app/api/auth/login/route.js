@@ -10,6 +10,7 @@ import {
 import { isBuyerRole } from "@/config/user-access";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
+import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 
 function normalizeEmail(value) {
   return String(value || "")
@@ -24,6 +25,7 @@ export async function POST(request) {
     const email = normalizeEmail(body?.email);
     const password = String(body?.password || "");
     const rememberMe = Boolean(body?.rememberMe);
+    const recaptchaToken = String(body?.recaptchaToken || body?.captchaToken || "").trim();
 
     const limiter = consumeRateLimit({
       key: `auth:login:${ip}:${email || "unknown"}`,
@@ -42,6 +44,15 @@ export async function POST(request) {
           headers: { "Retry-After": String(limiter.retryAfterSeconds) },
         },
       );
+    }
+
+    const captchaError = await verifyRecaptchaToken({
+      request,
+      token: recaptchaToken,
+      action: "auth_login",
+    });
+    if (captchaError) {
+      return captchaError;
     }
 
     if (!email || !password) {

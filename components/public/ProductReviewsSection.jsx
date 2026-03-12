@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { executeRecaptcha } from "@/utils/recaptchaClient";
 
 const CATEGORY_KEYS = [
   { id: "ratingProductQuality", label: "Product Quality" },
@@ -406,6 +407,7 @@ export default function ProductReviewsSection({ productId, productTitle, initial
     setSubmitting(true);
 
     try {
+      const recaptchaToken = await executeRecaptcha("review_submit");
       const payload = new FormData();
       payload.set("productId", productId);
       payload.set("name", form.name.trim());
@@ -426,6 +428,7 @@ export default function ProductReviewsSection({ productId, productTitle, initial
       if (videoFile) {
         payload.append("videos", videoFile);
       }
+      payload.set("recaptchaToken", recaptchaToken);
 
       const response = await fetch("/api/reviews", { method: "POST", body: payload });
       const data = await response.json();

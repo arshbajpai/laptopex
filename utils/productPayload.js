@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 
 const ATTRIBUTE_KEYS = ["processor", "ram", "storage", "screenSize", "generation"];
-const SEO_KEYS = ["metaTitle", "metaDescription", "canonical"];
+const SEO_KEYS = ["metaTitle", "metaDescription", "ogTitle", "ogDescription", "ogImage", "canonical"];
 const VARIATION_TEXT_KEYS = ["ram", "storage", "sku", "combinationKey"];
 const STOCK_STATUS_VALUES = ["in_stock", "out_of_stock"];
 const PRODUCT_TYPE_VALUES = ["simple", "variable"];
@@ -16,6 +16,38 @@ const DEFAULT_OTHER_PRODUCT_LINK_TITLE = "Explore the Other Price Options for";
 const DEFAULT_ABOUT_PRODUCT_TITLE = "About This Item";
 const DEFAULT_PRODUCT_HIGHLIGHTS_TITLE = "Product Highlights";
 const DEFAULT_DETAILED_DESCRIPTION_TITLE = "Detailed Description";
+
+function normalizePriceSeoDescription(priceSeoDescription) {
+  if (!isPlainObject(priceSeoDescription)) {
+    return { error: "priceSeoDescription must be an object." };
+  }
+
+  const normalized = {};
+
+  if (priceSeoDescription.showOnProductPage !== undefined) {
+    const showResult = normalizeBooleanField(
+      priceSeoDescription.showOnProductPage,
+      "priceSeoDescription.showOnProductPage",
+    );
+    if (showResult.error) {
+      return showResult;
+    }
+    normalized.showOnProductPage = showResult.value;
+  }
+
+  if (priceSeoDescription.content !== undefined) {
+    const contentResult = normalizeStringField(
+      priceSeoDescription.content,
+      "priceSeoDescription.content",
+    );
+    if (contentResult.error) {
+      return contentResult;
+    }
+    normalized.content = contentResult.value;
+  }
+
+  return { value: normalized };
+}
 
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -1146,6 +1178,14 @@ export function buildProductPayload(body, { partial = false } = {}) {
       return result;
     }
     payload.shortDescription = result.value;
+  }
+
+  if (body.priceSeoDescription !== undefined) {
+    const result = normalizePriceSeoDescription(body.priceSeoDescription);
+    if (result.error) {
+      return result;
+    }
+    payload.priceSeoDescription = result.value;
   }
 
   if (body.description !== undefined) {

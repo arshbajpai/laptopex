@@ -4,6 +4,7 @@ import BlogCard from "@/components/public/blog/BlogCard";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import { resolveCanonicalUrl } from "@/utils/seo";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 import { generateAuthorSchema } from "@/utils/secondaryPageStructuredData";
 import { fetchFromApi } from "@/utils/serverApi";
 
@@ -68,6 +69,7 @@ async function getAuthorBlogs(slug, page) {
 
 export async function generateMetadata({ params }) {
   const slug = typeof params?.slug === "string" ? params.slug.trim() : "";
+  const globalDefaults = await getGlobalSeoDefaults();
   if (!slug) {
     return {
       title: "Author Not Found | LaptopEx",
@@ -83,14 +85,12 @@ export async function generateMetadata({ params }) {
 
   const authorName = toAuthorLabel(slug, payload.blogs);
 
-  return {
-    title: `${authorName} | LaptopEx Author`,
-    description: `Read all blogs written by ${authorName} on LaptopEx.`,
-    alternates: {
-      canonical: resolveCanonicalUrl({ pathname: `/author/${slug}` }),
-    },
-    robots: { index: true, follow: true },
-  };
+  return buildMetadataWithGlobalSeo({
+    pathname: `/author/${slug}`,
+    fallbackTitle: `${authorName} | LaptopEx Author`,
+    fallbackDescription: `Read all blogs written by ${authorName} on LaptopEx.`,
+    globalDefaults,
+  });
 }
 
 export default async function AuthorPage({ params, searchParams }) {

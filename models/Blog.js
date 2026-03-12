@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import slugify from "../utils/slugify";
 import { SEO_FIELDS } from "../config/model-constants";
+import { buildTagSlugs, normalizeTagArray } from "../utils/tagUtils";
 
 const blogSchema = new mongoose.Schema(
   {
@@ -14,6 +15,7 @@ const blogSchema = new mongoose.Schema(
     category: { type: String, trim: true, default: "", index: true },
     categorySlug: { type: String, trim: true, default: "", index: true },
     tags: { type: [String], default: [], index: true },
+    tagSlugs: { type: [String], default: [], index: true },
     isActive: { type: Boolean, default: true, index: true },
     isDeleted: { type: Boolean, default: false, index: true },
     source: {
@@ -61,6 +63,9 @@ blogSchema.pre("validate", async function blogPreValidate() {
     this.categorySlug = slugify(this.category);
   }
 
+  this.tags = normalizeTagArray(this.tags);
+  this.tagSlugs = buildTagSlugs(this.tags);
+
   const normalizedAuthor = typeof this.author === "string" ? this.author.trim() : "";
   this.author = normalizedAuthor || "Laptopex";
   this.authorSlug = slugify(this.author) || "laptopex";
@@ -69,5 +74,6 @@ blogSchema.pre("validate", async function blogPreValidate() {
 blogSchema.index({ isDeleted: 1, isActive: 1, publishedAt: -1 });
 blogSchema.index({ categorySlug: 1, publishedAt: -1 });
 blogSchema.index({ authorSlug: 1, publishedAt: -1 });
+blogSchema.index({ tagSlugs: 1, publishedAt: -1 });
 
 export default mongoose.models.Blog || mongoose.model("Blog", blogSchema);

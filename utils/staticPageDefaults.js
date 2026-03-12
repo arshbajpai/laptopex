@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getStaticPageDefinitionBySlug, STATIC_PAGE_DEFINITIONS } from "@/config/static-pages-config";
+import { DEFAULT_GLOBAL_OG_IMAGE } from "@/config/seo-defaults";
 
 const PAGE_CACHE = new Map();
 
@@ -36,6 +37,9 @@ function createDefaultFallbackPage(slug) {
       seo: {
         metaTitle: definition.metaTitle,
         metaDescription: definition.metaDescription,
+        ogTitle: definition.metaTitle,
+        ogDescription: definition.metaDescription,
+        ogImage: DEFAULT_GLOBAL_OG_IMAGE,
         canonical: `/${definition.slug}`,
         index: true,
       },
@@ -59,6 +63,9 @@ function createDefaultFallbackPage(slug) {
     seo: {
       metaTitle: definition.metaTitle,
       metaDescription: definition.metaDescription,
+      ogTitle: definition.metaTitle,
+      ogDescription: definition.metaDescription,
+      ogImage: DEFAULT_GLOBAL_OG_IMAGE,
       canonical: `/${definition.slug}`,
       index: true,
     },
@@ -87,6 +94,9 @@ export function getDefaultStaticPageSummaries() {
     title: item.title,
     metaTitle: item.metaTitle,
     metaDescription: item.metaDescription,
+    ogTitle: item.metaTitle,
+    ogDescription: item.metaDescription,
+    ogImage: DEFAULT_GLOBAL_OG_IMAGE,
   }));
 }
 

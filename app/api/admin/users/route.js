@@ -6,14 +6,15 @@ import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { PASSWORD_RULES_TEXT, isStrongPassword } from "@/utils/passwords";
 import {
   ADMIN_ROLE_IDS,
-  CREATABLE_ADMIN_ROLE_IDS,
-  getDefaultPermissionsForRole,
-  getCreatableAdminRoleOptions,
   normalizeRoleId,
   normalizeUserStatus,
-  ROLE_IDS,
   toRoleMetadata,
 } from "@/config/user-access";
+import {
+  findAdminRoleByKey,
+  flattenPermissionTokens,
+  listActiveAdminRoleOptions,
+} from "@/utils/adminRoles";
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -53,6 +54,8 @@ function parsePositiveInt(value, fallback, fieldName) {
 
 function toUserPayload(userDoc) {
   const roleMeta = toRoleMetadata(userDoc?.role);
+  const accessRoleId = normalizeRoleId(userDoc?.accessRoleId) || roleMeta.roleId || roleMeta.role || "";
+  const accessRoleName = normalizeText(userDoc?.accessRoleName) || roleMeta.roleName || "";
   return {
     id: userDoc?._id?.toString?.() || "",
     userId: userDoc?._id?.toString?.() || "",
@@ -60,9 +63,11 @@ function toUserPayload(userDoc) {
     email: normalizeEmail(userDoc?.email),
     mobileNumber: normalizeText(userDoc?.mobileNumber || userDoc?.phone),
     whatsappNumber: normalizeText(userDoc?.whatsappNumber),
-    role: roleMeta.roleId || roleMeta.role || "",
-    roleId: roleMeta.roleId || "",
-    roleName: roleMeta.roleName || "",
+    role: accessRoleId,
+    roleId: accessRoleId,
+    roleName: accessRoleName,
+    baseRole: roleMeta.roleId || roleMeta.role || "",
+    baseRoleName: roleMeta.roleName || "",
     status: normalizeUserStatus(userDoc?.status, userDoc?.isActive === false ? "inactive" : "active"),
     lastLogin: userDoc?.lastLoginAt ? new Date(userDoc.lastLoginAt).toISOString() : "",
     createdAt: userDoc?.createdAt ? new Date(userDoc.createdAt).toISOString() : "",
@@ -102,12 +107,13 @@ export async function GET(request) {
       role: { $in: ADMIN_ROLE_IDS },
     };
 
-    if (roleFilter && CREATABLE_ADMIN_ROLE_IDS.includes(roleFilter)) {
-      if (roleFilter === ROLE_IDS.superAdmin) {
-        query.role = { $in: [ROLE_IDS.superAdmin, ROLE_IDS.legacyAdmin] };
-      } else {
-        query.role = roleFilter;
-      }
+    if (roleFilter) {
+      query.$and = [
+        ...(Array.isArray(query.$and) ? query.$and : []),
+        {
+          $or: [{ accessRoleId: roleFilter }, { role: roleFilter }, { roleId: roleFilter }],
+        },
+      ];
     }
 
     if (statusFilter) {
@@ -140,13 +146,15 @@ export async function GET(request) {
         .skip(skip)
         .limit(limit)
         .select(
-          "_id name email mobileNumber whatsappNumber phone role roleId roleName status isActive lastLoginAt createdAt updatedAt",
+          "_id name email mobileNumber whatsappNumber phone role roleId roleName accessRoleId accessRoleName status isActive lastLoginAt createdAt updatedAt",
         )
         .lean(),
       User.countDocuments(query),
     ]);
 
     const totalPages = totalCount === 0 ? 0 : Math.ceil(totalCount / limit);
+
+    const roleOptions = await listActiveAdminRoleOptions();
 
     return NextResponse.json(
       {
@@ -155,7 +163,7 @@ export async function GET(request) {
         totalCount,
         totalPages,
         currentPage: page,
-        roleOptions: getCreatableAdminRoleOptions(),
+        roleOptions,
         currentAdmin: {
           id: auth.admin.id,
           role: auth.admin.role,
@@ -224,13 +232,6 @@ export async function POST(request) {
       );
     }
 
-    if (!CREATABLE_ADMIN_ROLE_IDS.includes(role)) {
-      return NextResponse.json(
-        { success: false, message: "Invalid role selected." },
-        { status: 400 },
-      );
-    }
-
     if (password !== confirmPassword) {
       return NextResponse.json(
         { success: false, message: "Password and confirm password do not match." },
@@ -246,6 +247,13 @@ export async function POST(request) {
     }
 
     await connectToDatabase();
+    const selectedRole = await findAdminRoleByKey(role);
+    if (!selectedRole) {
+      return NextResponse.json(
+        { success: false, message: "Invalid or inactive role selected." },
+        { status: 400 },
+      );
+    }
 
     const existingUser = await User.exists({ email });
     if (existingUser) {
@@ -255,7 +263,7 @@ export async function POST(request) {
       );
     }
 
-    const roleMeta = toRoleMetadata(role);
+    const roleMeta = toRoleMetadata(selectedRole.baseRole);
     const hashedPassword = await bcrypt.hash(password, 10);
 
     const now = new Date();
@@ -265,11 +273,13 @@ export async function POST(request) {
       mobileNumber,
       whatsappNumber,
       phone: mobileNumber,
-      role,
+      role: selectedRole.baseRole,
       roleId: roleMeta.roleId,
       roleName: roleMeta.roleName,
       password: hashedPassword,
-      permissions: getDefaultPermissionsForRole(role),
+      accessRoleId: selectedRole.key,
+      accessRoleName: selectedRole.name,
+      permissions: flattenPermissionTokens(selectedRole.permissions),
       status,
       isActive: status === "active",
       lastLoginAt: null,

@@ -8,6 +8,7 @@ export default function MobileFilterDrawer({
   filters,
   sortOptions = [],
   facetBrands = [],
+  fixedBrand = null,
   facetAttributeFilters = [],
   dynamicSelections = {},
   priceRange = { min: 0, max: 0 },
@@ -147,15 +148,22 @@ export default function MobileFilterDrawer({
               <label className="mb-1 block text-xs font-medium text-slate-600">Brand</label>
               <select
                 name="brand"
-                defaultValue={filters.brand}
+                defaultValue={fixedBrand?.value || filters.brand}
+                disabled={Boolean(fixedBrand)}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm focus:border-[#0B3C5D] focus:outline-none focus:ring-2 focus:ring-[#0B3C5D]/20"
               >
-                <option value="">All Brands</option>
-                {facetBrands.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label} ({option.count})
-                  </option>
-                ))}
+                {fixedBrand ? (
+                  <option value={fixedBrand.value}>{fixedBrand.label}</option>
+                ) : (
+                  <>
+                    <option value="">All Brands</option>
+                    {facetBrands.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label} ({option.count})
+                      </option>
+                    ))}
+                  </>
+                )}
               </select>
             </div>
 

@@ -1,17 +1,16 @@
 import { notFound } from "next/navigation";
-import { cookies } from "next/headers";
 import SectionRenderer from "@/components/SectionRenderer";
 import FaqSection from "@/components/sections/FaqSection";
-import { resolveCanonicalUrl } from "@/utils/seo";
 import connectToDatabase from "@/lib/mongodb";
 import CityPageModel from "@/models/CityPage";
-import { isAdminRequestFromCookieStore, toRenderableCityPage } from "@/utils/cityPageAccess";
+import { toRenderableCityPage } from "@/utils/cityPageAccess";
 import CityTemplateRenderer from "@/components/public/city/CityTemplateRenderer";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import { buildCityPageStructuredDataGraph } from "@/utils/cityStructuredData";
+import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
 
 async function getCityPageBySlug(slug) {
   await connectToDatabase();
@@ -21,17 +20,34 @@ async function getCityPageBySlug(slug) {
   }
 
   if (cityPage.status !== "public") {
-    const isAdmin = isAdminRequestFromCookieStore(cookies());
-    if (!isAdmin) {
-      return null;
-    }
+    return null;
   }
 
   return toRenderableCityPage(cityPage);
 }
 
+export async function generateStaticParams() {
+  try {
+    await connectToDatabase();
+
+    const cityPages = await CityPageModel.find({
+      isDeleted: false,
+      status: "public",
+    })
+      .select("slug")
+      .lean();
+
+    return (Array.isArray(cityPages) ? cityPages : [])
+      .map((item) => ({ slug: String(item?.slug || "").trim() }))
+      .filter((item) => item.slug);
+  } catch {
+    return [];
+  }
+}
+
 export async function generateMetadata({ params }) {
   const cityPage = await getCityPageBySlug(params.slug);
+  const globalDefaults = await getGlobalSeoDefaults();
 
   if (!cityPage) {
     return {
@@ -41,20 +57,12 @@ export async function generateMetadata({ params }) {
 
   const seo = cityPage.seo || {};
 
-  return {
-    title: seo.metaTitle || cityPage.cityName || "LaptopEx",
-    description: seo.metaDescription || "",
-    alternates: {
-      canonical: resolveCanonicalUrl({
-        canonical: seo.canonical,
-        pathname: `/${cityPage.slug || params.slug}`,
-      }),
-    },
-    robots:
-      seo.index === false
-        ? { index: false, follow: false }
-        : { index: true, follow: true },
-  };
+  return buildMetadataWithGlobalSeo({
+    seo,
+    pathname: `/${cityPage.slug || params.slug}`,
+    fallbackTitle: cityPage.cityName || "LaptopEx",
+    globalDefaults,
+  });
 }
 
 export default async function CityPage({ params }) {

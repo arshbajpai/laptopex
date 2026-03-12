@@ -24,6 +24,9 @@ function toQuickEditFromDraft(draft, hasPublished = false) {
     status: hasPublished ? "public" : "draft",
     metaTitle: seo?.metaTitle || "",
     metaDescription: seo?.metaDescription || "",
+    ogTitle: seo?.ogTitle || "",
+    ogDescription: seo?.ogDescription || "",
+    ogImage: seo?.ogImage || "",
     canonical: seo?.canonical || "",
     index: seo?.index !== false,
   };
@@ -96,6 +99,9 @@ export default function AdminCmsPagesPage() {
         ...(draft?.seo || {}),
         metaTitle: quickEdit.metaTitle || "",
         metaDescription: quickEdit.metaDescription || "",
+        ogTitle: quickEdit.ogTitle || "",
+        ogDescription: quickEdit.ogDescription || "",
+        ogImage: quickEdit.ogImage || "",
         canonical: quickEdit.canonical || "",
         index: Boolean(quickEdit.index),
       },
@@ -249,6 +255,22 @@ export default function AdminCmsPagesPage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  OG Title
+                </label>
+                <input
+                  type="text"
+                  value={quickEdit.ogTitle}
+                  onChange={(event) =>
+                    setQuickEdit((previous) => ({
+                      ...previous,
+                      ogTitle: event.target.value,
+                    }))
+                  }
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
                   Canonical URL
                 </label>
                 <input
@@ -274,6 +296,38 @@ export default function AdminCmsPagesPage() {
                     setQuickEdit((previous) => ({
                       ...previous,
                       metaDescription: event.target.value,
+                    }))
+                  }
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  OG Description
+                </label>
+                <textarea
+                  rows={2}
+                  value={quickEdit.ogDescription}
+                  onChange={(event) =>
+                    setQuickEdit((previous) => ({
+                      ...previous,
+                      ogDescription: event.target.value,
+                    }))
+                  }
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  OG Image URL
+                </label>
+                <input
+                  type="text"
+                  value={quickEdit.ogImage}
+                  onChange={(event) =>
+                    setQuickEdit((previous) => ({
+                      ...previous,
+                      ogImage: event.target.value,
                     }))
                   }
                   className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"

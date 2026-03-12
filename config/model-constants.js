@@ -24,6 +24,9 @@ export const ORDER_STATUS = [
 export const SEO_FIELDS = {
   metaTitle: { type: String, trim: true, default: "" },
   metaDescription: { type: String, trim: true, default: "" },
+  ogTitle: { type: String, trim: true, default: "" },
+  ogDescription: { type: String, trim: true, default: "" },
+  ogImage: { type: String, trim: true, default: "" },
   canonical: { type: String, trim: true, default: "" },
   index: { type: Boolean, default: true },
 };

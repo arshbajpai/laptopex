@@ -3,6 +3,11 @@ const DEFAULT_SEO = {
     "About LaptopEx | Refurbished Laptops in India, 3-Year Warranty & Corporate Supply",
   metaDescription:
     "Learn about LaptopEx, India's trusted refurbished laptop company for imported commercial laptops, second hand laptops with warranty, and corporate bulk supply.",
+  ogTitle: "Certified Refurbished Laptop Provider in India | 3 Year Warranty – LaptopEx",
+  ogDescription:
+    "Certified refurbished Dell, HP and Lenovo laptops with 3 year warranty \u2714 20 Days Return/Replacement \u2714 Pay after satisfaction \u2714",
+  ogImage:
+    "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/second-hand-laptop-mobile.webp",
   canonical: "",
   index: true,
 };
@@ -308,6 +313,9 @@ export function normalizeAboutPageData(value) {
     seo: {
       metaTitle: toStringValue(source?.seo?.metaTitle, defaults.seo.metaTitle),
       metaDescription: toStringValue(source?.seo?.metaDescription, defaults.seo.metaDescription),
+      ogTitle: toStringValue(source?.seo?.ogTitle, defaults.seo.ogTitle),
+      ogDescription: toStringValue(source?.seo?.ogDescription, defaults.seo.ogDescription),
+      ogImage: toStringValue(source?.seo?.ogImage, defaults.seo.ogImage),
       canonical: toStringValue(source?.seo?.canonical, defaults.seo.canonical),
       index: toBooleanValue(source?.seo?.index, defaults.seo.index),
     },

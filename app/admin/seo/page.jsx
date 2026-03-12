@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { createDefaultGlobalSeo } from "@/config/seo-defaults";
 
 const DEFAULT_INTEGRATIONS = Object.freeze({
   googleTagManagerId: "",
@@ -18,6 +19,8 @@ const DEFAULT_INTEGRATIONS = Object.freeze({
   customInlineHeadScript: "",
   customInlineBodyScript: "",
 });
+
+const DEFAULT_GLOBAL_DEFAULTS = Object.freeze(createDefaultGlobalSeo());
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -52,6 +55,7 @@ function InputField({ label, value, onChange, placeholder, disabled = false }) {
 
 export default function AdminSeoPage() {
   const [robotsContent, setRobotsContent] = useState("");
+  const [defaults, setDefaults] = useState(DEFAULT_GLOBAL_DEFAULTS);
   const [integrations, setIntegrations] = useState(DEFAULT_INTEGRATIONS);
   const [scriptUrlsText, setScriptUrlsText] = useState("");
   const [loading, setLoading] = useState(true);
@@ -104,12 +108,19 @@ export default function AdminSeoPage() {
         }
 
         if (!cancelled) {
+          const nextDefaults = {
+            ...DEFAULT_GLOBAL_DEFAULTS,
+            ...(data?.settings?.defaults && typeof data.settings.defaults === "object"
+              ? data.settings.defaults
+              : {}),
+          };
           const nextIntegrations = {
             ...DEFAULT_INTEGRATIONS,
             ...(data?.settings?.integrations && typeof data.settings.integrations === "object"
               ? data.settings.integrations
               : {}),
           };
+          setDefaults(nextDefaults);
           setRobotsContent(data?.settings?.robotsContent || "");
           setIntegrations(nextIntegrations);
           setScriptUrlsText((nextIntegrations.customScriptUrls || []).join("\n"));
@@ -185,6 +196,7 @@ export default function AdminSeoPage() {
     try {
       const payload = {
         robotsContent,
+        defaults,
         integrations: {
           ...integrations,
           customScriptUrls: normalizeScriptUrls(scriptUrlsText),
@@ -209,6 +221,13 @@ export default function AdminSeoPage() {
           ? data.settings.integrations
           : {}),
       };
+      const nextDefaults = {
+        ...DEFAULT_GLOBAL_DEFAULTS,
+        ...(data?.settings?.defaults && typeof data.settings.defaults === "object"
+          ? data.settings.defaults
+          : {}),
+      };
+      setDefaults(nextDefaults);
       setIntegrations(nextIntegrations);
       setScriptUrlsText((nextIntegrations.customScriptUrls || []).join("\n"));
       setSuccess("SEO settings saved successfully.");
@@ -256,6 +275,76 @@ export default function AdminSeoPage() {
       ) : null}
 
       <form onSubmit={handleSave} className="space-y-5">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="mb-4">
+            <h2 className="text-lg font-semibold text-slate-900">Global SEO Defaults</h2>
+            <p className="text-sm text-slate-600">
+              Used as fallback for pages where page-level SEO/OG is missing.
+            </p>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <InputField
+              label="Default Meta Title"
+              value={defaults.defaultMetaTitle}
+              onChange={(event) =>
+                setDefaults((previous) => ({ ...previous, defaultMetaTitle: event.target.value }))
+              }
+              placeholder="Default meta title"
+              disabled={disabled}
+            />
+            <InputField
+              label="Default OG Title"
+              value={defaults.defaultOgTitle}
+              onChange={(event) =>
+                setDefaults((previous) => ({ ...previous, defaultOgTitle: event.target.value }))
+              }
+              placeholder="Default Open Graph title"
+              disabled={disabled}
+            />
+            <label className="space-y-1 md:col-span-2">
+              <span className="block text-sm font-medium text-slate-700">Default Meta Description</span>
+              <textarea
+                rows={3}
+                value={defaults.defaultMetaDescription}
+                onChange={(event) =>
+                  setDefaults((previous) => ({
+                    ...previous,
+                    defaultMetaDescription: event.target.value,
+                  }))
+                }
+                placeholder="Default meta description"
+                disabled={disabled}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:cursor-not-allowed disabled:opacity-60"
+              />
+            </label>
+            <label className="space-y-1 md:col-span-2">
+              <span className="block text-sm font-medium text-slate-700">Default OG Description</span>
+              <textarea
+                rows={3}
+                value={defaults.defaultOgDescription}
+                onChange={(event) =>
+                  setDefaults((previous) => ({
+                    ...previous,
+                    defaultOgDescription: event.target.value,
+                  }))
+                }
+                placeholder="Default Open Graph description"
+                disabled={disabled}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:cursor-not-allowed disabled:opacity-60"
+              />
+            </label>
+            <InputField
+              label="Default OG Image URL"
+              value={defaults.defaultOgImage}
+              onChange={(event) =>
+                setDefaults((previous) => ({ ...previous, defaultOgImage: event.target.value }))
+              }
+              placeholder="https://..."
+              disabled={disabled}
+            />
+          </div>
+        </div>
+
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -428,4 +517,3 @@ export default function AdminSeoPage() {
     </section>
   );
 }
-

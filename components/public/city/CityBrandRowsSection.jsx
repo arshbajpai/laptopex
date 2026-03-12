@@ -32,7 +32,6 @@ export default function CityBrandRowsSection({
           as="h2"
           align="center"
           titleClassName="text-[26px] font-bold leading-tight text-black md:text-[30px]"
-          showUnderline={false}
         />
         <CityInlineEditableText
           as="p"

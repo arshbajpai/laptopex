@@ -15,6 +15,7 @@
     "sync:city-menu-links": "node scripts/sync-city-links-to-menu.cjs",
     "sync:wp:product-slugs": "node scripts/sync-wp-product-slugs.cjs",
     "import:wp:blogs": "node scripts/import-wp-blogs.cjs",
+    "import:wp:tags": "node scripts/import-wp-tags-only.cjs",
     "import:wp:reviews": "node scripts/import-wp-reviews.cjs",
     "import:wp:support": "node scripts/import-wp-support-tickets.cjs",
     "migrate:images:s3": "node scripts/migrate-laptopex-images-to-s3.cjs",

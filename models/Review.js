@@ -49,7 +49,7 @@ const reviewSchema = new mongoose.Schema(
     },
     source: {
       platform: { type: String, trim: true, default: "manual" },
-      wpCommentId: { type: Number, index: true, sparse: true },
+      wpCommentId: { type: Number },
     },
   },
   {

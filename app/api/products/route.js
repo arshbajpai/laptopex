@@ -3,6 +3,7 @@ import connectToDatabase from "@/lib/mongodb";
 import Category from "@/models/Category";
 import Product from "@/models/Product";
 import Attribute from "@/models/Attribute";
+import { toTagSlug } from "@/utils/tagUtils";
 
 const DEFAULT_LIMIT = 12;
 const MAX_LIMIT = 50;
@@ -79,6 +80,23 @@ function normalizeAttributeCode(value) {
     .replace(/[^a-z0-9_]/g, "");
 }
 
+function normalizeLookupText(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function toIdString(value) {
+  if (!value) {
+    return "";
+  }
+  if (typeof value === "string") {
+    return value.trim();
+  }
+  if (typeof value?.toString === "function") {
+    return value.toString().trim();
+  }
+  return "";
+}
+
 function parseDynamicAttributeFilters(searchParams) {
   const reservedKeys = new Set([
     "page",
@@ -88,6 +106,8 @@ function parseDynamicAttributeFilters(searchParams) {
     "processor",
     "ram",
     "storage",
+    "tag",
+    "tagSlug",
     "search",
     "featured",
     "bestSeller",
@@ -142,8 +162,13 @@ function normalizeFacetItems(items) {
 
   return items
     .map((item) => ({
-      value: typeof item?._id === "string" ? item._id.trim() : "",
-      label: typeof item?.label === "string" ? item.label.trim() : "",
+      value:
+        (typeof item?.value === "string" ? item.value.trim() : "") ||
+        (typeof item?._id === "string" ? item._id.trim() : ""),
+      label:
+        (typeof item?.label === "string" ? item.label.trim() : "") ||
+        (typeof item?.value === "string" ? item.value.trim() : "") ||
+        (typeof item?._id === "string" ? item._id.trim() : ""),
       count: Number(item?.count) || 0,
     }))
     .filter((item) => item.value && item.label);
@@ -234,6 +259,7 @@ export async function GET(request) {
     const processor = searchParams.get("processor")?.trim();
     const ram = searchParams.get("ram")?.trim();
     const storage = searchParams.get("storage")?.trim();
+    const tagSlug = toTagSlug(searchParams.get("tag")?.trim() || searchParams.get("tagSlug")?.trim());
     const search = searchParams.get("search")?.trim();
     const dynamicAttributeFilters = parseDynamicAttributeFilters(searchParams);
     if (processor) {
@@ -248,9 +274,32 @@ export async function GET(request) {
 
     await connectToDatabase();
 
+    const brandRootCategory = await Category.findOne({ slug: "brand", isDeleted: false })
+      .select("_id slug")
+      .lean();
+
+    const brandCategoryEntries = brandRootCategory?._id
+      ? await Category.find({
+          parentId: brandRootCategory._id,
+          isDeleted: false,
+          isActive: true,
+        })
+          .select("_id slug name")
+          .sort({ name: 1 })
+          .lean()
+      : [];
+
+    const brandCategoryBySlug = new Map(
+      brandCategoryEntries.map((item) => [normalizeLookupText(item?.slug), item]),
+    );
+    const brandCategoryByName = new Map(
+      brandCategoryEntries.map((item) => [normalizeLookupText(item?.name), item]),
+    );
+
+    let resolvedCategory = null;
     if (categorySlug) {
       const category = await Category.findOne({ slug: categorySlug, isDeleted: false })
-        .select("_id")
+        .select("_id slug name parentId")
         .lean();
 
       if (!category) {
@@ -263,6 +312,8 @@ export async function GET(request) {
         });
       }
 
+      resolvedCategory = category;
+
       if (!Array.isArray(filter.$and)) {
         filter.$and = [];
       }
@@ -271,8 +322,40 @@ export async function GET(request) {
       });
     }
 
+    const fixedBrandCategory =
+      resolvedCategory &&
+      toIdString(resolvedCategory.parentId) &&
+      toIdString(resolvedCategory.parentId) === toIdString(brandRootCategory?._id)
+        ? {
+            _id: resolvedCategory._id,
+            slug: resolvedCategory.slug,
+            name: resolvedCategory.name,
+          }
+        : null;
+
+    let selectedBrandCategory = null;
     if (brand) {
-      filter.brand = buildCaseInsensitiveExactRegex(brand);
+      const normalizedBrand = normalizeLookupText(brand);
+      selectedBrandCategory =
+        brandCategoryBySlug.get(normalizedBrand) || brandCategoryByName.get(normalizedBrand) || null;
+
+      if (selectedBrandCategory?._id) {
+        if (!Array.isArray(filter.$and)) {
+          filter.$and = [];
+        }
+        filter.$and.push({
+          $or: [
+            { categoryId: selectedBrandCategory._id },
+            { categoryIds: selectedBrandCategory._id },
+          ],
+        });
+      } else {
+        filter.brand = buildCaseInsensitiveExactRegex(brand);
+      }
+    }
+
+    if (tagSlug) {
+      filter.tagSlugs = tagSlug;
     }
 
     if (dynamicAttributeFilters.length > 0) {
@@ -393,12 +476,11 @@ export async function GET(request) {
       }
     }
 
-    const activeFilterAttributes = await Attribute.find({
+    const activeAttributes = await Attribute.find({
       isDeleted: false,
       status: "active",
-      useInFilter: true,
     })
-      .select("code name")
+      .select("code name sortOrder useInFilter")
       .sort({ sortOrder: 1, name: 1 })
       .lean();
 
@@ -464,6 +546,84 @@ export async function GET(request) {
 
     const facetPayload = facetRows?.[0] || {};
     const range = Array.isArray(facetPayload.priceRange) ? facetPayload.priceRange[0] : null;
+
+    const brandCategoryIds = new Set(
+      brandCategoryEntries.map((item) => toIdString(item?._id)).filter(Boolean),
+    );
+    const brandCategoryMetaById = new Map(
+      brandCategoryEntries.map((item) => [
+        toIdString(item?._id),
+        {
+          slug: String(item?.slug || "").trim(),
+          name: String(item?.name || "").trim(),
+        },
+      ]),
+    );
+
+    const brandCountsRaw = await Product.aggregate([
+      { $match: facetFilter },
+      {
+        $project: {
+          categoryRefs: {
+            $setUnion: [
+              {
+                $cond: [{ $ifNull: ["$categoryId", false] }, ["$categoryId"], []],
+              },
+              { $ifNull: ["$categoryIds", []] },
+            ],
+          },
+        },
+      },
+      { $unwind: "$categoryRefs" },
+      {
+        $group: {
+          _id: "$categoryRefs",
+          count: { $sum: 1 },
+        },
+      },
+    ]);
+
+    const brandCountBySlug = new Map();
+    brandCountsRaw.forEach((row) => {
+      const categoryId = toIdString(row?._id);
+      if (!brandCategoryIds.has(categoryId)) {
+        return;
+      }
+      const brandMeta = brandCategoryMetaById.get(categoryId);
+      if (!brandMeta?.slug || !brandMeta?.name) {
+        return;
+      }
+      const previous = brandCountBySlug.get(brandMeta.slug) || 0;
+      brandCountBySlug.set(brandMeta.slug, previous + (Number(row?.count) || 0));
+    });
+
+    const selectedBrandSlug = String(selectedBrandCategory?.slug || "").trim();
+    const brandFacetFromCategories = [];
+
+    if (fixedBrandCategory?.slug && fixedBrandCategory?.name) {
+      brandFacetFromCategories.push({
+        value: fixedBrandCategory.slug,
+        label: fixedBrandCategory.name,
+        count: brandCountBySlug.get(fixedBrandCategory.slug) || totalCount || 0,
+      });
+    } else {
+      brandCategoryEntries.forEach((item) => {
+        const slugValue = String(item?.slug || "").trim();
+        const labelValue = String(item?.name || "").trim();
+        if (!slugValue || !labelValue) {
+          return;
+        }
+        const count = brandCountBySlug.get(slugValue) || 0;
+        if (count > 0 || (selectedBrandSlug && selectedBrandSlug === slugValue)) {
+          brandFacetFromCategories.push({
+            value: slugValue,
+            label: labelValue,
+            count,
+          });
+        }
+      });
+    }
+
     const dynamicFacetMap = new Map(
       (Array.isArray(facetPayload.dynamicAttributes) ? facetPayload.dynamicAttributes : []).map((item) => [
         normalizeAttributeCode(item?._id?.code),
@@ -474,17 +634,82 @@ export async function GET(request) {
         },
       ]),
     );
-    const attributeFilters = activeFilterAttributes
-      .map((attribute) => {
+    const attributeMetaMap = new Map(
+      activeAttributes.map((attribute) => {
         const code = normalizeAttributeCode(attribute?.code);
-        const dynamic = dynamicFacetMap.get(code);
+        return [
+          code,
+          {
+            code,
+            name: String(attribute?.name || "").trim(),
+            sortOrder: Number.isFinite(Number(attribute?.sortOrder))
+              ? Number(attribute.sortOrder)
+              : 0,
+            useInFilter: attribute?.useInFilter === true,
+          },
+        ];
+      }),
+    );
+
+    const selectedDynamicFilterMap = new Map(
+      dynamicAttributeFilters.map((item) => [
+        normalizeAttributeCode(item?.code),
+        String(item?.value || "").trim(),
+      ]),
+    );
+
+    const dynamicFacetEntries = Array.from(dynamicFacetMap.values())
+      .map((item) => {
+        const code = normalizeAttributeCode(item?.code);
+        const meta = attributeMetaMap.get(code);
+        const options = Array.isArray(item?.options) ? item.options : [];
         return {
           code,
-          name: String(attribute?.name || "").trim() || code,
-          options: Array.isArray(dynamic?.options) ? dynamic.options : [],
+          name:
+            String(meta?.name || "").trim() ||
+            String(item?.name || "").trim() ||
+            code,
+          sortOrder: Number.isFinite(meta?.sortOrder) ? meta.sortOrder : 0,
+          useInFilter: meta?.useInFilter === true,
+          options,
         };
       })
-      .filter((item) => item.code);
+      .filter((item) => item.code && item.options.length > 0);
+
+    selectedDynamicFilterMap.forEach((selectedValue, code) => {
+      if (!code || !selectedValue) {
+        return;
+      }
+      const exists = dynamicFacetEntries.some((item) => item.code === code);
+      if (exists) {
+        return;
+      }
+
+      const meta = attributeMetaMap.get(code);
+      dynamicFacetEntries.push({
+        code,
+        name: String(meta?.name || "").trim() || code,
+        sortOrder: Number.isFinite(meta?.sortOrder) ? meta.sortOrder : 0,
+        useInFilter: meta?.useInFilter === true,
+        options: [{ value: selectedValue, label: selectedValue, count: 0 }],
+      });
+    });
+
+    dynamicFacetEntries.sort((a, b) => {
+      if (a.useInFilter !== b.useInFilter) {
+        return a.useInFilter ? -1 : 1;
+      }
+      if (a.sortOrder !== b.sortOrder) {
+        return a.sortOrder - b.sortOrder;
+      }
+      return a.name.localeCompare(b.name);
+    });
+
+    const attributeFilters = dynamicFacetEntries.map((item) => ({
+      code: item.code,
+      name: item.name,
+      options: item.options,
+    }));
 
     const processorFacet =
       attributeFilters.find((item) => item.code === "processor")?.options || [];
@@ -493,10 +718,20 @@ export async function GET(request) {
       attributeFilters.find((item) => item.code === "storage" || item.code === "ssd")?.options || [];
 
     const facets = {
-      brands: normalizeFacetItems(facetPayload.brands),
+      brands:
+        brandFacetFromCategories.length > 0
+          ? normalizeFacetItems(brandFacetFromCategories)
+          : normalizeFacetItems(facetPayload.brands),
       processors: processorFacet,
       rams: ramFacet,
       storages: storageFacet,
+      fixedBrand:
+        fixedBrandCategory?.slug && fixedBrandCategory?.name
+          ? {
+              value: fixedBrandCategory.slug,
+              label: fixedBrandCategory.name,
+            }
+          : null,
       attributeFilters,
       priceRange: {
         min: Number.isFinite(range?.min) ? range.min : 0,

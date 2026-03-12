@@ -3,9 +3,23 @@ import connectToDatabase from "@/lib/mongodb";
 import Blog from "@/models/Blog";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { buildBlogPayload, isValidObjectId } from "@/utils/blogPayload";
+import { getBlogStaticPaths } from "@/utils/publicStaticPaths";
+import { revalidateAndWarmStaticPaths } from "@/utils/staticRevalidation";
 
 function getBlogId(params) {
   return typeof params?.id === "string" ? params.id.trim() : "";
+}
+
+function isPublicBlog(blog) {
+  if (!blog || blog.isDeleted || blog.isActive === false) {
+    return false;
+  }
+
+  if (!blog.publishedAt) {
+    return true;
+  }
+
+  return new Date(blog.publishedAt).getTime() <= Date.now();
 }
 
 export async function GET(request, { params }) {
@@ -83,8 +97,15 @@ export async function PUT(request, { params }) {
       );
     }
 
+    const previousStaticPaths = getBlogStaticPaths(blog.toObject());
     Object.assign(blog, payloadResult.value);
     await blog.save();
+    await revalidateAndWarmStaticPaths(request, {
+      paths: isPublicBlog(blog)
+        ? [...previousStaticPaths, ...getBlogStaticPaths(blog.toObject())]
+        : previousStaticPaths,
+      warm: false,
+    });
 
     return NextResponse.json({
       success: true,
@@ -145,10 +166,15 @@ export async function DELETE(request, { params }) {
       );
     }
 
+    const previousStaticPaths = getBlogStaticPaths(blog.toObject());
     if (!blog.isDeleted) {
       blog.isDeleted = true;
       await blog.save();
     }
+    await revalidateAndWarmStaticPaths(request, {
+      paths: previousStaticPaths,
+      warm: false,
+    });
 
     return NextResponse.json({
       success: true,
