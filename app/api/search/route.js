@@ -10,6 +10,8 @@ import {
   DEFAULT_TRENDING_SEARCHES,
 } from "@/config/search-defaults";
 
+export const dynamic = "force-dynamic";
+
 const DEFAULT_PRODUCT_LIMIT = 24;
 const MAX_PRODUCT_LIMIT = 48;
 const DEFAULT_PRODUCT_PAGE = 1;

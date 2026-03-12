@@ -35,9 +35,21 @@ function buildErrorResponse(error, fallbackMessage) {
   return NextResponse.json({ success: false, message: fallbackMessage }, { status: 500 });
 }
 
-export async function GET(request, { params }) {
+export async function GET(request, context) {
   try {
-    const slug = typeof params?.slug === "string" ? params.slug.trim() : "";
+    const params = context?.params;
+    const requestUrl =
+      request?.nextUrl && typeof request.nextUrl === "object"
+        ? request.nextUrl
+        : new URL(String(request?.url || "http://localhost:3000"));
+    const pathnameSegments = String(requestUrl.pathname || "")
+      .split("/")
+      .filter(Boolean);
+    const slugFromPath = pathnameSegments[pathnameSegments.length - 1] || "";
+    const slug =
+      typeof params?.slug === "string" && params.slug.trim()
+        ? params.slug.trim()
+        : decodeURIComponent(slugFromPath).trim();
     if (!slug) {
       return NextResponse.json(
         { success: false, message: "Invalid product data set slug." },
@@ -64,7 +76,7 @@ export async function GET(request, { params }) {
 
     const entries = Array.isArray(dataSet.products) ? dataSet.products : [];
     const sortedEntries = [...entries].sort((a, b) => a.priority - b.priority);
-    const limit = parseLimit(request.nextUrl.searchParams.get("limit"));
+    const limit = parseLimit(requestUrl.searchParams.get("limit"));
     const limitedEntries = limit ? sortedEntries.slice(0, limit) : sortedEntries;
 
     const productIds = limitedEntries.map((item) => item.productId);

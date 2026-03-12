@@ -10,6 +10,8 @@ import {
   DEFAULT_TRENDING_SEARCHES,
 } from "@/config/search-defaults";
 
+export const dynamic = "force-dynamic";
+
 function normalizeText(value) {
   return String(value || "").trim();
 }
@@ -124,4 +126,3 @@ export async function GET(request) {
     );
   }
 }
-
