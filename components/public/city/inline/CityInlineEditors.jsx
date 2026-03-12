@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
+import { canUseNextImageOptimization } from "@/utils/imageOptimization";
 
 function parsePath(path) {
   return String(path || "")
@@ -358,6 +359,11 @@ export function CityInlineEditableImage({
   folder = "city-pages",
   modalTitle = "Edit Image",
   reloadOnSave = false,
+  priority = false,
+  loading,
+  fetchPriority,
+  sizes,
+  optimizeImage = false,
 }) {
   const [localSrc, setLocalSrc] = useState(src || "");
   const [open, setOpen] = useState(false);
@@ -375,6 +381,8 @@ export function CityInlineEditableImage({
   const effectiveResourceId = resourceId || cityPageId;
   const canEdit =
     Boolean(enabled && path) && (resourceType === "home-page" ? true : Boolean(effectiveResourceId));
+  const canOptimizeLocalImage = optimizeImage && canUseNextImageOptimization(localSrc);
+  const canOptimizeDraftImage = optimizeImage && canUseNextImageOptimization(draftSrc);
 
   async function handleSave() {
     if (!canEdit || saving) {
@@ -447,7 +455,11 @@ export function CityInlineEditableImage({
           alt={alt}
           width={1200}
           height={800}
-          unoptimized
+          sizes={sizes}
+          priority={priority}
+          loading={loading}
+          fetchPriority={fetchPriority}
+          unoptimized={!canOptimizeLocalImage}
           className={className}
         />
       ) : (
@@ -491,7 +503,7 @@ export function CityInlineEditableImage({
                   alt={alt}
                   width={960}
                   height={384}
-                  unoptimized
+                  unoptimized={!canOptimizeDraftImage}
                   className="h-48 w-full rounded-lg border border-slate-200 object-cover"
                 />
               ) : null}

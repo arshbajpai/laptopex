@@ -3,6 +3,7 @@ import Link from "next/link";
 import SectionHeading from "@/components/public/common/SectionHeading";
 import { fetchFromApi } from "@/utils/serverApi";
 import { getProductWarrantyLabel } from "@/utils/productWarranty";
+import { canUseNextImageOptimization } from "@/utils/imageOptimization";
 import {
   CityInlineEditableSelect,
   CityInlineEditableText,
@@ -198,6 +199,8 @@ export default async function ProductDataSetGridSection({
               const primaryImage = product.images?.[0] || "";
               const secondaryImage = product.images?.[1] || primaryImage;
               const hasHoverImage = Boolean(secondaryImage && secondaryImage !== primaryImage);
+              const primaryImageUnoptimized = !canUseNextImageOptimization(primaryImage);
+              const secondaryImageUnoptimized = !canUseNextImageOptimization(secondaryImage);
               const resolvedWarrantyLabel = getProductWarrantyLabel(product, "3 Year Warranty");
 
               return (
@@ -213,7 +216,7 @@ export default async function ProductDataSetGridSection({
                           alt={product.title}
                           fill
                           sizes="(max-width: 640px) 270px, (max-width: 1024px) 235px, 245px"
-                          unoptimized
+                          unoptimized={primaryImageUnoptimized}
                           className={`absolute inset-0 h-full w-full object-contain transition-all duration-300 scale-[1.13] sm:scale-100 ${
                             hasHoverImage ? "group-hover:opacity-0" : ""
                           }`}
@@ -224,7 +227,7 @@ export default async function ProductDataSetGridSection({
                             alt={`${product.title} alternate image`}
                             fill
                             sizes="(max-width: 640px) 270px, (max-width: 1024px) 235px, 245px"
-                            unoptimized
+                            unoptimized={secondaryImageUnoptimized}
                             className="absolute inset-0 h-full w-full object-contain opacity-0 transition-all duration-300 group-hover:opacity-100 scale-[1.13] sm:scale-100"
                           />
                         ) : null}

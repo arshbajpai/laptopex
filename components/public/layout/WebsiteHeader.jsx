@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -9,7 +10,6 @@ import {
   DEFAULT_HEADER_LOGO_URL,
 } from "@/config/header-settings-defaults";
 import { getCartCount, getCartUpdatedEventName } from "@/utils/cartClient";
-import AuthModal from "@/components/public/auth/AuthModal";
 import {
   ensureLocationCookies,
 } from "@/utils/locationClient";
@@ -19,6 +19,11 @@ import {
   getCustomerAuthUpdatedEventName,
   dispatchCustomerAuthUpdated,
 } from "@/utils/customerAuthClient";
+import { canUseNextImageOptimization } from "@/utils/imageOptimization";
+
+const AuthModal = dynamic(() => import("@/components/public/auth/AuthModal"), {
+  loading: () => null,
+});
 
 function normalizeMenuItems(menu) {
   if (!Array.isArray(menu)) {
@@ -142,6 +147,8 @@ export default function WebsiteHeader() {
   const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
   const lastScrollY = useRef(0);
   const accountMenuRef = useRef(null);
+  const logoUrl = headerSettings.logoUrl || DEFAULT_HEADER_LOGO_URL;
+  const logoUnoptimized = !canUseNextImageOptimization(logoUrl);
 
   useEffect(() => {
     function handleScroll() {
@@ -377,11 +384,11 @@ export default function WebsiteHeader() {
 
             <Link href="/" className="absolute left-1/2 -translate-x-1/2">
               <Image
-                src={headerSettings.logoUrl || DEFAULT_HEADER_LOGO_URL}
+                src={logoUrl}
                 alt="LaptopEx"
                 width={180}
                 height={32}
-                unoptimized
+                unoptimized={logoUnoptimized}
                 priority
                 className="h-6 w-auto"
               />
@@ -417,11 +424,11 @@ export default function WebsiteHeader() {
 
           <Link href="/" className="shrink-0">
             <Image
-              src={headerSettings.logoUrl || DEFAULT_HEADER_LOGO_URL}
+              src={logoUrl}
               alt="LaptopEx"
               width={180}
               height={32}
-              unoptimized
+              unoptimized={logoUnoptimized}
               priority
               className="h-6 w-auto"
             />
@@ -528,11 +535,11 @@ export default function WebsiteHeader() {
         >
           <div className="mb-4 flex items-center justify-between">
             <Image
-              src={headerSettings.logoUrl || DEFAULT_HEADER_LOGO_URL}
+              src={logoUrl}
               alt="LaptopEx"
               width={180}
               height={32}
-              unoptimized
+              unoptimized={logoUnoptimized}
               className="h-6 w-auto"
             />
             <button

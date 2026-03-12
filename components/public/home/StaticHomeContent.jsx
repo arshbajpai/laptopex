@@ -11,6 +11,10 @@ import QuoteFaqSection from "@/components/public/home/QuoteFaqSection";
 import HomeBlogsSection from "@/components/public/home/HomeBlogsSection";
 import HomeHeroSection from "@/components/public/home/HomeHeroSection";
 
+function DeferredHomeSection({ children }) {
+  return <div className="home-deferred-section">{children}</div>;
+}
+
 /**
  * @param {{ homePage?: Record<string, unknown>, inlineEdit?: Record<string, unknown> | null }} props
  */
@@ -36,101 +40,125 @@ export default async function StaticHomeContent({ homePage, inlineEdit = null })
       />
 
       <WhyLaptopexSection content={content} inlineEdit={inlineEdit} />
-      <ProductDataSetGridSection
-        dataSetSlug={datasets?.trending || "recent-added"}
-        title={sections?.trending?.title || "High Performance Refurbished Laptops"}
-        description={sections?.trending?.description || ""}
-        limit={sections?.trending?.limit || 8}
-        inlineEdit={inlineEdit}
-        titleInline={{
-          scope: "content",
-          path: "sections.trending.title",
-          modalTitle: "Edit top / high-performance section heading",
-        }}
-        descriptionInline={{
-          scope: "content",
-          path: "sections.trending.description",
-          modalTitle: "Edit top / high-performance section description",
-          modalRows: 6,
-        }}
-        dataSetInline={{
-          scope: "datasets",
-          path: "trending",
-          modalTitle: "Select top / high-performance product data set",
-        }}
-        limitInline={{
-          scope: "content",
-          path: "sections.trending.limit",
-          modalTitle: "Select top / high-performance product limit",
-        }}
-      />
-      <PriceGuaranteeSection />
-      <ProductDataSetGridSection
-        dataSetSlug={datasets?.premiumThreeYear || "3-year-warranty"}
-        title={sections?.premiumThreeYear?.title || "Premium A++ Quality Laptops 3-Year Warranty"}
-        description={sections?.premiumThreeYear?.description || ""}
-        warrantyLabel="3 Year Warranty"
-        limit={sections?.premiumThreeYear?.limit || 8}
-        inlineEdit={inlineEdit}
-        titleInline={{
-          scope: "content",
-          path: "sections.premiumThreeYear.title",
-          modalTitle: "Edit premium 3-year section heading",
-        }}
-        descriptionInline={{
-          scope: "content",
-          path: "sections.premiumThreeYear.description",
-          modalTitle: "Edit premium 3-year section description",
-          modalRows: 5,
-        }}
-        dataSetInline={{
-          scope: "datasets",
-          path: "premiumThreeYear",
-          modalTitle: "Select premium 3-year product data set",
-        }}
-        limitInline={{
-          scope: "content",
-          path: "sections.premiumThreeYear.limit",
-          modalTitle: "Select premium 3-year product limit",
-        }}
-      />
-      <CorporateBulkOfferSection />
-      <ProductDataSetGridSection
-        dataSetSlug={datasets?.premiumOneYear || "1-year-warranty"}
-        title={sections?.premiumOneYear?.title || "Premium A++ Quality Laptops 1-Year Warranty"}
-        description={sections?.premiumOneYear?.description || ""}
-        warrantyLabel="1 Year Warranty"
-        limit={sections?.premiumOneYear?.limit || 8}
-        inlineEdit={inlineEdit}
-        titleInline={{
-          scope: "content",
-          path: "sections.premiumOneYear.title",
-          modalTitle: "Edit premium 1-year section heading",
-        }}
-        descriptionInline={{
-          scope: "content",
-          path: "sections.premiumOneYear.description",
-          modalTitle: "Edit premium 1-year section description",
-          modalRows: 5,
-        }}
-        dataSetInline={{
-          scope: "datasets",
-          path: "premiumOneYear",
-          modalTitle: "Select premium 1-year product data set",
-        }}
-        limitInline={{
-          scope: "content",
-          path: "sections.premiumOneYear.limit",
-          modalTitle: "Select premium 1-year product limit",
-        }}
-      />
-      <HappyCustomersSection />
-      <BusinessQuoteSection />
-      <GoogleReviewsSection />
-      <ShopByBrandPriceSection />
-      <MissionSection content={missionContent} inlineEdit={inlineEdit} inlinePathBase="mission" />
-      <QuoteFaqSection faqItems={faqItems} />
-      <HomeBlogsSection />
+      <DeferredHomeSection>
+        <ProductDataSetGridSection
+          dataSetSlug={datasets?.trending || "recent-added"}
+          title={sections?.trending?.title || "High Performance Refurbished Laptops"}
+          description={sections?.trending?.description || ""}
+          limit={sections?.trending?.limit || 8}
+          inlineEdit={inlineEdit}
+          titleInline={{
+            scope: "content",
+            path: "sections.trending.title",
+            modalTitle: "Edit top / high-performance section heading",
+          }}
+          descriptionInline={{
+            scope: "content",
+            path: "sections.trending.description",
+            modalTitle: "Edit top / high-performance section description",
+            modalRows: 6,
+          }}
+          dataSetInline={{
+            scope: "datasets",
+            path: "trending",
+            modalTitle: "Select top / high-performance product data set",
+          }}
+          limitInline={{
+            scope: "content",
+            path: "sections.trending.limit",
+            modalTitle: "Select top / high-performance product limit",
+          }}
+        />
+      </DeferredHomeSection>
+      <DeferredHomeSection>
+        <PriceGuaranteeSection />
+      </DeferredHomeSection>
+      <DeferredHomeSection>
+        <ProductDataSetGridSection
+          dataSetSlug={datasets?.premiumThreeYear || "3-year-warranty"}
+          title={sections?.premiumThreeYear?.title || "Premium A++ Quality Laptops 3-Year Warranty"}
+          description={sections?.premiumThreeYear?.description || ""}
+          warrantyLabel="3 Year Warranty"
+          limit={sections?.premiumThreeYear?.limit || 8}
+          inlineEdit={inlineEdit}
+          titleInline={{
+            scope: "content",
+            path: "sections.premiumThreeYear.title",
+            modalTitle: "Edit premium 3-year section heading",
+          }}
+          descriptionInline={{
+            scope: "content",
+            path: "sections.premiumThreeYear.description",
+            modalTitle: "Edit premium 3-year section description",
+            modalRows: 5,
+          }}
+          dataSetInline={{
+            scope: "datasets",
+            path: "premiumThreeYear",
+            modalTitle: "Select premium 3-year product data set",
+          }}
+          limitInline={{
+            scope: "content",
+            path: "sections.premiumThreeYear.limit",
+            modalTitle: "Select premium 3-year product limit",
+          }}
+        />
+      </DeferredHomeSection>
+      <DeferredHomeSection>
+        <CorporateBulkOfferSection />
+      </DeferredHomeSection>
+      <DeferredHomeSection>
+        <ProductDataSetGridSection
+          dataSetSlug={datasets?.premiumOneYear || "1-year-warranty"}
+          title={sections?.premiumOneYear?.title || "Premium A++ Quality Laptops 1-Year Warranty"}
+          description={sections?.premiumOneYear?.description || ""}
+          warrantyLabel="1 Year Warranty"
+          limit={sections?.premiumOneYear?.limit || 8}
+          inlineEdit={inlineEdit}
+          titleInline={{
+            scope: "content",
+            path: "sections.premiumOneYear.title",
+            modalTitle: "Edit premium 1-year section heading",
+          }}
+          descriptionInline={{
+            scope: "content",
+            path: "sections.premiumOneYear.description",
+            modalTitle: "Edit premium 1-year section description",
+            modalRows: 5,
+          }}
+          dataSetInline={{
+            scope: "datasets",
+            path: "premiumOneYear",
+            modalTitle: "Select premium 1-year product data set",
+          }}
+          limitInline={{
+            scope: "content",
+            path: "sections.premiumOneYear.limit",
+            modalTitle: "Select premium 1-year product limit",
+          }}
+        />
+      </DeferredHomeSection>
+      <DeferredHomeSection>
+        <HappyCustomersSection />
+      </DeferredHomeSection>
+      <DeferredHomeSection>
+        <BusinessQuoteSection />
+      </DeferredHomeSection>
+      <DeferredHomeSection>
+        <GoogleReviewsSection />
+      </DeferredHomeSection>
+      <DeferredHomeSection>
+        <ShopByBrandPriceSection />
+      </DeferredHomeSection>
+      <DeferredHomeSection>
+        <MissionSection content={missionContent} inlineEdit={inlineEdit} inlinePathBase="mission" />
+      </DeferredHomeSection>
+      <DeferredHomeSection>
+        <QuoteFaqSection faqItems={faqItems} />
+      </DeferredHomeSection>
+      <DeferredHomeSection>
+        <HomeBlogsSection />
+      </DeferredHomeSection>
     </main>
   );
 }

@@ -3,7 +3,7 @@ import { FOOTER_COLUMNS } from "@/config/website-static-content";
 export const DEFAULT_FOOTER_SETTINGS = {
   logoUrl: "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/laptopex-logo-white.webp",
   backgroundImage:
-    "https://images.unsplash.com/photo-1451187580459-43490279c0fa?q=80&w=2072&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1451187580459-43490279c0fa?q=75&w=1440&auto=format&fit=crop",
   officeBlocks: [
     {
       title: "Head Office",

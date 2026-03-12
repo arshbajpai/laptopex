@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
-import { Suspense } from "react";
 import "./globals.css";
 import LeadCapturePopup from "@/components/public/popup/LeadCapturePopup";
 import FloatingLeadActions from "@/components/public/layout/FloatingLeadActions";
 import WhatsAppLeadClient from "@/components/public/whatsapp/WhatsAppLeadClient";
-import VisitorTrackingClient from "@/components/public/tracking/VisitorTrackingClient";
-import QueueEventTrackingClient from "@/components/public/tracking/QueueEventTrackingClient";
+import PublicTrackingClientShell from "@/components/public/layout/PublicTrackingClientShell";
 import connectToDatabase from "@/lib/mongodb";
 import SeoSettings from "@/models/SeoSettings";
 import Settings from "@/models/Settings";
@@ -39,6 +37,9 @@ const lato = localFont({
   variable: "--font-lato",
   display: "swap",
 });
+
+const FONT_AWESOME_STYLESHEET_URL =
+  "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css";
 
 function addVersionToUrl(url: string, version: string) {
   if (!version) {
@@ -125,6 +126,15 @@ export default async function RootLayout({
 }>) {
   const queueTrackingEnabled = process.env.NEXT_PUBLIC_TRACKING_QUEUE_ENABLED === "true";
   const integrations = await getSeoIntegrations();
+  const requiresGoogleOrigin =
+    Boolean(integrations.googleTagManagerId) ||
+    Boolean(integrations.googleAnalyticsId) ||
+    Boolean(integrations.googleAdsId) ||
+    Boolean(integrations.recaptchaSiteKey);
+  const requiresJqueryOrigin =
+    Boolean(integrations.googleTagManagerId) ||
+    Boolean(integrations.customInlineBodyScript) ||
+    integrations.customScriptUrls.length > 0;
 
   const googleVerificationTokens = Array.from(
     new Set(
@@ -142,10 +152,45 @@ export default async function RootLayout({
   return (
     <html lang="en">
       <head>
+        <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="//cdnjs.cloudflare.com" />
+        <link rel="preconnect" href="https://in-maa-1.linodeobjects.com" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="//in-maa-1.linodeobjects.com" />
+        {requiresGoogleOrigin ? (
+          <>
+            <link rel="preconnect" href="https://www.google.com" crossOrigin="anonymous" />
+            <link rel="dns-prefetch" href="//www.google.com" />
+            <link rel="preconnect" href="https://www.googletagmanager.com" crossOrigin="anonymous" />
+            <link rel="dns-prefetch" href="//www.googletagmanager.com" />
+          </>
+        ) : null}
+        {requiresJqueryOrigin ? (
+          <>
+            <link rel="preconnect" href="https://code.jquery.com" crossOrigin="anonymous" />
+            <link rel="dns-prefetch" href="//code.jquery.com" />
+          </>
+        ) : null}
         <link
-          rel="stylesheet"
-          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+          rel="preload"
+          href={FONT_AWESOME_STYLESHEET_URL}
+          as="style"
+          crossOrigin="anonymous"
         />
+        <script
+          id="laptopex-font-awesome-loader"
+          dangerouslySetInnerHTML={{
+            __html: `(function(){var href=${JSON.stringify(
+              FONT_AWESOME_STYLESHEET_URL,
+            )};function load(){if(document.querySelector('link[data-laptopex-font-awesome=\"1\"]')){return;}var link=document.createElement('link');link.rel='stylesheet';link.href=href;link.crossOrigin='anonymous';link.setAttribute('data-laptopex-font-awesome','1');document.head.appendChild(link);}if(window.requestAnimationFrame){window.requestAnimationFrame(function(){window.requestAnimationFrame(load);});}else{window.setTimeout(load,0);}})();`,
+          }}
+        />
+        <noscript>
+          <link
+            rel="stylesheet"
+            href={FONT_AWESOME_STYLESHEET_URL}
+            crossOrigin="anonymous"
+          />
+        </noscript>
         {googleVerificationTokens.map((token) => (
           <meta key={`gsv-${token}`} name="google-site-verification" content={token} />
         ))}
@@ -183,9 +228,7 @@ export default async function RootLayout({
       </head>
       <body className={`${lato.variable} antialiased`}>
         {children}
-        <Suspense fallback={null}>
-          {queueTrackingEnabled ? <QueueEventTrackingClient /> : <VisitorTrackingClient />}
-        </Suspense>
+        <PublicTrackingClientShell queueTrackingEnabled={queueTrackingEnabled} />
         {trackingBootstrapScript ? (
           <script
             id="laptopex-seo-tracking-bootstrap"

@@ -14,19 +14,50 @@ function resolveFooterColumns(columns = []) {
   };
 }
 
+function optimizeFooterBackgroundImageUrl(url) {
+  const value = typeof url === "string" ? url.trim() : "";
+  if (!value) {
+    return DEFAULT_FOOTER_SETTINGS.backgroundImage;
+  }
+
+  try {
+    const parsedUrl = new URL(value);
+    if (parsedUrl.hostname !== "images.unsplash.com") {
+      return parsedUrl.toString();
+    }
+
+    const width = Number(parsedUrl.searchParams.get("w") || 0);
+    if (!Number.isFinite(width) || width > 1440) {
+      parsedUrl.searchParams.set("w", "1440");
+    }
+
+    const quality = Number(parsedUrl.searchParams.get("q") || 0);
+    if (!Number.isFinite(quality) || quality > 75) {
+      parsedUrl.searchParams.set("q", "75");
+    }
+
+    return parsedUrl.toString();
+  } catch {
+    return value;
+  }
+}
+
 /**
  * @param {{ settings?: any }} props
  */
 export default async function WebsiteFooter({ settings: preloadedSettings = null } = {}) {
   const payload = preloadedSettings ? null : await fetchFromApi("/api/settings/footer");
   const settings = preloadedSettings || payload?.settings || DEFAULT_FOOTER_SETTINGS;
+  const footerBackgroundImage = optimizeFooterBackgroundImageUrl(
+    settings.backgroundImage || DEFAULT_FOOTER_SETTINGS.backgroundImage,
+  );
   const { companyColumn, quickLinksColumn, storesColumn } = resolveFooterColumns(settings.columns);
 
   return (
     <footer
       className="mt-16 w-full bg-black text-[#d1d1d1]"
       style={{
-        backgroundImage: `url('${settings.backgroundImage || DEFAULT_FOOTER_SETTINGS.backgroundImage}')`,
+        backgroundImage: `url('${footerBackgroundImage}')`,
         backgroundSize: "cover",
         backgroundPosition: "center",
         backgroundRepeat: "no-repeat",

@@ -25,11 +25,17 @@ export default function HomeHeroSection({
     <section className="bg-[linear-gradient(to_bottom,#0a5c9e,#002e4d)] px-4 pb-12 pt-[calc(3rem+64px)] font-['Lato',sans-serif] text-white">
       <div className="mx-auto flex min-h-[60vh] w-full max-w-[1280px] items-center justify-center">
         <div className="grid w-full items-center gap-4 md:grid-cols-[1.05fr_0.95fr] md:gap-2">
-          <div className="flex items-center justify-center md:order-2 md:justify-center">
+          <div className="flex w-full items-center justify-center md:order-2 md:justify-center">
             <CityInlineEditableImage
               src={imageUrl}
               alt={imageAlt}
-              className="h-auto w-full max-w-[590px] object-contain md:max-w-[780px]"
+              className="mx-auto h-auto w-full max-w-[340px] object-contain sm:max-w-[440px] md:max-w-[780px] lg:max-w-[860px]"
+              wrapperClassName="w-full"
+              sizes="(max-width: 640px) 340px, (max-width: 768px) 440px, (max-width: 1024px) 780px, 860px"
+              priority
+              loading="eager"
+              fetchPriority="high"
+              optimizeImage
               cityPageId={resourceId}
               resourceType={resourceType}
               resourceId={resourceId}

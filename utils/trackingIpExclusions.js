@@ -210,7 +210,7 @@ export async function upsertExcludedTrackingIp({ ipAddress, note = "", admin = n
         lastCleanupAt: new Date(),
       },
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
+    { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
   ).lean();
 
   await refreshExcludedIpCache({ force: true });
