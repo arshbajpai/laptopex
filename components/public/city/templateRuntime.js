@@ -1,5 +1,7 @@
 import { fetchFromApi } from "@/utils/serverApi";
 
+let runtimeCatalogPromise = null;
+
 function normalizeDataSet(item) {
   return {
     slug: String(item?.slug || "").trim(),
@@ -48,10 +50,17 @@ export async function resolveCityTemplateRuntimeData({
   const defaultPremiumThreeYearSlug = datasets.premiumThreeYear || "3-year-warranty";
   const defaultPremiumOneYearSlug = datasets.premiumOneYear || "1-year-warranty";
 
-  const [dataSetsPayload, cityModulePayload] = await Promise.all([
-    fetchFromApi("/api/product-datasets"),
-    fetchFromApi("/api/modules/cities"),
-  ]);
+  if (!runtimeCatalogPromise) {
+    runtimeCatalogPromise = Promise.all([
+      fetchFromApi("/api/product-datasets"),
+      fetchFromApi("/api/modules/cities"),
+    ]).catch((error) => {
+      runtimeCatalogPromise = null;
+      throw error;
+    });
+  }
+
+  const [dataSetsPayload, cityModulePayload] = await runtimeCatalogPromise;
 
   const allDataSets = Array.isArray(dataSetsPayload?.dataSets)
     ? dataSetsPayload.dataSets.map(normalizeDataSet)

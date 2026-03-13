@@ -1,5 +1,6 @@
 import "./content.css";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import SectionRenderer from "@/components/SectionRenderer";
 import FaqSection from "@/components/sections/FaqSection";
 import CategoryPage from "@/components/public/CategoryPage";
@@ -105,7 +106,7 @@ async function getBlogCategoryBySlug(slug) {
   };
 }
 
-async function resolveSlug(slug) {
+const resolveSlug = cache(async (slug) => {
   const isCityLikeSlug = String(slug || "").startsWith("second-hand-laptop-in-");
 
   if (isCityLikeSlug) {
@@ -141,7 +142,7 @@ async function resolveSlug(slug) {
   }
 
   return null;
-}
+});
 
 function normalizeSlugValue(value) {
   return String(value || "").trim().toLowerCase();

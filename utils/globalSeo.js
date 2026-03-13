@@ -1,3 +1,4 @@
+import { cache } from "react";
 import connectToDatabase from "@/lib/mongodb";
 import SeoSettings from "@/models/SeoSettings";
 import { createDefaultGlobalSeo } from "@/config/seo-defaults";
@@ -37,7 +38,7 @@ export function normalizeGlobalSeoDefaults(input) {
   };
 }
 
-export async function getGlobalSeoDefaults() {
+const getGlobalSeoDefaultsCached = cache(async () => {
   try {
     await connectToDatabase();
     const settings = await SeoSettings.findOne({}).sort({ updatedAt: -1 }).lean();
@@ -45,6 +46,10 @@ export async function getGlobalSeoDefaults() {
   } catch {
     return normalizeGlobalSeoDefaults({});
   }
+});
+
+export async function getGlobalSeoDefaults() {
+  return getGlobalSeoDefaultsCached();
 }
 
 export function buildMetadataWithGlobalSeo({

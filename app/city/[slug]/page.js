@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import SectionRenderer from "@/components/SectionRenderer";
 import FaqSection from "@/components/sections/FaqSection";
 import connectToDatabase from "@/lib/mongodb";
@@ -13,7 +14,7 @@ import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/global
 
 export const dynamic = "force-static";
 
-async function getCityPageBySlug(slug) {
+const getCityPageBySlug = cache(async (slug) => {
   await connectToDatabase();
   const cityPage = await CityPageModel.findOne({ slug, isDeleted: false }).lean();
   if (!cityPage) {
@@ -25,7 +26,7 @@ async function getCityPageBySlug(slug) {
   }
 
   return toRenderableCityPage(cityPage);
-}
+});
 
 export async function generateStaticParams() {
   try {

@@ -117,7 +117,6 @@ export default function CartPageClient() {
   const [authUser, setAuthUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
 
-  const ipPromptedRef = useRef(false);
   const manualPincodeVersionRef = useRef(0);
   const lastManualPincodeRef = useRef("");
   const pendingCheckoutAfterLoginRef = useRef(false);
@@ -252,15 +251,6 @@ export default function CartPageClient() {
       window.removeEventListener(getLocationUpdatedEventName(), syncLocationFromCookies);
     };
   }, [applyLocationToCustomer]);
-
-  useEffect(() => {
-    if (locationSource !== LOCATION_SOURCE.ip || ipPromptedRef.current) {
-      return;
-    }
-
-    ipPromptedRef.current = true;
-    requestExactGpsLocation();
-  }, [locationSource, requestExactGpsLocation]);
 
   useEffect(() => {
     let cancelled = false;
@@ -782,12 +772,12 @@ export default function CartPageClient() {
                   ) : null}
                 </div>
 
-                {locationSource === LOCATION_SOURCE.ip ? (
+                {locationSource !== LOCATION_SOURCE.gps ? (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
                     <p className="text-xs text-amber-900">
-                      Share your exact location to get accurate delivery information.
+                      Share your location to know delivery timing and availability.
                     </p>
-                    <div className="mt-2 flex items-center justify-between gap-2">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={requestExactGpsLocation}
@@ -796,13 +786,13 @@ export default function CartPageClient() {
                       >
                         {locationPromptState === "requesting"
                           ? "Checking..."
-                          : "Share Exact Location"}
+                          : "Share Your Location"}
                       </button>
-                      {locationPromptState === "denied" ? (
-                        <p className="text-[11px] text-amber-800">
-                          Using IP based location.
-                        </p>
-                      ) : null}
+                      <p className="text-[11px] text-amber-800">
+                        {locationPromptState === "denied"
+                          ? "Using network IP location right now."
+                          : "We use network IP by default and exact location only if you share it."}
+                      </p>
                     </div>
                   </div>
                 ) : null}

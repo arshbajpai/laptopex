@@ -1,3 +1,4 @@
+import { cache } from "react";
 import connectToDatabase from "@/lib/mongodb";
 import Settings from "@/models/Settings";
 import ProductDataSet from "@/models/ProductDataSet";
@@ -8,6 +9,7 @@ import { buildAbsoluteUrl, getSiteUrl, resolveCanonicalUrl } from "@/utils/seo";
 
 const DEFAULT_PAGE_TITLE_PREFIX = "Second Hand Laptop in";
 const DEFAULT_SERVICE_TYPE = "Refurbished Laptop Sales";
+const datasetProductsCache = new Map();
 
 const CITY_STATE_MAP = {
   delhi: "Delhi",
@@ -266,70 +268,89 @@ async function resolveProductsForDataset({ slug, limit }) {
     return [];
   }
 
-  const dataSet = await ProductDataSet.findOne({
-    slug: safeSlug,
-    isDeleted: false,
-    isActive: { $ne: false },
-  })
-    .select("products")
-    .lean();
-
-  const entries = Array.isArray(dataSet?.products) ? [...dataSet.products] : [];
-  const orderedEntries = entries
-    .sort((a, b) => Number(a?.priority || 0) - Number(b?.priority || 0))
-    .slice(0, safeLimit);
-
-  const selectedProductIds = getUniqueObjectIdStrings(
-    orderedEntries.map((entry) => entry?.productId),
-  );
-
-  const selectedProducts = await Product.find({
-    _id: { $in: selectedProductIds },
-    isDeleted: false,
-    isActive: true,
-  })
-    .select("title slug")
-    .lean();
-
-  const productById = new Map(
-    (Array.isArray(selectedProducts) ? selectedProducts : []).map((item) => [
-      normalizeText(item?._id),
-      item,
-    ]),
-  );
-
-  const orderedProducts = orderedEntries
-    .map((entry) => productById.get(normalizeText(entry?.productId)))
-    .filter(Boolean);
-
-  if (orderedProducts.length >= safeLimit) {
-    return orderedProducts.slice(0, safeLimit);
+  const cacheKey = `${safeSlug}:${safeLimit}`;
+  if (datasetProductsCache.has(cacheKey)) {
+    return datasetProductsCache.get(cacheKey);
   }
 
-  const excludedIds = getUniqueObjectIdStrings(orderedProducts.map((item) => item?._id));
-  const fallbackProducts = await Product.find({
-    isDeleted: false,
-    isActive: true,
-    ...(excludedIds.length > 0 ? { _id: { $nin: excludedIds } } : {}),
-  })
-    .sort({ createdAt: -1 })
-    .limit(Math.min(safeLimit * 3, 50))
-    .select("title slug")
-    .lean();
+  const pending = (async () => {
+    const dataSet = await ProductDataSet.findOne({
+      slug: safeSlug,
+      isDeleted: false,
+      isActive: { $ne: false },
+    })
+      .select("products")
+      .lean();
 
-  for (const fallbackProduct of fallbackProducts) {
-    const productSlug = normalizeText(fallbackProduct?.slug);
-    if (!productSlug) {
-      continue;
-    }
-    orderedProducts.push(fallbackProduct);
+    const entries = Array.isArray(dataSet?.products) ? [...dataSet.products] : [];
+    const orderedEntries = entries
+      .sort((a, b) => Number(a?.priority || 0) - Number(b?.priority || 0))
+      .slice(0, safeLimit);
+
+    const selectedProductIds = getUniqueObjectIdStrings(
+      orderedEntries.map((entry) => entry?.productId),
+    );
+
+    const selectedProducts = await Product.find({
+      _id: { $in: selectedProductIds },
+      isDeleted: false,
+      isActive: true,
+    })
+      .select("title slug")
+      .lean();
+
+    const productById = new Map(
+      (Array.isArray(selectedProducts) ? selectedProducts : []).map((item) => [
+        normalizeText(item?._id),
+        item,
+      ]),
+    );
+
+    const orderedProducts = orderedEntries
+      .map((entry) => productById.get(normalizeText(entry?.productId)))
+      .filter(Boolean);
+
     if (orderedProducts.length >= safeLimit) {
-      break;
+      return orderedProducts.slice(0, safeLimit);
     }
-  }
 
-  return orderedProducts.slice(0, safeLimit);
+    const excludedIds = getUniqueObjectIdStrings(orderedProducts.map((item) => item?._id));
+    const fallbackProducts = await Product.find({
+      isDeleted: false,
+      isActive: true,
+      ...(excludedIds.length > 0 ? { _id: { $nin: excludedIds } } : {}),
+    })
+      .sort({ createdAt: -1 })
+      .limit(Math.min(safeLimit * 3, 50))
+      .select("title slug")
+      .lean();
+
+    for (const fallbackProduct of fallbackProducts) {
+      const productSlug = normalizeText(fallbackProduct?.slug);
+      if (!productSlug) {
+        continue;
+      }
+      orderedProducts.push(fallbackProduct);
+      if (orderedProducts.length >= safeLimit) {
+        break;
+      }
+    }
+
+    return orderedProducts.slice(0, safeLimit);
+  })()
+    .catch((error) => {
+      datasetProductsCache.delete(cacheKey);
+      throw error;
+    });
+
+  datasetProductsCache.set(cacheKey, pending);
+  return pending;
 }
+
+const getStructuredDataSettings = cache(async () => {
+  await connectToDatabase();
+  return Settings.findOne({}).sort({ updatedAt: -1 }).lean();
+});
 
 async function buildItemListSchemas(cityPage, pageUrl) {
   const includePremiumDataSets = normalizeText(cityPage?.templateKey) !== CITY_TEMPLATE_KEYS.SALES_V2;
@@ -381,8 +402,7 @@ export async function buildCityPageStructuredDataGraph(cityPage, { slug = "" } =
   }
 
   await connectToDatabase();
-
-  const settings = await Settings.findOne({}).sort({ updatedAt: -1 }).lean();
+  const settings = await getStructuredDataSettings();
   const siteUrl = getSiteUrl();
   const cityName = resolveCityName(cityPage, slug);
   const pageSlug = normalizeText(cityPage?.slug || slug);

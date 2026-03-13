@@ -309,8 +309,17 @@ export async function ensureLocationCookies() {
   }
 
   ensureLocationPromise = (async () => {
-    const gpsAttempt = await requestAndPersistGpsLocation({ fallbackToIp: true });
-    return gpsAttempt.location || null;
+    const ipLocation = await fetchLocationFromIp();
+    if (!ipLocation) {
+      return null;
+    }
+
+    return (
+      saveLocationToCookies({
+        ...ipLocation,
+        locationSource: LOCATION_SOURCE.ip,
+      }) || null
+    );
   })();
 
   const result = await ensureLocationPromise;

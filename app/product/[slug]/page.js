@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import ProductPage from "@/components/public/ProductPage";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
@@ -26,7 +27,7 @@ const FALLBACK_ORGANIZATION = {
   sameAs: [],
 };
 
-async function getProductBySlug(slug) {
+const getProductBySlug = cache(async (slug) => {
   const response = await fetchFromApi(`/api/products/${encodeURIComponent(slug)}`);
 
   if (!response?.success || !response?.product) {
@@ -37,7 +38,7 @@ async function getProductBySlug(slug) {
     product: response.product,
     relatedProducts: Array.isArray(response.relatedProducts) ? response.relatedProducts : [],
   };
-}
+});
 
 export async function generateStaticParams() {
   try {
@@ -58,8 +59,8 @@ export async function generateStaticParams() {
   }
 }
 
-async function getSchemaContextData(product) {
-  if (!product?._id) {
+const getSchemaContextData = cache(async (productId) => {
+  if (!productId) {
     return {
       organization: FALLBACK_ORGANIZATION,
       reviews: [],
@@ -72,7 +73,7 @@ async function getSchemaContextData(product) {
     const [settingsDoc, reviewRows] = await Promise.all([
       Settings.findOne({}).sort({ updatedAt: -1 }).lean(),
       Review.find({
-        productId: product._id,
+        productId,
         status: "approved",
       })
         .sort({ createdAt: -1 })
@@ -110,7 +111,7 @@ async function getSchemaContextData(product) {
       reviews: [],
     };
   }
-}
+});
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -573,7 +574,7 @@ export default async function ProductDetailPage({ params }) {
     notFound();
   }
 
-  const context = await getSchemaContextData(resolved.product);
+  const context = await getSchemaContextData(String(resolved.product?._id || ""));
   const structuredData = buildProductStructuredDataGraph(resolved.product, context);
 
   return (

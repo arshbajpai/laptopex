@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import localFont from "next/font/local";
 import "./globals.css";
 import "@fortawesome/fontawesome-svg-core/styles.css";
@@ -50,7 +51,7 @@ function addVersionToUrl(url: string, version: string) {
   return `${url}${url.includes("?") ? "&" : "?"}v=${version}`;
 }
 
-async function getSeoIntegrations() {
+const getSeoIntegrations = cache(async function getSeoIntegrationsCached() {
   try {
     await connectToDatabase();
     const settings = await SeoSettings.findOne({}).sort({ updatedAt: -1 }).lean();
@@ -58,7 +59,7 @@ async function getSeoIntegrations() {
   } catch {
     return getDefaultSeoIntegrations();
   }
-}
+});
 
 function normalizeFaviconUrl(value: unknown) {
   const input = typeof value === "string" ? value.trim() : "";
@@ -77,7 +78,7 @@ function normalizeFaviconUrl(value: unknown) {
   return DEFAULT_HEADER_FAVICON_URL;
 }
 
-async function getHeaderFavicon() {
+const getHeaderFavicon = cache(async function getHeaderFaviconCached() {
   try {
     await connectToDatabase();
     const settings = await Settings.findOne({})
@@ -91,7 +92,7 @@ async function getHeaderFavicon() {
   } catch {
     return DEFAULT_HEADER_FAVICON_URL;
   }
-}
+});
 
 export async function generateMetadata(): Promise<Metadata> {
   const [faviconUrl, globalDefaults] = await Promise.all([

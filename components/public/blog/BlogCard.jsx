@@ -23,6 +23,7 @@ export default function BlogCard({ blog }) {
     return null;
   }
 
+  const title = typeof blog.title === "string" ? blog.title.trim() : "";
   const publishedAtText = toDateText(blog.publishedAt);
   const authorName = typeof blog.author === "string" && blog.author.trim() ? blog.author.trim() : "Laptopex";
   const authorSlug =
@@ -71,9 +72,10 @@ export default function BlogCard({ blog }) {
 
         <Link
           href={`/${blog.slug}`}
+          aria-label={`Read more about ${title}`}
           className="mt-3 inline-flex items-center text-sm font-semibold text-slate-900 hover:text-slate-700"
         >
-          Read More
+          Read full article
         </Link>
       </div>
     </article>
