@@ -4,7 +4,9 @@
 SEO compare and changes are pending 
 Product SSG rendring 
 
-Product page me Price SEO Description (Below Price) admin me value dalne ke baad aur checked krne ke baad bhi frontend me nahi show ho rahe hai
+
+
+Can you please check the same logic i said same is implimented 
 
 
 
@@ -24,15 +26,16 @@ https://dev.laptopex.com/contact?utm_source=linkedin&utm_medium=sponsored&utm_ca
 https://dev.laptopex.com/cart?utm_source=email&utm_medium=newsletter&utm_campaign=retarget_cart&utm_term=cart+recovery&utm_content=email_cta
 https://dev.laptopex.com/blogs?utm_source=twitter&utm_medium=social&utm_campaign=content_boost&utm_term=laptop+guide&utm_content=thread_link
 
-
+https://www.laptopex.com/locations.kml  KML file 
 
 https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/media-library/1773228492312-9ce0f7dc69c4.webp
 
 https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/warranty.webp
 
-
-
-
+/refurbished-laptop-in-laxmi-nagar  Content Planning 
+Blog me jo read more hai 
+read more ki jagah likho Read full article
+aur aria-label={`Read more about ${title}`} aria-label ka use kro 
 
 cd /var/www/laptopex
 git pull origin main

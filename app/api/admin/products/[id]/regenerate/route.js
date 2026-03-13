@@ -6,6 +6,7 @@ import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { getProductStaticPaths } from "@/utils/publicStaticPaths";
 import { revalidateAndWarmStaticPaths } from "@/utils/staticRevalidation";
 import { isValidObjectId } from "@/utils/productPayload";
+import { getProductDetailCacheTag } from "@/utils/cacheTags";
 
 function getProductId(params) {
   return typeof params?.id === "string" ? params.id.trim() : "";
@@ -66,7 +67,10 @@ export async function POST(request, { params }) {
       : [];
 
     const paths = getProductStaticPaths(product, categories);
-    const warmResults = await revalidateAndWarmStaticPaths(request, { paths });
+    const warmResults = await revalidateAndWarmStaticPaths(request, {
+      paths,
+      tags: [getProductDetailCacheTag(product.slug)],
+    });
 
     return NextResponse.json({
       success: true,

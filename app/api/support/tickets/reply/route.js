@@ -15,6 +15,7 @@ import {
   sanitizeMessage,
   serializeSupportTicket,
 } from "@/utils/supportTicket";
+import { sendSupportCustomerReplyAdminEmail } from "@/utils/supportTicketEmail";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 
 const SUPPORT_UPLOAD_FOLDER = "support/replies";
@@ -189,6 +190,12 @@ export async function POST(request) {
     ticket.unreadForAgent = true;
     ticket.unreadForCustomer = false;
     await ticket.save();
+
+    try {
+      await sendSupportCustomerReplyAdminEmail(ticket.toObject(), message);
+    } catch {
+      // Do not block customer reply flow on email failures.
+    }
 
     return NextResponse.json({
       success: true,

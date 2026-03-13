@@ -31,7 +31,7 @@ function normalizeFieldKey(value) {
     .toLowerCase()
     .replace(/[^a-z0-9_]+/g, "_")
     .replace(/^_+|_+$/g, "")
-    .slice(0, 40);
+    .slice(0, 60);
 }
 
 function normalizeFieldPurpose(value, fallback = "custom") {
@@ -75,6 +75,45 @@ function normalizeTrustPoints(value) {
   return Array.from(new Set(values.map(normalizeText).filter(Boolean))).slice(0, 10);
 }
 
+function isValidEmail(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function normalizeEmailList(value) {
+  const items = Array.isArray(value)
+    ? value
+    : String(value || "")
+        .split(/[\n,;]+/g)
+        .map((item) => item.trim());
+
+  return Array.from(
+    new Set(
+      items
+        .map((item) => normalizeText(item).toLowerCase())
+        .filter((item) => item && isValidEmail(item)),
+    ),
+  ).slice(0, 20);
+}
+
+function normalizeHtml(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function normalizeEmailTemplate(value, fallback) {
+  const normalized = {
+    enabled: normalizeBoolean(value?.enabled, fallback?.enabled),
+    subject: normalizeText(value?.subject) || fallback?.subject || "",
+    html: normalizeHtml(value?.html) || fallback?.html || "",
+    recipientEmails: normalizeEmailList(value?.recipientEmails),
+  };
+
+  if (normalized.recipientEmails.length === 0 && Array.isArray(fallback?.recipientEmails)) {
+    normalized.recipientEmails = normalizeEmailList(fallback.recipientEmails);
+  }
+
+  return normalized;
+}
+
 function normalizeFields(value) {
   const rawFields = Array.isArray(value) ? value : [];
   const fields = [];
@@ -93,7 +132,7 @@ function normalizeFields(value) {
       label: normalizeText(rawField?.label) || key.replace(/_/g, " "),
       placeholder: normalizeText(rawField?.placeholder),
       inputType: normalizeInputType(rawField?.inputType),
-      required: normalizeBoolean(rawField?.required, purpose === "name" || purpose === "phone"),
+      required: normalizeBoolean(rawField?.required, false),
       enabled: normalizeBoolean(rawField?.enabled, true),
     });
     keySet.add(key);
@@ -102,10 +141,76 @@ function normalizeFields(value) {
   return fields;
 }
 
+function normalizeNotificationMap(value, defaultConfig) {
+  const source =
+    value instanceof Map ? Object.fromEntries(value.entries()) : value || {};
+  const definitions = Array.isArray(defaultConfig?.templateDefinitions)
+    ? defaultConfig.templateDefinitions
+    : [];
+  const output = {};
+
+  definitions.forEach((definition) => {
+    output[definition.key] = normalizeEmailTemplate(
+      source?.[definition.key],
+      defaultConfig?.emailNotifications?.[definition.key],
+    );
+  });
+
+  return output;
+}
+
+function getDefaultMetadata(defaultConfig) {
+  return {
+    ui: defaultConfig?.ui || {},
+    templateDefinitions: Array.isArray(defaultConfig?.templateDefinitions)
+      ? defaultConfig.templateDefinitions
+      : [],
+  };
+}
+
+function normalizeFixedFields(fields, defaultFields, { preserveStructureOnly = false } = {}) {
+  const normalizedInput = normalizeFields(fields);
+  const byKey = new Map(normalizedInput.map((field) => [field.key, field]));
+
+  return (Array.isArray(defaultFields) ? defaultFields : []).map((defaultField) => {
+    const current = byKey.get(defaultField.key) || {};
+
+    return {
+      key: defaultField.key,
+      purpose: defaultField.purpose,
+      label: normalizeText(current.label) || defaultField.label,
+      placeholder: preserveStructureOnly
+        ? defaultField.placeholder
+        : normalizeText(current.placeholder) || defaultField.placeholder,
+      inputType: defaultField.inputType,
+      required: defaultField.required,
+      enabled: defaultField.enabled,
+    };
+  });
+}
+
+function hasEnabledEmailField(fields) {
+  return (Array.isArray(fields) ? fields : []).some(
+    (field) => field.enabled !== false && field.purpose === "email",
+  );
+}
+
 export function normalizeFormConfigurationDoc(doc) {
   const defaultConfig = cloneDefaultFormConfiguration(doc?.key);
-  const fields = normalizeFields(doc?.fields);
-  const mergedFields = fields.length > 0 ? fields : defaultConfig.fields;
+  const metadata = getDefaultMetadata(defaultConfig);
+  const ui = metadata.ui || {};
+  const rawFields = normalizeFields(doc?.fields);
+
+  let mergedFields = [];
+  if (ui.allowFields === false || ui.fieldManagement === "none") {
+    mergedFields = [];
+  } else if (ui.fieldManagement === "labels_only") {
+    mergedFields = normalizeFixedFields(rawFields, defaultConfig.fields, {
+      preserveStructureOnly: true,
+    });
+  } else {
+    mergedFields = rawFields.length > 0 ? rawFields : defaultConfig.fields;
+  }
 
   return {
     key: normalizeFormConfigurationKey(doc?.key || defaultConfig.key),
@@ -129,22 +234,76 @@ export function normalizeFormConfigurationDoc(doc) {
           ? normalizeTrustPoints(doc?.content?.trustPoints)
           : defaultConfig.content.trustPoints,
     },
+    emailNotifications: normalizeNotificationMap(doc?.emailNotifications || {}, defaultConfig),
     fields: mergedFields,
+    ui,
+    templateDefinitions: metadata.templateDefinitions,
     updatedAt: doc?.updatedAt ? new Date(doc.updatedAt).toISOString() : "",
   };
 }
 
 export function ensureValidFormConfiguration(payload) {
   const normalized = normalizeFormConfigurationDoc(payload);
+  const defaultConfig = cloneDefaultFormConfiguration(normalized.key);
+  const ui = normalized.ui || {};
   const enabledFields = normalized.fields.filter((field) => field.enabled !== false);
-  if (enabledFields.length === 0) {
-    return { error: "At least one enabled field is required." };
+
+  if (ui.allowFields !== false && ui.fieldManagement !== "none") {
+    if (enabledFields.length === 0) {
+      return { error: "At least one enabled field is required." };
+    }
   }
 
-  const hasName = enabledFields.some((field) => field.purpose === "name");
-  const hasPhone = enabledFields.some((field) => field.purpose === "phone");
-  if (!hasName || !hasPhone) {
-    return { error: "Every form must have enabled Name and Phone fields." };
+  if (ui.fieldManagement === "labels_only") {
+    const expectedFields = Array.isArray(defaultConfig.fields) ? defaultConfig.fields : [];
+    if (normalized.fields.length !== expectedFields.length) {
+      return { error: "This form supports label updates only. Fields cannot be added or removed." };
+    }
+
+    for (let index = 0; index < expectedFields.length; index += 1) {
+      const expected = expectedFields[index];
+      const current = normalized.fields[index];
+      if (!current || current.key !== expected.key) {
+        return { error: "Field mapping is fixed for this form and cannot be changed." };
+      }
+      if (!normalizeText(current.label)) {
+        return { error: `Field label is required for ${expected.key}.` };
+      }
+    }
+  }
+
+  if (ui.category === "visitor") {
+    const hasName = enabledFields.some((field) => field.purpose === "name");
+    const hasPhone = enabledFields.some((field) => field.purpose === "phone");
+    if (!hasName || !hasPhone) {
+      return { error: "Every visitor form must have enabled Name and Phone fields." };
+    }
+  }
+
+  for (const definition of normalized.templateDefinitions || []) {
+    const template = normalized.emailNotifications?.[definition.key];
+    if (!template?.enabled) {
+      continue;
+    }
+
+    if (definition.recipientMode === "manual_recipients") {
+      const recipients = normalizeEmailList(template.recipientEmails);
+      if (recipients.length === 0) {
+        return {
+          error: `At least one recipient email is required when ${definition.title} is enabled.`,
+        };
+      }
+    }
+
+    if (
+      definition.recipientMode === "submitted_email" &&
+      ui.allowFields !== false &&
+      !hasEnabledEmailField(enabledFields)
+    ) {
+      return {
+        error: `${definition.title} requires an enabled Email field.`,
+      };
+    }
   }
 
   return { value: normalized };

@@ -1,5 +1,9 @@
 import Order from "@/models/Order";
 import { toServerCheckoutSettings } from "@/utils/checkoutSettingsPayload";
+import {
+  sendOrderStatusUpdateEmail,
+  sendPaymentStatusUpdateEmail,
+} from "@/utils/orderNotificationEmail";
 import { checkPhonePeStatus } from "@/utils/phonepe";
 
 function normalizeText(value) {
@@ -65,6 +69,8 @@ export async function syncPhonePeOrderStatus({ merchantTransactionId, settingsDo
   }
 
   const providerData = statusResponse.providerResponse || {};
+  const previousPaymentStatus = order.paymentStatus;
+  const previousOrderStatus = order.orderStatus;
   const nextPaymentStatus = statusResponse.paymentStatus || "pending";
   const nextOrderStatus = mapOrderStatusFromPaymentStatus(nextPaymentStatus);
   const providerTransactionId = normalizeText(providerData?.data?.transactionId);
@@ -75,6 +81,17 @@ export async function syncPhonePeOrderStatus({ merchantTransactionId, settingsDo
     order.phonePeTransactionId = providerTransactionId;
   }
   await order.save();
+
+  try {
+    if (nextPaymentStatus !== previousPaymentStatus) {
+      await sendPaymentStatusUpdateEmail(order.toObject());
+    }
+    if (nextOrderStatus !== previousOrderStatus) {
+      await sendOrderStatusUpdateEmail(order.toObject());
+    }
+  } catch {
+    // Do not block payment sync on email failures.
+  }
 
   return {
     success: true,

@@ -8,6 +8,7 @@ import { PASSWORD_RULES_TEXT, isStrongPassword } from "@/utils/passwords";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
+import { sendPasswordResetSuccessEmail } from "@/utils/customerAuthEmail";
 
 function hashToken(token) {
   return crypto.createHash("sha256").update(String(token || "")).digest("hex");
@@ -96,6 +97,11 @@ export async function POST(request) {
         },
       },
     );
+
+    await sendPasswordResetSuccessEmail({
+      email: user.email,
+      name: user.name,
+    });
 
     return NextResponse.json(
       { success: true, message: "Password reset successful. Please login." },

@@ -6,6 +6,10 @@ import {
   dispatchCustomerAuthSuccess,
   dispatchCustomerAuthUpdated,
 } from "@/utils/customerAuthClient";
+import {
+  fetchFormConfiguration,
+  getDefaultFormConfiguration,
+} from "@/utils/formConfigurationClient";
 import { getPasswordStrength, PASSWORD_RULES_TEXT } from "@/utils/passwords";
 import { executeRecaptcha } from "@/utils/recaptchaClient";
 import FaIcon from "@/components/shared/FaIcon";
@@ -31,6 +35,10 @@ function normalizeErrorMessage(error, fallback) {
     return error.trim();
   }
   return fallback;
+}
+
+function getFieldConfig(formConfig, key) {
+  return (formConfig?.fields || []).find((field) => field.key === key) || null;
 }
 
 function GoogleMark() {
@@ -74,10 +82,26 @@ export default function AuthModal({
     rememberMe: true,
   });
   const [forgotEmail, setForgotEmail] = useState("");
+  const [verificationForm, setVerificationForm] = useState({ otp: "" });
+  const [pendingVerification, setPendingVerification] = useState({
+    email: "",
+    name: "",
+    rememberMe: true,
+  });
+  const [authConfigs, setAuthConfigs] = useState(() => ({
+    login: getDefaultFormConfiguration("login-form"),
+    register: getDefaultFormConfiguration("register-form"),
+    forgot: getDefaultFormConfiguration("forgot-password-form"),
+  }));
 
   const containerRef = useRef(null);
-  const activeMode = mode || "login";
+  const requestedMode = mode || "login";
+  const activeMode =
+    requestedMode === "verify" && !pendingVerification.email ? "login" : requestedMode;
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
+  const loginConfig = authConfigs.login;
+  const registerConfig = authConfigs.register;
+  const forgotConfig = authConfigs.forgot;
 
   const passwordStrength = useMemo(
     () => getPasswordStrength(registerForm.password),
@@ -110,6 +134,12 @@ export default function AuthModal({
       setSuccess("");
       setLoading(false);
       setGooglePending(false);
+      setVerificationForm({ otp: "" });
+      setPendingVerification({
+        email: "",
+        name: "",
+        rememberMe: true,
+      });
     }
   }, [open]);
 
@@ -135,6 +165,37 @@ export default function AuthModal({
     document.head.appendChild(script);
   }, [googleClientId, open]);
 
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    let active = true;
+
+    async function loadAuthConfigs() {
+      const [login, register, forgot] = await Promise.all([
+        fetchFormConfiguration("login-form"),
+        fetchFormConfiguration("register-form"),
+        fetchFormConfiguration("forgot-password-form"),
+      ]);
+
+      if (!active) {
+        return;
+      }
+
+      setAuthConfigs({
+        login,
+        register,
+        forgot,
+      });
+    }
+
+    loadAuthConfigs();
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
   if (!open) {
     return null;
   }
@@ -158,6 +219,23 @@ export default function AuthModal({
     });
   }
 
+  function beginVerification({
+    email,
+    name = "",
+    rememberMe = true,
+    message = "Please verify your email address to continue.",
+  }) {
+    setPendingVerification({
+      email: String(email || "").trim().toLowerCase(),
+      name: String(name || "").trim(),
+      rememberMe: Boolean(rememberMe),
+    });
+    setVerificationForm({ otp: "" });
+    setSuccess(message);
+    setError("");
+    onModeChange?.("verify");
+  }
+
   async function submitLogin(event) {
     event.preventDefault();
     setError("");
@@ -175,6 +253,15 @@ export default function AuthModal({
         }),
       });
       const data = await response.json().catch(() => ({}));
+
+      if (data?.verificationRequired) {
+        beginVerification({
+          email: data?.email || loginForm.email,
+          rememberMe: loginForm.rememberMe,
+          message: data?.message,
+        });
+        return;
+      }
 
       if (!response.ok || !data?.success) {
         setError(normalizeErrorMessage(data?.message, "Unable to login."));
@@ -207,6 +294,16 @@ export default function AuthModal({
       });
       const data = await response.json().catch(() => ({}));
 
+      if (data?.requiresVerification) {
+        beginVerification({
+          email: data?.email || registerForm.email,
+          name: registerForm.name,
+          rememberMe: registerForm.rememberMe,
+          message: data?.message,
+        });
+        return;
+      }
+
       if (!response.ok || !data?.success) {
         setError(normalizeErrorMessage(data?.message, "Unable to create account."));
         return;
@@ -238,6 +335,14 @@ export default function AuthModal({
       });
       const data = await response.json().catch(() => ({}));
 
+      if (data?.verificationRequired) {
+        beginVerification({
+          email: data?.email || forgotEmail,
+          message: data?.message,
+        });
+        return;
+      }
+
       if (!response.ok || !data?.success) {
         setError(normalizeErrorMessage(data?.message, "Unable to send reset link."));
         return;
@@ -246,6 +351,73 @@ export default function AuthModal({
       setSuccess(data?.message || "Reset link sent to your email.");
     } catch {
       setError("Unable to send reset link right now.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function submitVerifyOtp(event) {
+    event.preventDefault();
+    setError("");
+    setSuccess("");
+    setLoading(true);
+
+    try {
+      const recaptchaToken = await executeRecaptcha("auth_verify_email_otp");
+      const response = await fetch("/api/auth/verify-email-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: pendingVerification.email,
+          otp: verificationForm.otp,
+          rememberMe: pendingVerification.rememberMe,
+          recaptchaToken,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || !data?.success) {
+        setError(normalizeErrorMessage(data?.message, "Unable to verify email."));
+        return;
+      }
+
+      await applyAuthResponse(data);
+    } catch {
+      setError("Unable to verify email right now.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function resendVerificationOtp() {
+    if (!pendingVerification.email) {
+      return;
+    }
+
+    setError("");
+    setSuccess("");
+    setLoading(true);
+
+    try {
+      const recaptchaToken = await executeRecaptcha("auth_resend_email_otp");
+      const response = await fetch("/api/auth/resend-verification-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: pendingVerification.email,
+          recaptchaToken,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || !data?.success) {
+        setError(normalizeErrorMessage(data?.message, "Unable to resend OTP."));
+        return;
+      }
+
+      setSuccess(data?.message || "A new OTP has been sent to your email.");
+    } catch {
+      setError("Unable to resend OTP right now.");
     } finally {
       setLoading(false);
     }
@@ -406,20 +578,43 @@ export default function AuthModal({
 
             {activeMode === "login" ? (
               <>
-                <h3 className="text-2xl font-bold text-slate-900">Welcome Back</h3>
-                <p className="mt-1 text-sm text-slate-600">Login to your LaptopEx account</p>
+                <h3 className="text-2xl font-bold text-slate-900">
+                  {loginConfig?.content?.heading || "Welcome Back"}
+                </h3>
+                <p className="mt-1 text-sm text-slate-600">
+                  {loginConfig?.content?.description || "Login to your LaptopEx account"}
+                </p>
               </>
             ) : null}
             {activeMode === "register" ? (
               <>
-                <h3 className="text-2xl font-bold text-slate-900">Create Account</h3>
-                <p className="mt-1 text-sm text-slate-600">Start faster checkout with LaptopEx</p>
+                <h3 className="text-2xl font-bold text-slate-900">
+                  {registerConfig?.content?.heading || "Create Account"}
+                </h3>
+                <p className="mt-1 text-sm text-slate-600">
+                  {registerConfig?.content?.description || "Start faster checkout with LaptopEx"}
+                </p>
               </>
             ) : null}
             {activeMode === "forgot" ? (
               <>
-                <h3 className="text-2xl font-bold text-slate-900">Forgot Password</h3>
-                <p className="mt-1 text-sm text-slate-600">Enter your email to receive reset link</p>
+                <h3 className="text-2xl font-bold text-slate-900">
+                  {forgotConfig?.content?.heading || "Forgot Password"}
+                </h3>
+                <p className="mt-1 text-sm text-slate-600">
+                  {forgotConfig?.content?.description || "Enter your email to receive reset link"}
+                </p>
+              </>
+            ) : null}
+            {activeMode === "verify" ? (
+              <>
+                <h3 className="text-2xl font-bold text-slate-900">
+                  {registerConfig?.content?.formHeading || "Verify Email Address"}
+                </h3>
+                <p className="mt-1 text-sm text-slate-600">
+                  {registerConfig?.content?.formDescription ||
+                    "Enter the OTP sent to your email address."}
+                </p>
               </>
             ) : null}
 
@@ -436,26 +631,36 @@ export default function AuthModal({
 
             {activeMode === "login" ? (
               <form className="mt-5 space-y-3" onSubmit={submitLogin}>
-                <input
-                  type="email"
-                  value={loginForm.email}
-                  onChange={(event) =>
-                    setLoginForm((previous) => ({ ...previous, email: event.target.value }))
-                  }
-                  placeholder="Email"
-                  className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
-                  required
-                />
-                <input
-                  type="password"
-                  value={loginForm.password}
-                  onChange={(event) =>
-                    setLoginForm((previous) => ({ ...previous, password: event.target.value }))
-                  }
-                  placeholder="Password"
-                  className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
-                  required
-                />
+                <label className="block space-y-1">
+                  <span className="text-sm font-medium text-slate-700">
+                    {getFieldConfig(loginConfig, "email")?.label || "Email"}
+                  </span>
+                  <input
+                    type="email"
+                    value={loginForm.email}
+                    onChange={(event) =>
+                      setLoginForm((previous) => ({ ...previous, email: event.target.value }))
+                    }
+                    placeholder={getFieldConfig(loginConfig, "email")?.label || "Email"}
+                    className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
+                    required
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-sm font-medium text-slate-700">
+                    {getFieldConfig(loginConfig, "password")?.label || "Password"}
+                  </span>
+                  <input
+                    type="password"
+                    value={loginForm.password}
+                    onChange={(event) =>
+                      setLoginForm((previous) => ({ ...previous, password: event.target.value }))
+                    }
+                    placeholder={getFieldConfig(loginConfig, "password")?.label || "Password"}
+                    className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
+                    required
+                  />
+                </label>
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <label className="inline-flex items-center gap-2 text-slate-700">
                     <input
@@ -468,7 +673,7 @@ export default function AuthModal({
                         }))
                       }
                     />
-                    Remember me
+                    {getFieldConfig(loginConfig, "remember_me")?.label || "Remember me"}
                   </label>
                   <button
                     type="button"
@@ -486,7 +691,9 @@ export default function AuthModal({
                     className="h-12 w-full rounded-xl text-sm font-semibold text-slate-900 transition disabled:opacity-60"
                     style={{ backgroundColor: POPUP_PRIMARY }}
                   >
-                    {loading ? "Logging in..." : "Login"}
+                    {loading
+                      ? loginConfig?.submittingLabel || "Logging in..."
+                      : loginConfig?.submitLabel || "Login"}
                   </button>
                   <button
                     type="button"
@@ -514,46 +721,66 @@ export default function AuthModal({
 
             {activeMode === "register" ? (
               <form className="mt-5 space-y-3" onSubmit={submitRegister}>
-                <input
-                  type="text"
-                  value={registerForm.name}
-                  onChange={(event) =>
-                    setRegisterForm((previous) => ({ ...previous, name: event.target.value }))
-                  }
-                  placeholder="Full Name"
-                  className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
-                  required
-                />
-                <input
-                  type="email"
-                  value={registerForm.email}
-                  onChange={(event) =>
-                    setRegisterForm((previous) => ({ ...previous, email: event.target.value }))
-                  }
-                  placeholder="Email"
-                  className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
-                  required
-                />
-                <input
-                  type="text"
-                  value={registerForm.phone}
-                  onChange={(event) =>
-                    setRegisterForm((previous) => ({ ...previous, phone: event.target.value }))
-                  }
-                  placeholder="Phone"
-                  className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
-                  required
-                />
-                <input
-                  type="password"
-                  value={registerForm.password}
-                  onChange={(event) =>
-                    setRegisterForm((previous) => ({ ...previous, password: event.target.value }))
-                  }
-                  placeholder="Password"
-                  className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
-                  required
-                />
+                <label className="block space-y-1">
+                  <span className="text-sm font-medium text-slate-700">
+                    {getFieldConfig(registerConfig, "name")?.label || "Full Name"}
+                  </span>
+                  <input
+                    type="text"
+                    value={registerForm.name}
+                    onChange={(event) =>
+                      setRegisterForm((previous) => ({ ...previous, name: event.target.value }))
+                    }
+                    placeholder={getFieldConfig(registerConfig, "name")?.label || "Full Name"}
+                    className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
+                    required
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-sm font-medium text-slate-700">
+                    {getFieldConfig(registerConfig, "email")?.label || "Email"}
+                  </span>
+                  <input
+                    type="email"
+                    value={registerForm.email}
+                    onChange={(event) =>
+                      setRegisterForm((previous) => ({ ...previous, email: event.target.value }))
+                    }
+                    placeholder={getFieldConfig(registerConfig, "email")?.label || "Email"}
+                    className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
+                    required
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-sm font-medium text-slate-700">
+                    {getFieldConfig(registerConfig, "phone")?.label || "Phone"}
+                  </span>
+                  <input
+                    type="text"
+                    value={registerForm.phone}
+                    onChange={(event) =>
+                      setRegisterForm((previous) => ({ ...previous, phone: event.target.value }))
+                    }
+                    placeholder={getFieldConfig(registerConfig, "phone")?.label || "Phone"}
+                    className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
+                    required
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-sm font-medium text-slate-700">
+                    {getFieldConfig(registerConfig, "password")?.label || "Password"}
+                  </span>
+                  <input
+                    type="password"
+                    value={registerForm.password}
+                    onChange={(event) =>
+                      setRegisterForm((previous) => ({ ...previous, password: event.target.value }))
+                    }
+                    placeholder={getFieldConfig(registerConfig, "password")?.label || "Password"}
+                    className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
+                    required
+                  />
+                </label>
                 <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
                   <p>
                     Strength:{" "}
@@ -561,19 +788,26 @@ export default function AuthModal({
                   </p>
                   <p className="mt-1">{PASSWORD_RULES_TEXT}</p>
                 </div>
-                <input
-                  type="password"
-                  value={registerForm.confirmPassword}
-                  onChange={(event) =>
-                    setRegisterForm((previous) => ({
-                      ...previous,
-                      confirmPassword: event.target.value,
-                    }))
-                  }
-                  placeholder="Confirm Password"
-                  className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
-                  required
-                />
+                <label className="block space-y-1">
+                  <span className="text-sm font-medium text-slate-700">
+                    {getFieldConfig(registerConfig, "confirm_password")?.label || "Confirm Password"}
+                  </span>
+                  <input
+                    type="password"
+                    value={registerForm.confirmPassword}
+                    onChange={(event) =>
+                      setRegisterForm((previous) => ({
+                        ...previous,
+                        confirmPassword: event.target.value,
+                      }))
+                    }
+                    placeholder={
+                      getFieldConfig(registerConfig, "confirm_password")?.label || "Confirm Password"
+                    }
+                    className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
+                    required
+                  />
+                </label>
                 <label className="inline-flex items-center gap-2 text-xs text-slate-700">
                   <input
                     type="checkbox"
@@ -582,10 +816,10 @@ export default function AuthModal({
                       setRegisterForm((previous) => ({
                         ...previous,
                         rememberMe: event.target.checked,
-                      }))
-                    }
-                  />
-                  Remember me
+                        }))
+                      }
+                    />
+                  {getFieldConfig(registerConfig, "remember_me")?.label || "Remember me"}
                 </label>
                 <div className={`${STICKY_ACTIONS_CLASS} space-y-2`}>
                   <button
@@ -594,7 +828,9 @@ export default function AuthModal({
                     className="h-12 w-full rounded-xl text-sm font-semibold text-slate-900 transition disabled:opacity-60"
                     style={{ backgroundColor: POPUP_PRIMARY }}
                   >
-                    {loading ? "Creating..." : "Create Account"}
+                    {loading
+                      ? registerConfig?.submittingLabel || "Creating..."
+                      : registerConfig?.submitLabel || "Create Account"}
                   </button>
                   <button
                     type="button"
@@ -622,14 +858,19 @@ export default function AuthModal({
 
             {activeMode === "forgot" ? (
               <form className="mt-5 space-y-3" onSubmit={submitForgotPassword}>
-                <input
-                  type="email"
-                  value={forgotEmail}
-                  onChange={(event) => setForgotEmail(event.target.value)}
-                  placeholder="Enter your email"
-                  className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
-                  required
-                />
+                <label className="block space-y-1">
+                  <span className="text-sm font-medium text-slate-700">
+                    {getFieldConfig(forgotConfig, "email")?.label || "Email"}
+                  </span>
+                  <input
+                    type="email"
+                    value={forgotEmail}
+                    onChange={(event) => setForgotEmail(event.target.value)}
+                    placeholder={getFieldConfig(forgotConfig, "email")?.label || "Enter your email"}
+                    className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
+                    required
+                  />
+                </label>
                 <div className={`${STICKY_ACTIONS_CLASS} space-y-2`}>
                   <button
                     type="submit"
@@ -637,11 +878,65 @@ export default function AuthModal({
                     className="h-12 w-full rounded-xl text-sm font-semibold text-slate-900 transition disabled:opacity-60"
                     style={{ backgroundColor: POPUP_PRIMARY }}
                   >
-                    {loading ? "Sending..." : "Send Reset Link"}
+                    {loading
+                      ? forgotConfig?.submittingLabel || "Sending..."
+                      : forgotConfig?.submitLabel || "Send Reset Link"}
                   </button>
                 </div>
                 <p className="text-center text-xs text-slate-600">
                   Remembered password?{" "}
+                  <button
+                    type="button"
+                    onClick={() => onModeChange?.("login")}
+                    className="font-semibold hover:underline"
+                    style={{ color: POPUP_PRIMARY_HOVER }}
+                  >
+                    Back to Login
+                  </button>
+                </p>
+              </form>
+            ) : null}
+
+            {activeMode === "verify" ? (
+              <form className="mt-5 space-y-3" onSubmit={submitVerifyOtp}>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                  Verification OTP will be sent to{" "}
+                  <span className="font-semibold text-slate-900">{pendingVerification.email || "-"}</span>
+                </div>
+                <label className="block space-y-1">
+                  <span className="text-sm font-medium text-slate-700">Verification OTP</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={verificationForm.otp}
+                    onChange={(event) =>
+                      setVerificationForm({ otp: event.target.value.replace(/\D+/g, "").slice(0, 6) })
+                    }
+                    placeholder="Enter 6 digit OTP"
+                    className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
+                    required
+                  />
+                </label>
+                <div className={`${STICKY_ACTIONS_CLASS} space-y-2`}>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="h-12 w-full rounded-xl text-sm font-semibold text-slate-900 transition disabled:opacity-60"
+                    style={{ backgroundColor: POPUP_PRIMARY }}
+                  >
+                    {loading ? "Verifying..." : "Verify Email"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resendVerificationOtp}
+                    disabled={loading}
+                    className="h-12 w-full rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    {loading ? "Please wait..." : "Resend OTP"}
+                  </button>
+                </div>
+                <p className="text-center text-xs text-slate-600">
+                  Already verified?{" "}
                   <button
                     type="button"
                     onClick={() => onModeChange?.("login")}

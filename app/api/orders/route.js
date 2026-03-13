@@ -11,6 +11,7 @@ import { initiatePhonePePayment } from "@/utils/phonepe";
 import { createCustomerAccountIfNeeded } from "@/utils/customerAccount";
 import { getCustomerFromRequest } from "@/utils/customerAuth";
 import { markRelatedLeadsConverted, upsertOrderCrmLead } from "@/utils/crmLead";
+import { sendOrderConfirmationEmails } from "@/utils/orderNotificationEmail";
 import { normalizeCrmTrackingContext, recordVisitorEvent } from "@/utils/visitorTrackingServer";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 
@@ -760,6 +761,14 @@ export async function POST(request) {
         $set: { phonePeMerchantTransactionId: merchantTransactionId },
       });
       await persistCrmConversion();
+      try {
+        await sendOrderConfirmationEmails({
+          ...order.toObject(),
+          phonePeMerchantTransactionId: merchantTransactionId,
+        });
+      } catch {
+        // Do not block order flow on email failures.
+      }
 
       return NextResponse.json(
         {
@@ -777,6 +786,11 @@ export async function POST(request) {
     }
 
     await persistCrmConversion();
+    try {
+      await sendOrderConfirmationEmails(order.toObject());
+    } catch {
+      // Do not block order flow on email failures.
+    }
 
     return NextResponse.json(
       {

@@ -7,6 +7,7 @@ import { sendPasswordResetEmail } from "@/utils/customerAuthEmail";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
+import { isCustomerEmailVerified } from "@/utils/customerEmailVerification";
 
 const RESET_WINDOW_MINUTES = 30;
 
@@ -71,6 +72,18 @@ export async function POST(request) {
       return NextResponse.json(
         { success: false, message: "Email not found." },
         { status: 404 },
+      );
+    }
+
+    if (!isCustomerEmailVerified(user)) {
+      return NextResponse.json(
+        {
+          success: false,
+          verificationRequired: true,
+          email: user.email,
+          message: "Please verify your email address first.",
+        },
+        { status: 403 },
       );
     }
 

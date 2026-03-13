@@ -2,12 +2,19 @@ import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import connectToDatabase from "@/lib/mongodb";
 import ContactLead from "@/models/ContactLead";
+import FormConfiguration from "@/models/FormConfiguration";
 import { assignNextFormLead } from "@/utils/formSubmissionDistribution";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
 import { createCrmLeadEntry } from "@/utils/crmLead";
 import { normalizeCrmTrackingContext, recordVisitorEvent } from "@/utils/visitorTrackingServer";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
+import {
+  cloneDefaultFormConfiguration,
+  normalizeFormConfigurationKey,
+} from "@/config/form-configurations-defaults";
+import { normalizeFormConfigurationDoc } from "@/utils/formConfigurationPayload";
+import { sendPopupLeadNotificationEmails } from "@/utils/popupLeadNotificationEmail";
 
 function normalizeText(value) {
   return typeof value === "string" ? value.trim() : "";
@@ -56,6 +63,25 @@ function normalizeToken(value) {
     return "";
   }
   return text;
+}
+
+function normalizeSlug(value) {
+  const text = normalizeText(value).toLowerCase();
+  if (!text) {
+    return "";
+  }
+  return text
+    .replace(/[^a-z0-9-_/]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^[-/]+|[-/]+$/g, "")
+    .slice(0, 180);
+}
+
+function humanizeToken(value) {
+  return normalizeText(value)
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function normalizeTimestamp(value) {
@@ -138,7 +164,11 @@ export async function POST(request) {
     const rawMessage = normalizeText(body?.message);
     const pageUrl = normalizePageUrl(body?.page_url || body?.pageUrl);
     const source = normalizeSource(body?.source);
+    const formKey = normalizeFormConfigurationKey(body?.formKey);
     const lookingFor = normalizeToken(body?.looking_for || body?.lookingFor || "");
+    const leadType = normalizeToken(body?.leadType || body?.lead_type || "");
+    const productTitle = normalizeText(body?.product_title || body?.productTitle).slice(0, 240);
+    const productSlug = normalizeSlug(body?.product_slug || body?.productSlug);
     const customFields = normalizeCustomFields(body?.custom_fields || body?.customFields);
     const rfid = normalizeRfid(body?.rfid);
     const clientTimestamp = normalizeTimestamp(body?.timestamp) || new Date().toISOString();
@@ -189,6 +219,20 @@ export async function POST(request) {
     }
     await connectToDatabase();
 
+    let targetFormConfiguration = null;
+    if (formKey) {
+      try {
+        const formDoc = await FormConfiguration.findOne({ key: formKey }).lean();
+        targetFormConfiguration = normalizeFormConfigurationDoc(
+          formDoc || cloneDefaultFormConfiguration(formKey),
+        );
+      } catch {
+        targetFormConfiguration = normalizeFormConfigurationDoc(
+          cloneDefaultFormConfiguration(formKey),
+        );
+      }
+    }
+
     const trackingContext = normalizeCrmTrackingContext(
       {
         ...(trackingPayload || {}),
@@ -216,7 +260,10 @@ export async function POST(request) {
         timestamp: clientTimestamp,
         source,
         metadata: {
+          leadType,
           lookingFor,
+          productTitle,
+          productSlug,
           contactEmail: email,
           contactPhone: phone,
           customFields,
@@ -242,7 +289,10 @@ export async function POST(request) {
       pageUrl: trackingContext.pageUrl || pageUrl,
       assignedAtClientTimestamp: new Date(clientTimestamp),
       metadata: {
+        leadType,
         lookingFor,
+        productTitle,
+        productSlug,
         ip,
         customFields,
         attribution: trackingContext.attribution,
@@ -266,7 +316,10 @@ export async function POST(request) {
           metadata: {
             source,
             formSource: source,
+            leadType,
             lookingFor,
+            productTitle,
+            productSlug,
           },
         },
       });
@@ -290,10 +343,14 @@ export async function POST(request) {
         assignedUserId: assignment?.assignedUserId || "",
         assignedUserName: assignment?.assignedUserName || "",
         assignedUserPhone: assignment?.assignedUserPhone || "",
+        requirement: humanizeToken(leadType || lookingFor),
         leadStatus: "new",
         metadata: {
           source,
+          leadType,
           lookingFor,
+          productTitle,
+          productSlug,
           customFields,
           contactLeadId: createdLead?._id?.toString?.() || "",
         },
@@ -302,9 +359,32 @@ export async function POST(request) {
       // Do not block lead submission on CRM failure.
     }
 
+    try {
+      if (targetFormConfiguration) {
+        await sendPopupLeadNotificationEmails({
+          formConfig: targetFormConfiguration,
+          name,
+          phone,
+          email,
+          subject,
+          message,
+          lookingFor,
+          customFields,
+          rfid: trackingContext.rfid || rfid,
+          pageUrl: trackingContext.pageUrl || pageUrl,
+          submittedAt: clientTimestamp,
+          assignment,
+        });
+      }
+    } catch {
+      // Do not block lead submission on email notification failure.
+    }
+
     return NextResponse.json({
       success: true,
-      message: "Thank you. We have received your message.",
+      message:
+        normalizeText(targetFormConfiguration?.successMessage) ||
+        "Thank you. We have received your message.",
     });
   } catch (error) {
     if (error instanceof SyntaxError) {

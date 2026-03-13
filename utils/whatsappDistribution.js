@@ -44,19 +44,72 @@ export function buildWeightedQueue(participants) {
     return [];
   }
 
+  const schedulableParticipants = participants
+    .map((participant, index) => ({
+      userId: normalizeText(participant?.userId),
+      weight: normalizeWeight(participant?.weight),
+      currentWeight: 0,
+      index,
+    }))
+    .filter((participant) => participant.userId && participant.weight > 0);
+
+  if (schedulableParticipants.length === 0) {
+    return [];
+  }
+
+  const totalWeight = schedulableParticipants.reduce(
+    (sum, participant) => sum + participant.weight,
+    0,
+  );
   const queue = [];
-  participants.forEach((participant) => {
-    const userId = normalizeText(participant?.userId);
-    const weight = normalizeWeight(participant?.weight);
-    if (!userId || weight <= 0) {
-      return;
+
+  for (let turn = 0; turn < totalWeight; turn += 1) {
+    let selectedParticipant = null;
+
+    schedulableParticipants.forEach((participant) => {
+      participant.currentWeight += participant.weight;
+
+      if (
+        !selectedParticipant ||
+        participant.currentWeight > selectedParticipant.currentWeight ||
+        (participant.currentWeight === selectedParticipant.currentWeight &&
+          participant.index < selectedParticipant.index)
+      ) {
+        selectedParticipant = participant;
+      }
+    });
+
+    if (!selectedParticipant) {
+      break;
     }
-    for (let index = 0; index < weight; index += 1) {
-      queue.push(userId);
-    }
-  });
+
+    selectedParticipant.currentWeight -= totalWeight;
+    queue.push(selectedParticipant.userId);
+  }
 
   return queue;
+}
+
+function normalizeQueue(queue) {
+  if (!Array.isArray(queue)) {
+    return [];
+  }
+
+  return queue.map((item) => normalizeText(item)).filter(Boolean);
+}
+
+function queuesMatch(leftQueue, rightQueue) {
+  if (leftQueue.length !== rightQueue.length) {
+    return false;
+  }
+
+  for (let index = 0; index < leftQueue.length; index += 1) {
+    if (leftQueue[index] !== rightQueue[index]) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 function toObjectId(value) {
@@ -92,19 +145,56 @@ export async function resolveFallbackWhatsAppPhone(configDoc) {
   return fromEnv || DEFAULT_WHATSAPP_PHONE;
 }
 
-export async function assignNextWhatsAppLead({
-  rfid = "",
-  pageUrl = "",
-  timestamp = "",
-} = {}) {
+export async function getCurrentWhatsAppDistributionConfig() {
   const baseConfig = await WhatsAppDistributionConfig.findOneAndUpdate(
     {},
     { $setOnInsert: { method: WHATSAPP_DISTRIBUTION_METHOD } },
     { returnDocument: "after", upsert: true, setDefaultsOnInsert: true },
   ).lean();
 
+  const participants = Array.isArray(baseConfig?.participants) ? baseConfig.participants : [];
+  const rebuiltQueue = buildWeightedQueue(participants);
+  const storedQueue = normalizeQueue(baseConfig?.queue);
+
+  if (queuesMatch(storedQueue, rebuiltQueue)) {
+    return {
+      ...baseConfig,
+      participants,
+      queue: storedQueue,
+    };
+  }
+
+  if (!baseConfig?._id) {
+    return {
+      ...baseConfig,
+      participants,
+      queue: rebuiltQueue,
+    };
+  }
+
+  const refreshedConfig = await WhatsAppDistributionConfig.findOneAndUpdate(
+    { _id: baseConfig._id },
+    { $set: { queue: rebuiltQueue } },
+    { returnDocument: "after" },
+  ).lean();
+
+  return {
+    ...(refreshedConfig || baseConfig),
+    participants: Array.isArray(refreshedConfig?.participants)
+      ? refreshedConfig.participants
+      : participants,
+    queue: rebuiltQueue,
+  };
+}
+
+export async function assignNextWhatsAppLead({
+  rfid = "",
+  pageUrl = "",
+  timestamp = "",
+} = {}) {
+  const baseConfig = await getCurrentWhatsAppDistributionConfig();
   const fallbackPhone = await resolveFallbackWhatsAppPhone(baseConfig);
-  const queue = Array.isArray(baseConfig?.queue) ? baseConfig.queue : [];
+  const queue = normalizeQueue(baseConfig?.queue);
   const participants = Array.isArray(baseConfig?.participants) ? baseConfig.participants : [];
 
   if (queue.length === 0 || participants.length === 0 || baseConfig?.enabled === false) {

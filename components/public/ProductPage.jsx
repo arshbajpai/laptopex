@@ -5,7 +5,9 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { addItemToCart } from "@/utils/cartClient";
 import { resolveImageAssetUrl } from "@/utils/assetUrl";
+import { sendVisitorTrackEvent } from "@/utils/visitorTrackingClient";
 import ProductReviewsSection from "@/components/public/ProductReviewsSection";
+import ProductVideoCallModal from "@/components/public/product/ProductVideoCallModal";
 import { usePublicAdminEdit } from "@/components/public/admin/PublicAdminEditProvider";
 
 const PRODUCT_BADGE_IMAGE_BY_FILE = {
@@ -780,6 +782,199 @@ function getStockState(stockStatus) {
   return { label: "Out of Stock", className: "text-rose-700" };
 }
 
+function ProductImageLightbox({
+  open,
+  images,
+  imageItems,
+  selectedIndex,
+  productTitle,
+  onClose,
+  onPrevious,
+  onNext,
+  onSelect,
+}) {
+  const touchStartXRef = useRef(0);
+  const touchCurrentXRef = useRef(0);
+
+  useEffect(() => {
+    if (!open || typeof document === "undefined") {
+      return undefined;
+    }
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key === "ArrowLeft") {
+        onPrevious();
+        return;
+      }
+      if (event.key === "ArrowRight") {
+        onNext();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [onClose, onNext, onPrevious, open]);
+
+  if (!open || !Array.isArray(images) || images.length === 0) {
+    return null;
+  }
+
+  const activeIndex = Math.max(0, Math.min(selectedIndex, images.length - 1));
+  const activeImage = images[activeIndex] || "";
+  const activeAlt =
+    imageItems?.[activeIndex]?.alt || `${productTitle || "Product"} image ${activeIndex + 1}`;
+  const hasMultipleImages = images.length > 1;
+
+  function handleTouchStart(event) {
+    const touch = event.touches?.[0];
+    touchStartXRef.current = touch ? touch.clientX : 0;
+    touchCurrentXRef.current = touch ? touch.clientX : 0;
+  }
+
+  function handleTouchMove(event) {
+    const touch = event.touches?.[0];
+    touchCurrentXRef.current = touch ? touch.clientX : touchCurrentXRef.current;
+  }
+
+  function handleTouchEnd() {
+    const delta = touchCurrentXRef.current - touchStartXRef.current;
+    if (Math.abs(delta) < 40) {
+      return;
+    }
+    if (delta > 0) {
+      onPrevious();
+      return;
+    }
+    onNext();
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/88 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Product image gallery"
+    >
+      <button
+        type="button"
+        className="absolute inset-0"
+        aria-label="Close image gallery"
+        onClick={onClose}
+      />
+      <div className="relative z-10 flex h-full w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-950/95 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 text-white sm:px-5">
+          <div>
+            <p className="text-sm font-semibold">{productTitle || "Product Images"}</p>
+            <p className="text-xs text-slate-300">
+              Image {activeIndex + 1} of {images.length}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/10"
+          >
+            Close
+          </button>
+        </div>
+
+        <div className="relative flex min-h-0 flex-1 items-center justify-center px-3 py-3 sm:px-5 sm:py-5">
+          {hasMultipleImages ? (
+            <button
+              type="button"
+              onClick={onPrevious}
+              className="absolute left-3 top-1/2 z-20 -translate-y-1/2 rounded-full bg-white/90 p-2 text-slate-950 shadow transition hover:bg-white sm:left-5"
+              aria-label="Previous image"
+            >
+              <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
+                <path
+                  fillRule="evenodd"
+                  d="M12.78 4.22a.75.75 0 0 1 0 1.06L8.06 10l4.72 4.72a.75.75 0 1 1-1.06 1.06l-5.25-5.25a.75.75 0 0 1 0-1.06l5.25-5.25a.75.75 0 0 1 1.06 0Z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </button>
+          ) : null}
+
+          <div
+            className="relative flex h-full max-h-[calc(100vh-12rem)] w-full items-center justify-center overflow-hidden rounded-2xl bg-slate-900"
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+          >
+            <Image
+              src={activeImage}
+              alt={activeAlt}
+              width={1600}
+              height={1600}
+              unoptimized
+              className="max-h-full w-auto max-w-full object-contain"
+            />
+          </div>
+
+          {hasMultipleImages ? (
+            <button
+              type="button"
+              onClick={onNext}
+              className="absolute right-3 top-1/2 z-20 -translate-y-1/2 rounded-full bg-white/90 p-2 text-slate-950 shadow transition hover:bg-white sm:right-5"
+              aria-label="Next image"
+            >
+              <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
+                <path
+                  fillRule="evenodd"
+                  d="M7.22 15.78a.75.75 0 0 1 0-1.06L11.94 10 7.22 5.28a.75.75 0 1 1 1.06-1.06l5.25 5.25a.75.75 0 0 1 0 1.06l-5.25 5.25a.75.75 0 0 1-1.06 0Z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </button>
+          ) : null}
+        </div>
+
+        {hasMultipleImages ? (
+          <div className="border-t border-white/10 px-3 py-3 sm:px-5">
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {images.map((image, index) => (
+                <button
+                  key={`${image}-${index}`}
+                  type="button"
+                  onClick={() => onSelect(index)}
+                  className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border transition sm:h-20 sm:w-20 ${
+                    index === activeIndex
+                      ? "border-white ring-2 ring-white/30"
+                      : "border-white/15 hover:border-white/40"
+                  }`}
+                  aria-label={`View image ${index + 1}`}
+                >
+                  <Image
+                    src={image}
+                    alt={
+                      imageItems?.[index]?.alt ||
+                      `${productTitle || "Product"} thumbnail ${index + 1}`
+                    }
+                    fill
+                    unoptimized
+                    className="object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export default function ProductPage({
   product,
   relatedProducts = [],
@@ -856,6 +1051,8 @@ export default function ProductPage({
   }, [product?.variations]);
 
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [isImageLightboxOpen, setIsImageLightboxOpen] = useState(false);
+  const [isVideoCallModalOpen, setIsVideoCallModalOpen] = useState(false);
   const [selectedVariationIndex, setSelectedVariationIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [feedback, setFeedback] = useState("");
@@ -865,6 +1062,8 @@ export default function ProductPage({
 
   useEffect(() => {
     setSelectedImageIndex(0);
+    setIsImageLightboxOpen(false);
+    setIsVideoCallModalOpen(false);
   }, [product?._id]);
 
   useEffect(() => {
@@ -915,6 +1114,53 @@ export default function ProductPage({
   const selectedImageAsset = imageItems[selectedImageIndex] || imageItems[0] || null;
   const selectedImage = selectedImageAsset?.url || "";
   const selectedImageAlt = selectedImageAsset?.alt || product?.title || "Product image";
+
+  function openImageLightbox(index = selectedImageIndex) {
+    if (!images.length) {
+      return;
+    }
+    setSelectedImageIndex(Math.max(0, Math.min(index, images.length - 1)));
+    setIsImageLightboxOpen(true);
+  }
+
+  function closeImageLightbox() {
+    setIsImageLightboxOpen(false);
+  }
+
+  function showPreviousImage() {
+    if (!images.length) {
+      return;
+    }
+    setSelectedImageIndex((previous) => (previous - 1 + images.length) % images.length);
+  }
+
+  function showNextImage() {
+    if (!images.length) {
+      return;
+    }
+    setSelectedImageIndex((previous) => (previous + 1) % images.length);
+  }
+
+  function openVideoCallModal() {
+    sendVisitorTrackEvent("video_call_click", {
+      pageUrl: typeof window !== "undefined" ? window.location.href : "",
+      pagePath:
+        typeof window !== "undefined"
+          ? `${window.location.pathname || "/"}${window.location.search || ""}`
+          : "",
+      pageTitle: typeof document !== "undefined" ? document.title : "",
+      metadata: {
+        actionName: "schedule_video_call",
+        formKey: "video-call-form",
+        source: "product-video-call",
+        pageSection: "product_gallery",
+        productId: String(product?._id || ""),
+        productSlug: normalizeWhitespace(product?.slug),
+        productTitle: normalizeWhitespace(product?.title),
+      },
+    });
+    setIsVideoCallModalOpen(true);
+  }
 
   const currentPrice = selectedVariation ? selectedVariation.price : Number(product?.basePrice) || 0;
   const currentComparePrice = selectedVariation
@@ -1111,16 +1357,47 @@ export default function ProductPage({
           >
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 md:rounded-2xl">
               {selectedImage ? (
-                  <Image
-                    src={selectedImage}
-                    alt={selectedImageAlt}
-                    width={860}
-                    height={860}
-                    unoptimized
-                  className="h-[240px] w-full object-contain p-2 sm:h-[300px] sm:p-3 md:h-[430px]"
-                />
+                <div className="group relative">
+                  <button
+                    type="button"
+                    onClick={() => openImageLightbox(selectedImageIndex)}
+                    className="block w-full text-left"
+                    aria-label="Open product image gallery"
+                  >
+                    <Image
+                      src={selectedImage}
+                      alt={selectedImageAlt}
+                      width={860}
+                      height={860}
+                      unoptimized
+                      className="h-[312px] w-full object-contain p-3 transition duration-200 group-hover:scale-[1.02] sm:h-[340px] sm:p-3 md:h-[430px]"
+                    />
+                  </button>
+                  <div className="pointer-events-none absolute bottom-3 left-3 right-3 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={openVideoCallModal}
+                      className="pointer-events-auto inline-flex min-h-9 items-center justify-center gap-1 rounded-full bg-[#ead585] px-2.5 py-2 text-[11px] font-semibold text-slate-900 shadow-lg transition hover:bg-[#dfc86d] sm:text-xs"
+                    >
+                      <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5 shrink-0">
+                        <path d="M2.5 5.75A2.25 2.25 0 0 1 4.75 3.5h6.5A2.25 2.25 0 0 1 13.5 5.75v.55l2.97-1.91A1.25 1.25 0 0 1 18.5 5.44v9.12a1.25 1.25 0 0 1-2.03 1.05l-2.97-1.91v.55a2.25 2.25 0 0 1-2.25 2.25h-6.5A2.25 2.25 0 0 1 2.5 14.25v-8.5Z" />
+                      </svg>
+                      <span className="truncate">Schedule Video Call</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openImageLightbox(selectedImageIndex)}
+                      className="pointer-events-auto inline-flex min-h-9 items-center justify-center gap-1 rounded-full bg-slate-950/70 px-2.5 py-2 text-[11px] font-semibold text-white shadow-lg backdrop-blur transition hover:bg-slate-950/85 sm:text-xs"
+                    >
+                      <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5 shrink-0">
+                        <path d="M8.5 3a.75.75 0 0 1 0 1.5H5.56l3.72 3.72a.75.75 0 0 1-1.06 1.06L4.5 5.56V8.5a.75.75 0 0 1-1.5 0v-4A1.5 1.5 0 0 1 4.5 3h4Zm3 0h4A1.5 1.5 0 0 1 17 4.5v4a.75.75 0 0 1-1.5 0V5.56l-3.72 3.72a.75.75 0 0 1-1.06-1.06l3.72-3.72H11.5a.75.75 0 0 1 0-1.5ZM8.22 10.72a.75.75 0 0 1 1.06 1.06L5.56 15.5H8.5a.75.75 0 0 1 0 1.5h-4A1.5 1.5 0 0 1 3 15.5v-4a.75.75 0 0 1 1.5 0v2.94l3.72-3.72Zm3.56 0 3.72 3.72V11.5a.75.75 0 0 1 1.5 0v4a1.5 1.5 0 0 1-1.5 1.5h-4a.75.75 0 0 1 0-1.5h2.94l-3.72-3.72a.75.75 0 1 1 1.06-1.06Z" />
+                      </svg>
+                      <span className="truncate">Tap to enlarge</span>
+                    </button>
+                  </div>
+                </div>
               ) : (
-                <div className="h-[240px] bg-slate-100 sm:h-[300px] md:h-[430px]" />
+                <div className="h-[312px] bg-slate-100 sm:h-[340px] md:h-[430px]" />
               )}
             </div>
 
@@ -1131,7 +1408,7 @@ export default function ProductPage({
                     type="button"
                     key={`${image}-${index}`}
                     onClick={() => setSelectedImageIndex(index)}
-                    className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border transition sm:h-20 sm:w-20 ${
+                    className={`h-[62px] w-[62px] shrink-0 overflow-hidden rounded-lg border transition sm:h-20 sm:w-20 ${
                       selectedImageIndex === index
                         ? "border-[#0B3C5D] ring-2 ring-[#0B3C5D]/20"
                         : "border-slate-200 hover:border-slate-400"
@@ -1534,6 +1811,23 @@ export default function ProductPage({
         initialSummary={product?.reviewSummary}
       />
 
+      <ProductImageLightbox
+        open={isImageLightboxOpen}
+        images={images}
+        imageItems={imageItems}
+        selectedIndex={selectedImageIndex}
+        productTitle={product?.title || "Product Images"}
+        onClose={closeImageLightbox}
+        onPrevious={showPreviousImage}
+        onNext={showNextImage}
+        onSelect={setSelectedImageIndex}
+      />
+      <ProductVideoCallModal
+        open={isVideoCallModalOpen}
+        onClose={() => setIsVideoCallModalOpen(false)}
+        productTitle={product?.title || ""}
+      />
+
       {relatedProducts.length > 0 ? (
         <section className="mt-10">
           <h2 className="text-xl font-semibold text-slate-900 sm:text-2xl">Related Products</h2>
@@ -1552,10 +1846,10 @@ export default function ProductPage({
                       width={420}
                       height={240}
                       unoptimized
-                      className="h-32 w-full object-contain p-2 transition duration-300 group-hover:scale-105 sm:h-40 sm:p-0 sm:object-cover"
+                      className="h-56 w-full object-contain p-2 transition duration-300 group-hover:scale-105 sm:h-40 sm:p-0 sm:object-cover"
                     />
                   ) : (
-                    <div className="h-40 bg-slate-100" />
+                    <div className="h-56 bg-slate-100 sm:h-40" />
                   )}
                 </div>
                 <h3 className="mt-3 line-clamp-2 text-sm font-semibold text-slate-900">{item.title}</h3>

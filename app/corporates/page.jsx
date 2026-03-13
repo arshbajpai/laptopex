@@ -165,7 +165,7 @@ async function getCorporatePageContext() {
     : 8;
 
   const [reviewsPayload, dataSetPayload, fallbackProductsPayload] = await Promise.all([
-    fetchFromApi("/api/google-reviews?limit=3"),
+    fetchFromApi("/api/google-reviews?limit=3&placement=corporates"),
     fetchFromApi(
       `/api/product-datasets/${configuredDataSetSlug}?limit=${configuredDataSetLimit}`,
     ),

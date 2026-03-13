@@ -1,11 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { dispatchCustomerAuthRequired } from "@/utils/customerAuthClient";
+import {
+  fetchFormConfiguration,
+  getDefaultFormConfiguration,
+} from "@/utils/formConfigurationClient";
 import { getPasswordStrength, PASSWORD_RULES_TEXT } from "@/utils/passwords";
 import { executeRecaptcha } from "@/utils/recaptchaClient";
+
+function getFieldConfig(formConfig, key) {
+  return (formConfig?.fields || []).find((field) => field.key === key) || null;
+}
 
 export default function ResetPasswordClient() {
   const searchParams = useSearchParams();
@@ -18,8 +26,27 @@ export default function ResetPasswordClient() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [formConfig, setFormConfig] = useState(() =>
+    getDefaultFormConfiguration("reset-password-form"),
+  );
 
   const strength = useMemo(() => getPasswordStrength(form.password), [form.password]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadConfig() {
+      const resolved = await fetchFormConfiguration("reset-password-form");
+      if (active) {
+        setFormConfig(resolved);
+      }
+    }
+
+    loadConfig();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function submit(event) {
     event.preventDefault();
@@ -69,8 +96,12 @@ export default function ResetPasswordClient() {
 
   return (
     <section className="mx-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h1 className="text-2xl font-bold text-slate-900">Reset Password</h1>
-      <p className="mt-1 text-sm text-slate-600">Set a new password for your LaptopEx account.</p>
+      <h1 className="text-2xl font-bold text-slate-900">
+        {formConfig?.content?.heading || "Reset Password"}
+      </h1>
+      <p className="mt-1 text-sm text-slate-600">
+        {formConfig?.content?.description || "Set a new password for your LaptopEx account."}
+      </p>
 
       {error ? (
         <p className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
@@ -84,36 +115,50 @@ export default function ResetPasswordClient() {
       ) : null}
 
       <form className="mt-4 space-y-3" onSubmit={submit}>
-        <input
-          type="password"
-          value={form.password}
-          onChange={(event) => setForm((previous) => ({ ...previous, password: event.target.value }))}
-          placeholder="New Password"
-          className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
-          required
-        />
+        <label className="block space-y-1">
+          <span className="text-sm font-medium text-slate-700">
+            {getFieldConfig(formConfig, "password")?.label || "New Password"}
+          </span>
+          <input
+            type="password"
+            value={form.password}
+            onChange={(event) =>
+              setForm((previous) => ({ ...previous, password: event.target.value }))
+            }
+            placeholder={getFieldConfig(formConfig, "password")?.label || "New Password"}
+            className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
+            required
+          />
+        </label>
         <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
           <p>
             Strength: <span className="font-semibold text-slate-900">{strength.label}</span>
           </p>
           <p className="mt-1">{PASSWORD_RULES_TEXT}</p>
         </div>
-        <input
-          type="password"
-          value={form.confirmPassword}
-          onChange={(event) =>
-            setForm((previous) => ({ ...previous, confirmPassword: event.target.value }))
-          }
-          placeholder="Confirm Password"
-          className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
-          required
-        />
+        <label className="block space-y-1">
+          <span className="text-sm font-medium text-slate-700">
+            {getFieldConfig(formConfig, "confirm_password")?.label || "Confirm Password"}
+          </span>
+          <input
+            type="password"
+            value={form.confirmPassword}
+            onChange={(event) =>
+              setForm((previous) => ({ ...previous, confirmPassword: event.target.value }))
+            }
+            placeholder={getFieldConfig(formConfig, "confirm_password")?.label || "Confirm Password"}
+            className="h-12 w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-900"
+            required
+          />
+        </label>
         <button
           type="submit"
           disabled={loading}
           className="h-12 w-full rounded-xl bg-[#ead585] text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f] disabled:opacity-60"
         >
-          {loading ? "Resetting..." : "Reset Password"}
+          {loading
+            ? formConfig?.submittingLabel || "Resetting..."
+            : formConfig?.submitLabel || "Reset Password"}
         </button>
       </form>
 

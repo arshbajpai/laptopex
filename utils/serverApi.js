@@ -21,22 +21,6 @@ function isGetRequest(options = {}) {
   return method === "GET";
 }
 
-function shouldPreferLocalApiFallback(options = {}) {
-  if (!isGetRequest(options) || typeof window !== "undefined") {
-    return false;
-  }
-
-  const envBaseUrl = normalizeBaseUrl(
-    process.env.NEXT_PUBLIC_SITE_URL || process.env.SITE_URL,
-  );
-
-  if (!envBaseUrl) {
-    return true;
-  }
-
-  return /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(envBaseUrl);
-}
-
 function createLocalRouteRequest(endpoint, options = {}) {
   const requestUrl = `http://localhost:3000${endpoint}`;
   return new NextRequest(requestUrl, {
@@ -197,13 +181,6 @@ export async function fetchFromApi(path, options = {}) {
     ...options,
     cache: options?.cache || (method === "GET" ? "force-cache" : "no-store"),
   };
-
-  if (shouldPreferLocalApiFallback(options)) {
-    const fallbackPayload = await tryLocalApiFallback(endpoint, options);
-    if (fallbackPayload) {
-      return fallbackPayload;
-    }
-  }
 
   try {
     const response = await fetch(requestUrl, requestOptions);

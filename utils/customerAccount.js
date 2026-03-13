@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import User from "@/models/User";
 import { generateRandomPassword } from "@/utils/passwords";
+import { sendEmail as sendTransactionalEmail } from "@/utils/emailSender";
 
 function normalizeEmail(value) {
   return String(value || "").trim().toLowerCase();
@@ -11,11 +12,6 @@ function normalizeText(value) {
 }
 
 async function sendCustomerAccountEmail({ email, name, password }) {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
-    return { sent: false, reason: "RESEND_API_KEY not configured." };
-  }
-
   const fromEmail = process.env.ORDER_ACCOUNT_FROM_EMAIL || "no-reply@laptopex.com";
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   const text = [
@@ -30,29 +26,17 @@ async function sendCustomerAccountEmail({ email, name, password }) {
     "Please change your password after login.",
   ].join("\n");
 
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: fromEmail,
-      to: [email],
+  return sendTransactionalEmail(
+    {
+      to: email,
       subject: "Your LaptopEx account credentials",
       text,
-    }),
-  });
-
-  if (!response.ok) {
-    const body = await response.text();
-    return {
-      sent: false,
-      reason: `Email send failed (${response.status}): ${body}`,
-    };
-  }
-
-  return { sent: true };
+    },
+    {
+      fallbackFromEmail: fromEmail,
+      fallbackFromName: "LaptopEx",
+    },
+  );
 }
 
 export async function createCustomerAccountIfNeeded({ name, email, phone }) {
@@ -88,6 +72,7 @@ export async function createCustomerAccountIfNeeded({ name, email, phone }) {
     role: "buyer",
     status: "active",
     isActive: true,
+    emailVerifiedAt: new Date(),
   });
 
   const emailResult = await sendCustomerAccountEmail({

@@ -1,6 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  fetchFormConfiguration,
+  getDefaultFormConfiguration,
+} from "@/utils/formConfigurationClient";
 import { executeRecaptcha } from "@/utils/recaptchaClient";
 
 function normalizeText(value) {
@@ -52,6 +56,10 @@ function getStatusBadgeClass(status) {
   return "border-slate-200 bg-slate-100 text-slate-700";
 }
 
+function getFieldConfig(formConfig, key) {
+  return (formConfig?.fields || []).find((field) => field.key === key) || null;
+}
+
 const INITIAL_RAISE_FORM = {
   name: "",
   email: "",
@@ -77,10 +85,18 @@ const INITIAL_REPLY_FORM = {
 export default function SupportDeskClient({ supportSettings, supportPhone, supportEmail }) {
   const [activeTab, setActiveTab] = useState("raise");
   const [settings] = useState(supportSettings);
+  const [formConfigs, setFormConfigs] = useState(() => ({
+    raise: getDefaultFormConfiguration("support-ticket-form"),
+    track: getDefaultFormConfiguration("support-track-form"),
+    reply: getDefaultFormConfiguration("support-reply-form"),
+  }));
 
   const issueCategories = useMemo(() => {
     return Array.isArray(settings?.issueCategories) ? settings.issueCategories : [];
   }, [settings]);
+  const raiseConfig = formConfigs.raise;
+  const trackConfig = formConfigs.track;
+  const replyConfig = formConfigs.reply;
 
   const [raiseForm, setRaiseForm] = useState({
     ...INITIAL_RAISE_FORM,
@@ -102,6 +118,29 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
   const [submittingReply, setSubmittingReply] = useState(false);
   const [replyError, setReplyError] = useState("");
   const [replySuccess, setReplySuccess] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadConfigs() {
+      const [raise, track, reply] = await Promise.all([
+        fetchFormConfiguration("support-ticket-form"),
+        fetchFormConfiguration("support-track-form"),
+        fetchFormConfiguration("support-reply-form"),
+      ]);
+
+      if (!active) {
+        return;
+      }
+
+      setFormConfigs({ raise, track, reply });
+    }
+
+    loadConfigs();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function resetRaiseForm() {
     setRaiseForm({
@@ -147,7 +186,7 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
       setRaiseSuccess(
         ticket?.ticketNumber
           ? `Ticket ${ticket.ticketNumber} created successfully.`
-          : "Support ticket created successfully.",
+          : raiseConfig?.successMessage || "Support ticket created successfully.",
       );
 
       setTrackForm({
@@ -274,15 +313,18 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
 
         {activeTab === "raise" ? (
           <form onSubmit={handleRaiseTicket} className="space-y-4 p-4 sm:p-5">
-            <h2 className="text-xl font-semibold text-slate-900">Create Support Ticket</h2>
+            <h2 className="text-xl font-semibold text-slate-900">
+              {raiseConfig?.content?.heading || "Create Support Ticket"}
+            </h2>
             <p className="text-sm text-slate-600">
-              Share your issue and our support team will respond quickly with a ticket update.
+              {raiseConfig?.content?.description ||
+                "Share your issue and our support team will respond quickly with a ticket update."}
             </p>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1">
                 <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Full Name
+                  {getFieldConfig(raiseConfig, "name")?.label || "Full Name"}
                 </span>
                 <input
                   required
@@ -291,12 +333,12 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
                     setRaiseForm((previous) => ({ ...previous, name: event.target.value }))
                   }
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  placeholder="Enter full name"
+                  placeholder={getFieldConfig(raiseConfig, "name")?.placeholder || "Enter full name"}
                 />
               </label>
               <label className="space-y-1">
                 <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Email
+                  {getFieldConfig(raiseConfig, "email")?.label || "Email"}
                 </span>
                 <input
                   type="email"
@@ -306,12 +348,12 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
                     setRaiseForm((previous) => ({ ...previous, email: event.target.value }))
                   }
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  placeholder="name@company.com"
+                  placeholder={getFieldConfig(raiseConfig, "email")?.placeholder || "name@company.com"}
                 />
               </label>
               <label className="space-y-1">
                 <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Mobile Number
+                  {getFieldConfig(raiseConfig, "mobile")?.label || "Mobile Number"}
                 </span>
                 <input
                   required
@@ -320,12 +362,14 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
                     setRaiseForm((previous) => ({ ...previous, mobile: event.target.value }))
                   }
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  placeholder="10 digit mobile number"
+                  placeholder={
+                    getFieldConfig(raiseConfig, "mobile")?.placeholder || "10 digit mobile number"
+                  }
                 />
               </label>
               <label className="space-y-1">
                 <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Company (Optional)
+                  {getFieldConfig(raiseConfig, "company")?.label || "Company (Optional)"}
                 </span>
                 <input
                   value={raiseForm.company}
@@ -333,13 +377,15 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
                     setRaiseForm((previous) => ({ ...previous, company: event.target.value }))
                   }
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  placeholder="Company name"
+                  placeholder={getFieldConfig(raiseConfig, "company")?.placeholder || "Company name"}
                 />
               </label>
             </div>
 
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Subject</span>
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                {getFieldConfig(raiseConfig, "subject")?.label || "Subject"}
+              </span>
               <input
                 required
                 value={raiseForm.subject}
@@ -347,14 +393,17 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
                   setRaiseForm((previous) => ({ ...previous, subject: event.target.value }))
                 }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                placeholder="Briefly describe your issue"
+                placeholder={
+                  getFieldConfig(raiseConfig, "subject")?.placeholder ||
+                  "Briefly describe your issue"
+                }
               />
             </label>
 
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="space-y-1 sm:col-span-2">
                 <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Issue Category
+                  {getFieldConfig(raiseConfig, "issue_category")?.label || "Issue Category"}
                 </span>
                 <select
                   value={raiseForm.issueCategory}
@@ -372,7 +421,7 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
               </label>
               <label className="space-y-1">
                 <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Priority
+                  {getFieldConfig(raiseConfig, "priority")?.label || "Priority"}
                 </span>
                 <select
                   value={raiseForm.priority}
@@ -390,8 +439,8 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
             </div>
 
             <label className="space-y-1">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                Order Number (Optional)
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                {getFieldConfig(raiseConfig, "order_number")?.label || "Order Number (Optional)"}
               </span>
               <input
                 value={raiseForm.orderNumber}
@@ -399,13 +448,15 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
                   setRaiseForm((previous) => ({ ...previous, orderNumber: event.target.value }))
                 }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                placeholder="e.g. LEX-ORD-10291"
+                placeholder={
+                  getFieldConfig(raiseConfig, "order_number")?.placeholder || "e.g. LEX-ORD-10291"
+                }
               />
             </label>
 
             <label className="space-y-1">
               <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                Issue Description
+                {getFieldConfig(raiseConfig, "description")?.label || "Issue Description"}
               </span>
               <textarea
                 required
@@ -415,7 +466,10 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
                   setRaiseForm((previous) => ({ ...previous, description: event.target.value }))
                 }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                placeholder="Share complete issue details for faster resolution"
+                placeholder={
+                  getFieldConfig(raiseConfig, "description")?.placeholder ||
+                  "Share complete issue details for faster resolution"
+                }
               />
             </label>
 
@@ -455,12 +509,16 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
               disabled={submittingRaise}
               className="inline-flex h-11 items-center rounded-lg bg-[#ead585] px-5 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f] disabled:opacity-60"
             >
-              {submittingRaise ? "Submitting..." : "Submit Support Ticket"}
+              {submittingRaise
+                ? raiseConfig?.submittingLabel || "Submitting..."
+                : raiseConfig?.submitLabel || "Submit Support Ticket"}
             </button>
           </form>
         ) : (
           <div className="space-y-4 p-4 sm:p-5">
-            <h2 className="text-xl font-semibold text-slate-900">Track Existing Ticket</h2>
+            <h2 className="text-xl font-semibold text-slate-900">
+              {trackConfig?.content?.heading || "Track Existing Ticket"}
+            </h2>
             <form onSubmit={handleTrackTicket} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
               <input
                 required
@@ -469,7 +527,9 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
                   setTrackForm((previous) => ({ ...previous, ticketNumber: event.target.value }))
                 }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                placeholder="Ticket Number (e.g. LEX-2442)"
+                placeholder={
+                  getFieldConfig(trackConfig, "ticket_number")?.label || "Ticket Number (e.g. LEX-2442)"
+                }
               />
               <input
                 type="email"
@@ -477,14 +537,16 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
                 value={trackForm.email}
                 onChange={(event) => setTrackForm((previous) => ({ ...previous, email: event.target.value }))}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                placeholder="Registered email"
+                placeholder={getFieldConfig(trackConfig, "email")?.label || "Registered email"}
               />
               <button
                 type="submit"
                 disabled={trackingLoading}
                 className="inline-flex h-10 items-center justify-center rounded-lg bg-[#ead585] px-4 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f] disabled:opacity-60"
               >
-                {trackingLoading ? "Loading..." : "Track"}
+                {trackingLoading
+                  ? trackConfig?.submittingLabel || "Loading..."
+                  : trackConfig?.submitLabel || "Track"}
               </button>
             </form>
 
@@ -538,14 +600,16 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
                 </div>
 
                 <form onSubmit={handleReply} className="space-y-3 rounded-lg border border-slate-200 bg-white p-3">
-                  <p className="text-sm font-semibold text-slate-900">Post a Reply</p>
+                  <p className="text-sm font-semibold text-slate-900">
+                    {replyConfig?.content?.heading || "Post a Reply"}
+                  </p>
                   <input
                     value={replyForm.name}
                     onChange={(event) =>
                       setReplyForm((previous) => ({ ...previous, name: event.target.value }))
                     }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    placeholder="Your name"
+                    placeholder={getFieldConfig(replyConfig, "name")?.placeholder || "Your name"}
                   />
                   <textarea
                     required
@@ -555,7 +619,7 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
                       setReplyForm((previous) => ({ ...previous, message: event.target.value }))
                     }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    placeholder="Write your update..."
+                    placeholder={getFieldConfig(replyConfig, "message")?.placeholder || "Write your update..."}
                   />
                   <input
                     type="file"
@@ -582,7 +646,9 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
                     disabled={submittingReply}
                     className="inline-flex h-10 items-center rounded-lg bg-[#ead585] px-4 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f] disabled:opacity-60"
                   >
-                    {submittingReply ? "Sending..." : "Send Reply"}
+                    {submittingReply
+                      ? replyConfig?.submittingLabel || "Sending..."
+                      : replyConfig?.submitLabel || "Send Reply"}
                   </button>
                 </form>
               </div>

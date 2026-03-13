@@ -21,6 +21,7 @@ import {
 } from "@/utils/supportTicket";
 import { SUPPORT_TICKET_STATUS } from "@/models/SupportTicket";
 import { ROLE_IDS } from "@/config/user-access";
+import { sendSupportTicketCreatedEmails } from "@/utils/supportTicketEmail";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 
 const ALLOWED_STATUS_IN_PUBLIC_TRACK = new Set(SUPPORT_TICKET_STATUS);
@@ -315,6 +316,12 @@ export async function POST(request) {
         clientSource: "support-page",
       },
     });
+
+    try {
+      await sendSupportTicketCreatedEmails(created.toObject());
+    } catch {
+      // Do not block support ticket creation on email failures.
+    }
 
     return NextResponse.json({
       success: true,

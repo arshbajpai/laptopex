@@ -299,7 +299,7 @@ export async function generateMetadata() {
 export default async function ReviewsPage() {
   const [happyPayload, googlePayload] = await Promise.all([
     fetchFromApi("/api/instagram-feed?limit=36&offset=0"),
-    fetchFromApi("/api/google-reviews?limit=30"),
+    fetchFromApi("/api/google-reviews?limit=30&placement=reviews-page"),
   ]);
 
   const happyCustomers = normalizeHappyCustomers(happyPayload);

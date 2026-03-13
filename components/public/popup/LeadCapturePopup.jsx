@@ -447,6 +447,10 @@ export default function LeadCapturePopup() {
     const name = findFieldValueByPurpose(activeFields, fieldValues, "name");
     const phone = findFieldValueByPurpose(activeFields, fieldValues, "phone");
     const email = normalizeEmail(findFieldValueByPurpose(activeFields, fieldValues, "email"));
+    const subject =
+      findFieldValueByPurpose(activeFields, fieldValues, "subject") ||
+      normalizeText(formConfig?.content?.formHeading) ||
+      "Lead Capture Popup";
     const message =
       findFieldValueByPurpose(activeFields, fieldValues, "message") ||
       "Lead captured from standard popup.";
@@ -457,7 +461,7 @@ export default function LeadCapturePopup() {
     }
 
     const customFields = activeFields
-      .filter((field) => !["name", "phone", "email", "message"].includes(field.purpose))
+      .filter((field) => !["name", "phone", "email", "message", "subject"].includes(field.purpose))
       .map((field) => ({
         key: field.key,
         label: field.label,
@@ -477,9 +481,10 @@ export default function LeadCapturePopup() {
           name,
           phone,
           email,
-          subject: normalizeText(formConfig?.content?.formHeading) || "Lead Capture Popup",
+          subject,
           message,
           source: normalizeText(formConfig?.source) || "lead-popup",
+          formKey: normalizeText(formConfig?.key) || POPUP_FORM_KEY,
           rfid: ensureRfidCookie(),
           page_url: typeof window !== "undefined" ? window.location.href : "",
           timestamp: new Date().toISOString(),

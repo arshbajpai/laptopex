@@ -583,14 +583,14 @@ export default async function CategoryPage({
                   >
                     <Link href={productHref} className="block">
                       {primaryImage ? (
-                        <div className="relative mx-auto h-[238px] w-full max-w-[278px] overflow-hidden rounded-[6px] bg-white sm:h-[212px] sm:max-w-[252px]">
+                        <div className="relative mx-auto h-[244px] w-full max-w-[292px] overflow-hidden rounded-[6px] bg-white sm:h-[196px] sm:max-w-[252px]">
                           <Image
                             src={primaryImage}
                             alt={product.title}
                             fill
-                            sizes="(max-width: 640px) 278px, 252px"
+                            sizes="(max-width: 640px) 292px, 252px"
                             unoptimized
-                            className={`absolute inset-0 h-full w-full object-contain transition-all duration-300 scale-[1.12] sm:scale-100 ${
+                            className={`absolute inset-0 h-full w-full object-contain object-bottom transition-all duration-300 scale-[1.18] translate-y-2 sm:translate-y-2 sm:scale-[1.08] lg:translate-y-3 lg:scale-[1.12] ${
                               hasHoverImage ? "group-hover:opacity-0" : ""
                             }`}
                           />
@@ -599,18 +599,18 @@ export default async function CategoryPage({
                               src={secondaryImage}
                               alt={`${product.title} alternate image`}
                               fill
-                              sizes="(max-width: 640px) 278px, 252px"
+                              sizes="(max-width: 640px) 292px, 252px"
                               unoptimized
-                              className="absolute inset-0 h-full w-full object-contain opacity-0 transition-all duration-300 group-hover:opacity-100 scale-[1.12] sm:scale-100"
+                              className="absolute inset-0 h-full w-full object-contain object-bottom opacity-0 transition-all duration-300 group-hover:opacity-100 scale-[1.18] translate-y-2 sm:translate-y-2 sm:scale-[1.08] lg:translate-y-3 lg:scale-[1.12]"
                             />
                           ) : null}
                         </div>
                       ) : (
-                        <div className="mx-auto h-[238px] w-full max-w-[278px] rounded bg-slate-100 sm:h-[212px] sm:max-w-[252px]" />
+                        <div className="mx-auto h-[244px] w-full max-w-[292px] rounded bg-slate-100 sm:h-[196px] sm:max-w-[252px]" />
                       )}
                     </Link>
 
-                    <div className="mt-4 inline-flex items-center justify-center rounded-md border border-[#ff8b2b] px-3 py-1 text-[14px] font-semibold text-[#ff7f00] md:text-[15px]">
+                    <div className="mt-2.5 inline-flex items-center justify-center rounded-md border border-[#ff8b2b] px-3 py-1 text-[14px] font-semibold text-[#ff7f00] md:mt-3 md:text-[15px]">
                       <span className="mr-2 text-[13px] text-[#4aa3ff]">&#128737;</span>
                       {resolvedWarrantyLabel}
                     </div>

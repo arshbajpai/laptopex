@@ -33,7 +33,9 @@ export const ADMIN_PERMISSION_CATALOG = [
     section: "Modules",
     items: [
       { key: "module.happy_customers", label: "#HappyCustomers" },
+      { key: "module.google_reviews", label: "Google Reviews" },
       { key: "module.checkout_payments", label: "Checkout & Payments" },
+      { key: "module.smtp_settings", label: "SMTP Settings" },
       { key: "module.media_library", label: "Media Library" },
     ],
   },
@@ -261,4 +263,3 @@ export function canUserViewPermission(userPermissions, permissionKey) {
   const tokens = Array.isArray(userPermissions) ? userPermissions : [];
   return tokens.includes(`${normalized}:view`) || tokens.includes(`${normalized}:edit`);
 }
-

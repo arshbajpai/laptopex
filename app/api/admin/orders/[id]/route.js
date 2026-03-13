@@ -3,6 +3,10 @@ import connectToDatabase from "@/lib/mongodb";
 import Order from "@/models/Order";
 import { ORDER_STATUS, PAYMENT_STATUS } from "@/config/model-constants";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
+import {
+  sendOrderStatusUpdateEmail,
+  sendPaymentStatusUpdateEmail,
+} from "@/utils/orderNotificationEmail";
 import { isValidObjectId } from "@/utils/productPayload";
 
 function getOrderId(params) {
@@ -136,14 +140,32 @@ export async function PUT(request, { params }) {
     }
 
     await connectToDatabase();
-
-    const order = await Order.findByIdAndUpdate(id, { $set: update }, { returnDocument: "after" }).lean();
-
-    if (!order) {
+    const existingOrder = await Order.findById(id).lean();
+    if (!existingOrder) {
       return NextResponse.json(
         { success: false, message: "Order not found." },
         { status: 404 },
       );
+    }
+
+    const order = await Order.findByIdAndUpdate(id, { $set: update }, { returnDocument: "after" }).lean();
+    const paymentStatusChanged =
+      update.paymentStatus !== undefined && update.paymentStatus !== existingOrder.paymentStatus;
+    const orderStatusChanged =
+      update.orderStatus !== undefined && update.orderStatus !== existingOrder.orderStatus;
+    const logisticsChanged =
+      update.trackingId !== undefined ||
+      update.courierName !== undefined;
+
+    try {
+      if (paymentStatusChanged) {
+        await sendPaymentStatusUpdateEmail(order);
+      }
+      if (orderStatusChanged || logisticsChanged) {
+        await sendOrderStatusUpdateEmail(order);
+      }
+    } catch {
+      // Do not block admin order updates on email failures.
     }
 
     return NextResponse.json({

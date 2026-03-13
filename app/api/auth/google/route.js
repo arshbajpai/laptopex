@@ -135,6 +135,7 @@ export async function POST(request) {
             googleId: googleProfile.googleId,
             profilePicture: googleProfile.picture,
             loginType: "google",
+            emailVerifiedAt: user.emailVerifiedAt || new Date(),
             lastLoginAt: new Date(),
           },
         },
@@ -143,6 +144,7 @@ export async function POST(request) {
       user.googleId = googleProfile.googleId;
       user.profilePicture = googleProfile.picture;
       user.loginType = "google";
+      user.emailVerifiedAt = user.emailVerifiedAt || new Date();
       user.lastLoginAt = new Date();
     } else {
       isNewUser = true;
@@ -159,6 +161,7 @@ export async function POST(request) {
         googleId: googleProfile.googleId,
         profilePicture: googleProfile.picture,
         loginType: "google",
+        emailVerifiedAt: new Date(),
         lastLoginAt: new Date(),
       });
 

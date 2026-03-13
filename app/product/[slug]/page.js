@@ -10,6 +10,7 @@ import connectToDatabase from "@/lib/mongodb";
 import Product from "@/models/Product";
 import Settings from "@/models/Settings";
 import Review from "@/models/Review";
+import { getProductDetailCacheTag } from "@/utils/cacheTags";
 
 export const dynamic = "force-static";
 
@@ -28,7 +29,9 @@ const FALLBACK_ORGANIZATION = {
 };
 
 const getProductBySlug = cache(async (slug) => {
-  const response = await fetchFromApi(`/api/products/${encodeURIComponent(slug)}`);
+  const response = await fetchFromApi(`/api/products/${encodeURIComponent(slug)}`, {
+    next: { tags: [getProductDetailCacheTag(slug)] },
+  });
 
   if (!response?.success || !response?.product) {
     return null;
@@ -426,7 +429,7 @@ function buildProductStructuredDataGraph(product, context = {}) {
     pathname: `/product/${product?.slug || ""}`,
   });
   const productGroupId = `${productUrl}#productgroup`;
-  const description = stripHtml(product?.shortDescription || product?.description || "");
+  const description = stripHtml(product?.shortDescription || "");
   const imageUrls = buildImageUrls(product);
   const brandName = buildBrandName(product);
   const categoryBase = Array.isArray(product?.breadcrumbCategories)

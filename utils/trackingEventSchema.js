@@ -8,6 +8,7 @@ const ALLOWED_EVENT_TYPES = new Set([
   "scroll",
   "add_to_cart",
   "buy_click",
+  "video_call_click",
   "checkout",
   "product_view",
   "category_view",

@@ -190,7 +190,6 @@ const productSchema = new mongoose.Schema(
       showOnProductPage: { type: Boolean, default: false },
       content: { type: String, trim: true, default: "" },
     },
-    description: { type: String, default: "" },
     usp: {
       showOnProductPage: { type: Boolean, default: true },
       title: {
@@ -615,4 +614,26 @@ productSchema.index({ categoryIds: 1, featured: 1 });
 productSchema.index({ "filterAttributeIndex.code": 1, "filterAttributeIndex.values": 1 });
 productSchema.index({ tagSlugs: 1, featured: 1 });
 
-export default mongoose.models.Product || mongoose.model("Product", productSchema);
+function shouldRebuildProductModel(model) {
+  if (!model?.schema) {
+    return true;
+  }
+
+  return Boolean(model.schema.path("description"));
+}
+
+let ProductModel = mongoose.models.Product;
+
+// In local dev, Next hot reload can keep an older compiled model alive.
+// Rebuild when removed legacy fields like `description` are still present.
+if (shouldRebuildProductModel(ProductModel)) {
+  if (mongoose.models.Product) {
+    delete mongoose.models.Product;
+  }
+  if (mongoose.connection?.models?.Product) {
+    delete mongoose.connection.models.Product;
+  }
+  ProductModel = mongoose.model("Product", productSchema);
+}
+
+export default ProductModel;

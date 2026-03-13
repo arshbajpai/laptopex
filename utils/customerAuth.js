@@ -34,6 +34,7 @@ export function toPublicCustomer(userDoc) {
     phone: normalizeUserPhone(userDoc.phone),
     profilePicture: String(userDoc.profilePicture || "").trim(),
     loginType: String(userDoc.loginType || "password"),
+    emailVerified: Boolean(userDoc.emailVerifiedAt),
     lastLoginAt: userDoc.lastLoginAt ? new Date(userDoc.lastLoginAt).toISOString() : "",
   };
 }
@@ -102,7 +103,7 @@ export async function getCustomerFromRequest(request) {
 
   await connectToDatabase();
   const user = await User.findById(decoded.id)
-    .select("_id name email phone profilePicture loginType lastLoginAt role status isActive")
+    .select("_id name email phone profilePicture loginType emailVerifiedAt lastLoginAt role status isActive")
     .lean();
 
   if (!user || !isBuyerRole(user.role) || user.status === "inactive" || user.isActive === false) {

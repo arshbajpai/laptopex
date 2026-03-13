@@ -113,10 +113,17 @@ export async function POST(request) {
     }
 
     const phone = normalizePhone(assignment?.phone) || DEFAULT_WHATSAPP_PHONE;
-    return NextResponse.json({ success: true, phone }, { status: 200 });
+    return NextResponse.json(
+      {
+        success: true,
+        phone,
+        assignedUserName: normalizeText(assignment?.assignedUserName),
+      },
+      { status: 200 },
+    );
   } catch {
     return NextResponse.json(
-      { success: true, phone: DEFAULT_WHATSAPP_PHONE },
+      { success: true, phone: DEFAULT_WHATSAPP_PHONE, assignedUserName: "" },
       { status: 200 },
     );
   }

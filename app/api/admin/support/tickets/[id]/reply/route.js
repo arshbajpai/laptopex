@@ -15,6 +15,7 @@ import {
   serializeSupportTicket,
   toObjectId,
 } from "@/utils/supportTicket";
+import { sendSupportAgentReplyClientEmail } from "@/utils/supportTicketEmail";
 
 const SUPPORT_UPLOAD_FOLDER = "support/replies";
 
@@ -161,6 +162,12 @@ export async function POST(request, { params }) {
     ticket.unreadForAgent = false;
 
     await ticket.save();
+
+    try {
+      await sendSupportAgentReplyClientEmail(ticket.toObject(), message);
+    } catch {
+      // Do not block admin reply flow on email failures.
+    }
 
     return NextResponse.json({
       success: true,

@@ -14,6 +14,7 @@ import {
 import { sanitizeDynamicProductAttributes } from "@/utils/productAttributeSanitizer";
 import { getProductStaticPaths } from "@/utils/publicStaticPaths";
 import { revalidateAndWarmStaticPaths } from "@/utils/staticRevalidation";
+import { getProductDetailCacheTag } from "@/utils/cacheTags";
 
 function resolveAllowedAttributeCodes(attributeSetDoc, activeAttributes = []) {
   const selectedIds = Array.isArray(attributeSetDoc?.attributes)
@@ -142,6 +143,7 @@ export async function PUT(request, { params }) {
     }
 
     const previousStaticPaths = await getProductStaticPathSet(product.toObject());
+    const previousSlug = String(product.slug || "").trim();
     if (payloadResult.value.categoryId || Array.isArray(payloadResult.value.categoryIds)) {
       const payloadCategoryIds = Array.isArray(payloadResult.value.categoryIds)
         ? payloadResult.value.categoryIds
@@ -234,6 +236,7 @@ export async function PUT(request, { params }) {
     await product.save();
     await revalidateAndWarmStaticPaths(request, {
       paths: [...previousStaticPaths, ...(await getProductStaticPathSet(product.toObject()))],
+      tags: [getProductDetailCacheTag(previousSlug), getProductDetailCacheTag(product.slug)],
       warm: false,
     });
 
@@ -305,6 +308,7 @@ export async function DELETE(request, { params }) {
     }
 
     const previousStaticPaths = await getProductStaticPathSet(product.toObject());
+    const previousSlug = String(product.slug || "").trim();
     let createdRedirect = null;
     if (redirectConfig?.createRedirect === true && product?.slug) {
       const oldUrl = `/product/${product.slug}`;
@@ -361,6 +365,7 @@ export async function DELETE(request, { params }) {
     }
     await revalidateAndWarmStaticPaths(request, {
       paths: previousStaticPaths,
+      tags: [getProductDetailCacheTag(previousSlug)],
       warm: false,
     });
 

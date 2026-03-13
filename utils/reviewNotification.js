@@ -1,5 +1,6 @@
 import User from "@/models/User";
 import { ADMIN_ROLE_IDS } from "@/config/user-access";
+import { sendEmail as sendTransactionalEmail } from "@/utils/emailSender";
 
 function normalizeEmailList(input) {
   return String(input || "")
@@ -29,12 +30,7 @@ async function getAdminRecipients() {
 }
 
 export async function notifyAdminsForNewReview({ product, review }) {
-  const apiKey = process.env.RESEND_API_KEY;
   const fromEmail = process.env.REVIEW_FROM_EMAIL || "no-reply@laptopex.com";
-  if (!apiKey) {
-    return { sent: false, reason: "RESEND_API_KEY not configured." };
-  }
-
   const recipients = await getAdminRecipients();
   if (!recipients.length) {
     return { sent: false, reason: "No admin recipients configured." };
@@ -57,27 +53,21 @@ export async function notifyAdminsForNewReview({ product, review }) {
     lines.push("", "Comment:", String(review.comment));
   }
 
-  const payload = {
-    from: fromEmail,
-    to: recipients,
-    subject: `New pending review: ${productTitle}`,
-    text: lines.join("\n"),
-  };
-
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
+  const result = await sendTransactionalEmail(
+    {
+      to: recipients,
+      subject: `New pending review: ${productTitle}`,
+      text: lines.join("\n"),
     },
-    body: JSON.stringify(payload),
-  });
+    {
+      fallbackFromEmail: fromEmail,
+      fallbackFromName: "LaptopEx",
+    },
+  );
 
-  if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Resend notification failed (${response.status}): ${body}`);
+  if (!result?.sent) {
+    throw new Error(result?.reason || "Review notification email failed.");
   }
 
-  return { sent: true };
+  return result;
 }
-

@@ -1188,14 +1188,6 @@ export function buildProductPayload(body, { partial = false } = {}) {
     payload.priceSeoDescription = result.value;
   }
 
-  if (body.description !== undefined) {
-    const result = normalizeStringField(body.description, "description");
-    if (result.error) {
-      return result;
-    }
-    payload.description = result.value;
-  }
-
   if (body.usp !== undefined) {
     const result = normalizeUsp(body.usp);
     if (result.error) {

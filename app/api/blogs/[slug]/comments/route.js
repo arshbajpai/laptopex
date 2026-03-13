@@ -6,6 +6,7 @@ import sanitizeHtml from "@/utils/sanitizeHtml";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
+import { getFormConfigurationByKey } from "@/utils/formConfigurationServer";
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 20;
@@ -239,10 +240,13 @@ export async function POST(request, { params }) {
       ipAddress: ip,
     });
 
+    const formConfig = await getFormConfigurationByKey("blog-comment-form");
+
     return NextResponse.json(
       {
         success: true,
-        message: "Your comment is awaiting moderation.",
+        message:
+          normalizeText(formConfig?.successMessage) || "Your comment is awaiting moderation.",
       },
       { status: 201 },
     );

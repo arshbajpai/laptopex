@@ -214,27 +214,6 @@ export default function AdminCommonModulesPage() {
     return { url: data.file.url };
   }
 
-  async function handleGoogleLogoUpload(event) {
-    const file = event.target.files?.[0];
-    if (!file) {
-      return;
-    }
-
-    setUploadingKey("google-logo");
-    setError("");
-    setSuccessMessage("");
-
-    const result = await uploadImage(file, "home-modules");
-    if (result.error) {
-      setError(result.error);
-    } else {
-      setForm((previous) => ({ ...previous, googleReviewsLogoUrl: result.url }));
-    }
-
-    setUploadingKey("");
-    event.target.value = "";
-  }
-
   async function handleBrandImageUpload(itemId, event) {
     const file = event.target.files?.[0];
     if (!file) {
@@ -599,60 +578,16 @@ export default function AdminCommonModulesPage() {
 
           <section className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
             <h2 className="text-sm font-semibold text-slate-900">Google Reviews</h2>
-            <div className="grid gap-3 md:grid-cols-2">
-              <input
-                type="text"
-                value={form.googleReviewsLogoUrl}
-                onChange={(event) =>
-                  setForm((previous) => ({ ...previous, googleReviewsLogoUrl: event.target.value }))
-                }
-                placeholder="Google reviews logo URL"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
-              />
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleGoogleLogoUpload}
-                disabled={uploadingKey === "google-logo"}
-                className="block cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
-              />
-              <textarea
-                rows={2}
-                value={form.googleReviewsSubtitle}
-                onChange={(event) =>
-                  setForm((previous) => ({ ...previous, googleReviewsSubtitle: event.target.value }))
-                }
-                placeholder="Google reviews subtitle text"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 md:col-span-2"
-              />
-              <input
-                type="text"
-                value={form.googleReviewsSourceUrl}
-                onChange={(event) =>
-                  setForm((previous) => ({ ...previous, googleReviewsSourceUrl: event.target.value }))
-                }
-                placeholder="Source URL for reviews scraping (optional)"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
-              />
-              <input
-                type="text"
-                value={form.googleReviewsWriteReviewUrl}
-                onChange={(event) =>
-                  setForm((previous) => ({
-                    ...previous,
-                    googleReviewsWriteReviewUrl: event.target.value,
-                  }))
-                }
-                placeholder="Write review URL override (optional)"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
-              />
-              <div className="md:col-span-2">
-                <ImagePreview
-                  src={form.googleReviewsLogoUrl}
-                  alt="Google reviews logo preview"
-                  label="Google Reviews Logo Preview"
-                />
-              </div>
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-4 text-sm text-slate-600">
+              Google Reviews sync, visibility selection, logo, subtitle, and live Google API
+              connection are now managed from the dedicated{" "}
+              <a
+                href="/admin/modules/google-reviews"
+                className="font-semibold text-slate-900 underline underline-offset-2"
+              >
+                Module: Google Reviews
+              </a>
+              .
             </div>
           </section>
 

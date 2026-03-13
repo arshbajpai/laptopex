@@ -22,6 +22,7 @@ const ALLOWED_EVENT_TYPES = new Set([
   "checkout_view",
   "add_to_cart",
   "buy_click",
+  "video_call_click",
   "whatsapp_click",
   "form_submit",
   "order_created",

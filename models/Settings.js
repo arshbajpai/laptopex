@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { DEFAULT_SMTP_SETTINGS } from "@/config/smtp-settings-defaults";
 
 const headerMenuChildSchema = new mongoose.Schema(
   {
@@ -156,6 +157,17 @@ const settingsSchema = new mongoose.Schema(
     sharedGoogleReviewsSubtitle: { type: String, trim: true, default: "" },
     sharedGoogleReviewsSourceUrl: { type: String, trim: true, default: "" },
     sharedGoogleReviewsWriteReviewUrl: { type: String, trim: true, default: "" },
+    googleReviewsPlaceId: { type: String, trim: true, default: "" },
+    googleReviewsApiKey: { type: String, trim: true, default: "" },
+    googleReviewsAutoSyncEnabled: { type: Boolean, default: true },
+    googleReviewsSyncIntervalHours: { type: Number, min: 1, max: 168, default: 12 },
+    googleReviewsLastSyncedAt: { type: Date, default: null },
+    googleReviewsLastSyncStatus: { type: String, trim: true, default: "" },
+    googleReviewsLastSyncMessage: { type: String, trim: true, default: "" },
+    googleReviewsPageName: { type: String, trim: true, default: "" },
+    googleReviewsPageMapsUrl: { type: String, trim: true, default: "" },
+    googleReviewsPageRatingScore: { type: String, trim: true, default: "" },
+    googleReviewsPageRatingCount: { type: String, trim: true, default: "" },
     sharedBusinessTitlePrefix: { type: String, trim: true, default: "" },
     sharedBusinessTitleHighlight: { type: String, trim: true, default: "" },
     sharedBusinessFeatures: { type: [businessFeatureSchema], default: [] },
@@ -173,6 +185,25 @@ const settingsSchema = new mongoose.Schema(
     checkoutPhonePeSaltKey: { type: String, trim: true, default: "" },
     checkoutPhonePeSaltIndex: { type: String, trim: true, default: "1" },
     checkoutPhonePeEnvironment: { type: String, trim: true, default: "PRODUCTION" },
+    smtpEnabled: { type: Boolean, default: false },
+    smtpHost: { type: String, trim: true, default: DEFAULT_SMTP_SETTINGS.host },
+    smtpPort: { type: Number, min: 1, max: 65535, default: DEFAULT_SMTP_SETTINGS.port },
+    smtpSecure: { type: Boolean, default: DEFAULT_SMTP_SETTINGS.secure },
+    smtpUsername: { type: String, trim: true, default: "" },
+    smtpPassword: { type: String, trim: true, default: "" },
+    smtpFromName: { type: String, trim: true, default: DEFAULT_SMTP_SETTINGS.fromName },
+    smtpFromEmail: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: DEFAULT_SMTP_SETTINGS.fromEmail,
+    },
+    smtpReplyToEmail: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: DEFAULT_SMTP_SETTINGS.replyToEmail,
+    },
     popupEnabled: { type: Boolean, default: false },
     popupDelaySeconds: { type: Number, min: 0, max: 120, default: 5 },
     popupAutoCloseSeconds: { type: Number, min: 0, max: 300, default: 0 },
@@ -217,4 +248,26 @@ const settingsSchema = new mongoose.Schema(
   },
 );
 
-export default mongoose.models.Settings || mongoose.model("Settings", settingsSchema);
+function shouldRebuildSettingsModel(model) {
+  if (!model?.schema) {
+    return true;
+  }
+
+  return !model.schema.path("smtpHost") || !model.schema.path("googleReviewsPlaceId");
+}
+
+let SettingsModel = mongoose.models.Settings;
+
+// In local dev, Next hot reload can keep an older compiled model alive even after the schema adds new fields.
+// Rebuilding the model here prevents silent drops when saving newly introduced settings paths like SMTP.
+if (shouldRebuildSettingsModel(SettingsModel)) {
+  if (mongoose.models.Settings) {
+    delete mongoose.models.Settings;
+  }
+  if (mongoose.connection?.models?.Settings) {
+    delete mongoose.connection.models.Settings;
+  }
+  SettingsModel = mongoose.model("Settings", settingsSchema);
+}
+
+export default SettingsModel;

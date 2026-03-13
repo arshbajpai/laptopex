@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { cache } from "react";
 import sanitizeHtml from "@/utils/sanitizeHtml";
 import { resolveCanonicalUrl } from "@/utils/seo";
 import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
@@ -71,7 +72,7 @@ function normalizeText(value) {
   return String(value || "").trim();
 }
 
-async function getBlogSchemaSettings() {
+const getBlogSchemaSettings = cache(async () => {
   try {
     await connectToDatabase();
     const settings = await Settings.findOne({})
@@ -82,9 +83,9 @@ async function getBlogSchemaSettings() {
   } catch {
     return null;
   }
-}
+});
 
-export async function getBlogBySlug(slug) {
+export const getBlogBySlug = cache(async (slug) => {
   const response = await fetchFromApi(`/api/blogs/${encodeURIComponent(slug)}`);
   if (!response?.success || !response?.blog) {
     return null;
@@ -94,7 +95,10 @@ export async function getBlogBySlug(slug) {
     blog: response.blog,
     relatedBlogs: Array.isArray(response.relatedBlogs) ? response.relatedBlogs : [],
   };
-}
+});
+
+const getBlogListingSeed = cache(async () => fetchFromApi("/api/blogs?limit=1&page=1"));
+const getSharedModulesPayload = cache(async () => fetchFromApi("/api/settings/shared-modules"));
 
 async function getApprovedCommentsBySlug(slug, page = 1) {
   const safePage = parseCommentPage(page);
@@ -139,9 +143,9 @@ export default async function BlogDetailRenderer({ slug, searchParams }) {
 
   const commentPage = parseCommentPage(getQueryValue(searchParams, "commentPage"));
   const [categoryResponse, commentsPayload, sharedModulesResponse, schemaSettings] = await Promise.all([
-    fetchFromApi("/api/blogs?limit=1&page=1"),
+    getBlogListingSeed(),
     getApprovedCommentsBySlug(resolved.blog.slug, commentPage),
-    fetchFromApi("/api/settings/shared-modules"),
+    getSharedModulesPayload(),
     getBlogSchemaSettings(),
   ]);
   const categories = Array.isArray(categoryResponse?.categories) ? categoryResponse.categories : [];

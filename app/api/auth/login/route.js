@@ -11,6 +11,7 @@ import { isBuyerRole } from "@/config/user-access";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
+import { isCustomerEmailVerified } from "@/utils/customerEmailVerification";
 
 function normalizeEmail(value) {
   return String(value || "")
@@ -69,6 +70,18 @@ export async function POST(request) {
       return NextResponse.json(
         { success: false, message: "Email not found." },
         { status: 404 },
+      );
+    }
+
+    if (user.loginType === "password" && !isCustomerEmailVerified(user)) {
+      return NextResponse.json(
+        {
+          success: false,
+          verificationRequired: true,
+          email: user.email,
+          message: "Please verify your email address before logging in.",
+        },
+        { status: 403 },
       );
     }
 

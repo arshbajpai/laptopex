@@ -1,41 +1,41 @@
+import { sendEmail as sendTransactionalEmail } from "@/utils/emailSender";
+import {
+  buildFieldRowsHtml,
+  buildFieldRowsText,
+  sendConfiguredEmailTemplate,
+} from "@/utils/configuredEmailTemplates";
+import { getFormConfigurationByKey } from "@/utils/formConfigurationServer";
+import { CUSTOMER_EMAIL_VERIFICATION_OTP_MINUTES } from "@/utils/customerEmailVerification";
+
 const DEFAULT_FROM_EMAIL = "no-reply@laptopex.com";
+
+function normalizeText(value) {
+  return String(value || "").trim();
+}
 
 function getSiteUrl() {
   return process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 }
 
-async function sendEmail({ to, subject, text, html }) {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
-    return { sent: false, reason: "RESEND_API_KEY not configured." };
-  }
+function getLoginUrl() {
+  return `${getSiteUrl()}/my-account`;
+}
 
-  const fromEmail = process.env.ORDER_ACCOUNT_FROM_EMAIL || DEFAULT_FROM_EMAIL;
+function buildAuthFieldContext({ name, email }) {
+  const entries = [
+    { label: "Name", value: safeValue(name, "Customer") },
+    { label: "Email", value: safeValue(email, "") },
+  ].filter((item) => item.value);
 
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: fromEmail,
-      to: [to],
-      subject,
-      text,
-      html,
-    }),
-  });
+  return {
+    all_fields_html: buildFieldRowsHtml(entries),
+    all_fields_text: buildFieldRowsText(entries),
+  };
+}
 
-  if (!response.ok) {
-    const body = await response.text();
-    return {
-      sent: false,
-      reason: `Email send failed (${response.status}): ${body}`,
-    };
-  }
-
-  return { sent: true };
+function safeValue(value, fallback = "") {
+  const text = normalizeText(value);
+  return text || fallback;
 }
 
 export async function sendGoogleWelcomeEmail({ email, name }) {
@@ -64,49 +64,119 @@ export async function sendGoogleWelcomeEmail({ email, name }) {
     </div>
   `;
 
-  return sendEmail({
+  return sendTransactionalEmail(
+    {
+      to: safeEmail,
+      subject: "Your LaptopEx account is ready",
+      text,
+      html,
+    },
+    {
+      fallbackFromEmail: process.env.ORDER_ACCOUNT_FROM_EMAIL || DEFAULT_FROM_EMAIL,
+      fallbackFromName: "LaptopEx",
+    },
+  );
+}
+
+export async function sendRegistrationVerificationOtpEmail({ email, name, otp }) {
+  const safeEmail = normalizeText(email).toLowerCase();
+  const safeOtp = normalizeText(otp);
+  if (!safeEmail || !safeOtp) {
+    return { sent: false, reason: "Email or verification OTP missing." };
+  }
+
+  const formConfig = await getFormConfigurationByKey("register-form");
+  const context = {
+    name: safeValue(name, "Customer"),
+    email: safeEmail,
+    login_url: getLoginUrl(),
+    site_url: getSiteUrl(),
+    verification_otp: safeOtp,
+    verification_otp_expiry_minutes: String(CUSTOMER_EMAIL_VERIFICATION_OTP_MINUTES),
+    ...buildAuthFieldContext({ name, email }),
+  };
+
+  return sendConfiguredEmailTemplate({
+    formConfig,
+    templateKey: "verification_otp",
+    context,
     to: safeEmail,
-    subject: "Your LaptopEx account is ready",
-    text,
-    html,
+    fallbackFromName: "LaptopEx",
+  });
+}
+
+export async function sendRegistrationWelcomeEmail({ email, name }) {
+  const safeEmail = normalizeText(email).toLowerCase();
+  if (!safeEmail) {
+    return { sent: false, reason: "Email missing." };
+  }
+
+  const formConfig = await getFormConfigurationByKey("register-form");
+  const context = {
+    name: safeValue(name, "Customer"),
+    email: safeEmail,
+    login_url: getLoginUrl(),
+    site_url: getSiteUrl(),
+    ...buildAuthFieldContext({ name, email }),
+  };
+
+  return sendConfiguredEmailTemplate({
+    formConfig,
+    templateKey: "welcome",
+    context,
+    to: safeEmail,
+    fallbackFromName: "LaptopEx",
   });
 }
 
 export async function sendPasswordResetEmail({ email, name, token }) {
-  const safeName = String(name || "").trim() || "Customer";
-  const safeEmail = String(email || "").trim().toLowerCase();
-  const safeToken = String(token || "").trim();
+  const safeName = safeValue(name, "Customer");
+  const safeEmail = normalizeText(email).toLowerCase();
+  const safeToken = normalizeText(token);
   if (!safeEmail || !safeToken) {
     return { sent: false, reason: "Email or token missing." };
   }
 
   const resetUrl = `${getSiteUrl()}/reset-password?token=${encodeURIComponent(safeToken)}`;
-  const text = [
-    `Hi ${safeName},`,
-    "",
-    "We received a request to reset your LaptopEx password.",
-    `Reset link: ${resetUrl}`,
-    "",
-    "This link will expire in 30 minutes.",
-  ].join("\n");
-  const html = `
-    <div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a">
-      <p>Hi ${safeName},</p>
-      <p>We received a request to reset your LaptopEx password.</p>
-      <p>
-        <a href="${resetUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#0b3c5d;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">
-          Reset Password
-        </a>
-      </p>
-      <p style="font-size:12px;color:#475569">This link will expire in 30 minutes.</p>
-    </div>
-  `;
+  const formConfig = await getFormConfigurationByKey("forgot-password-form");
+  const context = {
+    name: safeName,
+    email: safeEmail,
+    reset_link: resetUrl,
+    login_url: getLoginUrl(),
+    site_url: getSiteUrl(),
+    ...buildAuthFieldContext({ name: safeName, email: safeEmail }),
+  };
 
-  return sendEmail({
+  return sendConfiguredEmailTemplate({
+    formConfig,
+    templateKey: "reset_request",
+    context,
     to: safeEmail,
-    subject: "Reset your LaptopEx password",
-    text,
-    html,
+    fallbackFromName: "LaptopEx",
   });
 }
 
+export async function sendPasswordResetSuccessEmail({ email, name }) {
+  const safeEmail = normalizeText(email).toLowerCase();
+  if (!safeEmail) {
+    return { sent: false, reason: "Email missing." };
+  }
+
+  const formConfig = await getFormConfigurationByKey("reset-password-form");
+  const context = {
+    name: safeValue(name, "Customer"),
+    email: safeEmail,
+    login_url: getLoginUrl(),
+    site_url: getSiteUrl(),
+    ...buildAuthFieldContext({ name, email }),
+  };
+
+  return sendConfiguredEmailTemplate({
+    formConfig,
+    templateKey: "reset_success",
+    context,
+    to: safeEmail,
+    fallbackFromName: "LaptopEx",
+  });
+}

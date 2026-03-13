@@ -47,6 +47,7 @@ function buildEventLabel(event) {
   if (type === "product_view") return "Product View";
   if (type === "category_view") return "Category View";
   if (type === "city_page_view") return "City Page View";
+  if (type === "video_call_click") return "Video Call Click";
   if (type === "whatsapp_click") return "WhatsApp Click";
   if (type === "form_submit") return "Form Submit";
   if (type === "add_to_cart") return "Add to Cart";

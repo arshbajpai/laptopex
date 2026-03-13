@@ -183,6 +183,7 @@ export default function QuoteLeadForm({
           message,
           subject: subjectValue,
           source: normalizeText(config?.source) || normalizeText(source) || "quote-form",
+          formKey: normalizeText(config?.key) || formKey,
           looking_for: showLookingFor ? lookingFor : "",
           rfid: ensureRfidCookie(),
           custom_fields: customFields,

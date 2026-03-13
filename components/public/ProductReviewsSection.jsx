@@ -3,6 +3,10 @@
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { executeRecaptcha } from "@/utils/recaptchaClient";
+import {
+  fetchFormConfiguration,
+  getDefaultFormConfiguration,
+} from "@/utils/formConfigurationClient";
 
 const CATEGORY_KEYS = [
   { id: "ratingProductQuality", label: "Product Quality" },
@@ -10,6 +14,7 @@ const CATEGORY_KEYS = [
   { id: "ratingDelivery", label: "Delivery Experience" },
   { id: "ratingSupport", label: "After Sales Support" },
 ];
+const REVIEW_FORM_KEY = "product-review-form";
 
 const SORT_OPTIONS = [
   { value: "recent", label: "Most Recent" },
@@ -41,6 +46,10 @@ function toNumber(value) {
     return 0;
   }
   return parsed;
+}
+
+function normalizeText(value) {
+  return String(value || "").trim();
 }
 
 function mergeSummary(summary) {
@@ -129,6 +138,18 @@ function normalizeReview(item) {
     comment: String(item?.comment || "").trim(),
     media: [...images, ...videos],
   };
+}
+
+function resolveConfigField(fields, key) {
+  return Array.isArray(fields) ? fields.find((field) => field?.key === key) || null : null;
+}
+
+function resolveFieldLabel(fields, key, fallback) {
+  return normalizeText(resolveConfigField(fields, key)?.label) || fallback;
+}
+
+function resolveFieldPlaceholder(fields, key, fallback) {
+  return normalizeText(resolveConfigField(fields, key)?.placeholder) || fallback;
 }
 
 function StarDisplay({ value = 0, size = "normal" }) {
@@ -232,6 +253,9 @@ function MediaLightbox({ open, items, index, title, onClose, onNext, onPrevious 
 }
 
 export default function ProductReviewsSection({ productId, productTitle, initialSummary }) {
+  const [reviewFormConfig, setReviewFormConfig] = useState(() =>
+    getDefaultFormConfiguration(REVIEW_FORM_KEY),
+  );
   const [summary, setSummary] = useState(() => mergeSummary(initialSummary));
   const [reviews, setReviews] = useState([]);
   const [gallery, setGallery] = useState([]);
@@ -281,6 +305,23 @@ export default function ProductReviewsSection({ productId, productTitle, initial
       }
     };
   }, [imagePreviewUrls, videoPreviewUrl]);
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function loadFormConfig() {
+      const resolved = await fetchFormConfiguration(REVIEW_FORM_KEY);
+      if (mounted) {
+        setReviewFormConfig(resolved);
+      }
+    }
+
+    loadFormConfig();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   async function loadReviews({ page = 1, append = false } = {}) {
     if (!productId) {
@@ -351,6 +392,47 @@ export default function ProductReviewsSection({ productId, productTitle, initial
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productId, sortBy, withPhotos, withVideos, ratingFilter]);
 
+  const reviewFormEnabled = reviewFormConfig?.enabled !== false;
+  const sectionHeading =
+    normalizeText(reviewFormConfig?.content?.formHeading) || "Ratings & Reviews";
+  const sectionDescription =
+    normalizeText(reviewFormConfig?.content?.formDescription) ||
+    `Real buyer feedback for ${productTitle}`;
+  const formHeading = normalizeText(reviewFormConfig?.content?.heading) || "Write a Review";
+  const formDescription = normalizeText(reviewFormConfig?.content?.description);
+  const submitLabel = normalizeText(reviewFormConfig?.submitLabel) || "Submit Review";
+  const submittingLabel =
+    normalizeText(reviewFormConfig?.submittingLabel) || "Submitting...";
+  const reviewSuccessMessage =
+    normalizeText(reviewFormConfig?.successMessage) ||
+    "Thank you! Your review will be published after admin approval.";
+  const fieldLabels = {
+    name: resolveFieldLabel(reviewFormConfig?.fields, "name", "Name *"),
+    email: resolveFieldLabel(reviewFormConfig?.fields, "email", "Email *"),
+    comment: resolveFieldLabel(reviewFormConfig?.fields, "comment", "Comment (optional)"),
+    experienceText: resolveFieldLabel(
+      reviewFormConfig?.fields,
+      "experienceText",
+      "Experience (optional)",
+    ),
+    valueForMoneyText: resolveFieldLabel(
+      reviewFormConfig?.fields,
+      "valueForMoneyText",
+      "Value for Money (optional)",
+    ),
+    images: resolveFieldLabel(reviewFormConfig?.fields, "images", "Images (max 5)"),
+    videos: resolveFieldLabel(reviewFormConfig?.fields, "videos", "Video (max 1, 20MB)"),
+    consent: resolveFieldLabel(
+      reviewFormConfig?.fields,
+      "consent",
+      "I confirm this review is based on my purchase.",
+    ),
+  };
+  const ratingCategories = CATEGORY_KEYS.map((item) => ({
+    ...item,
+    label: resolveFieldLabel(reviewFormConfig?.fields, item.id, item.label),
+  }));
+
   function setFormField(field, value) {
     setForm((previous) => ({ ...previous, [field]: value }));
   }
@@ -388,19 +470,19 @@ export default function ProductReviewsSection({ productId, productTitle, initial
     setSubmitSuccess("");
 
     if (!form.name.trim()) {
-      setSubmitError("Name is required.");
+      setSubmitError(`${fieldLabels.name} is required.`);
       return;
     }
     if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-      setSubmitError("Valid email is required.");
+      setSubmitError(`Valid ${fieldLabels.email.toLowerCase()} is required.`);
       return;
     }
-    if (!CATEGORY_KEYS.every((item) => Number(form[item.id]) >= 1 && Number(form[item.id]) <= 5)) {
+    if (!ratingCategories.every((item) => Number(form[item.id]) >= 1 && Number(form[item.id]) <= 5)) {
       setSubmitError("Please rate all categories.");
       return;
     }
     if (!form.consent) {
-      setSubmitError("Please confirm that this review is based on your purchase.");
+      setSubmitError(`Please confirm: ${fieldLabels.consent}`);
       return;
     }
 
@@ -436,7 +518,7 @@ export default function ProductReviewsSection({ productId, productTitle, initial
         throw new Error(data?.message || "Failed to submit review.");
       }
 
-      setSubmitSuccess(data?.message || "Thank you! Your review will be published after admin approval.");
+      setSubmitSuccess(data?.message || reviewSuccessMessage);
       setForm({
         name: "",
         email: "",
@@ -471,8 +553,8 @@ export default function ProductReviewsSection({ productId, productTitle, initial
     <section id="product-reviews" className="mt-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:rounded-2xl md:p-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold text-slate-900 sm:text-2xl">Ratings &amp; Reviews</h2>
-          <p className="mt-1 text-sm text-slate-600">Real buyer feedback for {productTitle}</p>
+          <h2 className="text-xl font-semibold text-slate-900 sm:text-2xl">{sectionHeading}</h2>
+          <p className="mt-1 text-sm text-slate-600">{sectionDescription}</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
           <p className="text-3xl font-bold text-slate-900">{averageLabel}</p>
@@ -507,10 +589,10 @@ export default function ProductReviewsSection({ productId, productTitle, initial
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-700">Category Rating</h3>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <div className="rounded-lg border border-slate-200 bg-white px-3 py-2"><p className="text-xs uppercase tracking-wide text-slate-500">Product Quality</p><p className="mt-1 text-sm font-semibold text-slate-900">{summary.categoryAverages.productQuality.toFixed(1)}/5</p></div>
-            <div className="rounded-lg border border-slate-200 bg-white px-3 py-2"><p className="text-xs uppercase tracking-wide text-slate-500">LaptopEx Service</p><p className="mt-1 text-sm font-semibold text-slate-900">{summary.categoryAverages.service.toFixed(1)}/5</p></div>
-            <div className="rounded-lg border border-slate-200 bg-white px-3 py-2"><p className="text-xs uppercase tracking-wide text-slate-500">Delivery Experience</p><p className="mt-1 text-sm font-semibold text-slate-900">{summary.categoryAverages.delivery.toFixed(1)}/5</p></div>
-            <div className="rounded-lg border border-slate-200 bg-white px-3 py-2"><p className="text-xs uppercase tracking-wide text-slate-500">After Sales Support</p><p className="mt-1 text-sm font-semibold text-slate-900">{summary.categoryAverages.support.toFixed(1)}/5</p></div>
+            <div className="rounded-lg border border-slate-200 bg-white px-3 py-2"><p className="text-xs uppercase tracking-wide text-slate-500">{ratingCategories[0].label}</p><p className="mt-1 text-sm font-semibold text-slate-900">{summary.categoryAverages.productQuality.toFixed(1)}/5</p></div>
+            <div className="rounded-lg border border-slate-200 bg-white px-3 py-2"><p className="text-xs uppercase tracking-wide text-slate-500">{ratingCategories[1].label}</p><p className="mt-1 text-sm font-semibold text-slate-900">{summary.categoryAverages.service.toFixed(1)}/5</p></div>
+            <div className="rounded-lg border border-slate-200 bg-white px-3 py-2"><p className="text-xs uppercase tracking-wide text-slate-500">{ratingCategories[2].label}</p><p className="mt-1 text-sm font-semibold text-slate-900">{summary.categoryAverages.delivery.toFixed(1)}/5</p></div>
+            <div className="rounded-lg border border-slate-200 bg-white px-3 py-2"><p className="text-xs uppercase tracking-wide text-slate-500">{ratingCategories[3].label}</p><p className="mt-1 text-sm font-semibold text-slate-900">{summary.categoryAverages.support.toFixed(1)}/5</p></div>
           </div>
         </div>
       </div>
@@ -529,50 +611,54 @@ export default function ProductReviewsSection({ productId, productTitle, initial
         </div>
       ) : null}
 
-      <div className="mt-7 grid gap-6 xl:grid-cols-[1.1fr_1fr]">
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
-          <h3 className="text-lg font-semibold text-slate-900">Write a Review</h3>
+      <div className={`mt-7 grid gap-6 ${reviewFormEnabled ? "xl:grid-cols-[1.1fr_1fr]" : ""}`}>
+        {reviewFormEnabled ? (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+            <div className="space-y-1">
+              <h3 className="text-lg font-semibold text-slate-900">{formHeading}</h3>
+              {formDescription ? <p className="text-sm text-slate-600">{formDescription}</p> : null}
+            </div>
           <form className="mt-4 space-y-4" onSubmit={submitReview}>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">Name *</label>
-                <input type="text" value={form.name} onChange={(event) => setFormField("name", event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0B3C5D] focus:ring-2 focus:ring-[#0B3C5D]/20" required />
+                <label className="mb-1 block text-sm font-medium text-slate-700">{fieldLabels.name}</label>
+                <input type="text" value={form.name} onChange={(event) => setFormField("name", event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0B3C5D] focus:ring-2 focus:ring-[#0B3C5D]/20" placeholder={resolveFieldPlaceholder(reviewFormConfig?.fields, "name", "Name")} required />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">Email *</label>
-                <input type="email" value={form.email} onChange={(event) => setFormField("email", event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0B3C5D] focus:ring-2 focus:ring-[#0B3C5D]/20" required />
+                <label className="mb-1 block text-sm font-medium text-slate-700">{fieldLabels.email}</label>
+                <input type="email" value={form.email} onChange={(event) => setFormField("email", event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0B3C5D] focus:ring-2 focus:ring-[#0B3C5D]/20" placeholder={resolveFieldPlaceholder(reviewFormConfig?.fields, "email", "Email")} required />
               </div>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              {CATEGORY_KEYS.map((item) => (
+              {ratingCategories.map((item) => (
                 <RatingInput key={item.id} label={item.label} value={Number(form[item.id]) || 0} onChange={(value) => setFormField(item.id, value)} />
               ))}
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Comment (optional)</label>
-              <textarea rows={4} value={form.comment} onChange={(event) => setFormField("comment", event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0B3C5D] focus:ring-2 focus:ring-[#0B3C5D]/20" placeholder="Share your experience" />
+              <label className="mb-1 block text-sm font-medium text-slate-700">{fieldLabels.comment}</label>
+              <textarea rows={4} value={form.comment} onChange={(event) => setFormField("comment", event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0B3C5D] focus:ring-2 focus:ring-[#0B3C5D]/20" placeholder={resolveFieldPlaceholder(reviewFormConfig?.fields, "comment", "Share your experience")} />
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">Experience (optional)</label>
-                <input type="text" value={form.experienceText} onChange={(event) => setFormField("experienceText", event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0B3C5D] focus:ring-2 focus:ring-[#0B3C5D]/20" placeholder="Very smooth" />
+                <label className="mb-1 block text-sm font-medium text-slate-700">{fieldLabels.experienceText}</label>
+                <input type="text" value={form.experienceText} onChange={(event) => setFormField("experienceText", event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0B3C5D] focus:ring-2 focus:ring-[#0B3C5D]/20" placeholder={resolveFieldPlaceholder(reviewFormConfig?.fields, "experienceText", "Very smooth")} />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">Value for Money (optional)</label>
-                <input type="text" value={form.valueForMoneyText} onChange={(event) => setFormField("valueForMoneyText", event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0B3C5D] focus:ring-2 focus:ring-[#0B3C5D]/20" placeholder="Yes" />
+                <label className="mb-1 block text-sm font-medium text-slate-700">{fieldLabels.valueForMoneyText}</label>
+                <input type="text" value={form.valueForMoneyText} onChange={(event) => setFormField("valueForMoneyText", event.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#0B3C5D] focus:ring-2 focus:ring-[#0B3C5D]/20" placeholder={resolveFieldPlaceholder(reviewFormConfig?.fields, "valueForMoneyText", "Yes")} />
               </div>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">Images (max 5)</label>
+                <label className="mb-1 block text-sm font-medium text-slate-700">{fieldLabels.images}</label>
                 <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={onSelectImages} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900" />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">Video (max 1, 20MB)</label>
+                <label className="mb-1 block text-sm font-medium text-slate-700">{fieldLabels.videos}</label>
                 <input type="file" accept="video/mp4,video/webm,video/quicktime" onChange={onSelectVideo} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900" />
               </div>
             </div>
@@ -590,17 +676,20 @@ export default function ProductReviewsSection({ productId, productTitle, initial
 
             {videoPreviewUrl ? <div className="rounded-lg border border-slate-200 bg-white p-2"><video src={videoPreviewUrl} controls className="h-28 w-full rounded-md object-cover" /></div> : null}
 
-            <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-              <input type="checkbox" checked={form.consent} onChange={(event) => setFormField("consent", event.target.checked)} className="h-4 w-4 rounded border-slate-300 text-[#0B3C5D]" />
-              I confirm this review is based on my purchase.
-            </label>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" checked={form.consent} onChange={(event) => setFormField("consent", event.target.checked)} className="h-4 w-4 rounded border-slate-300 text-[#0B3C5D]" />
+                {fieldLabels.consent}
+              </label>
+
+              <button type="submit" disabled={submitting} className="inline-flex w-full items-center justify-center rounded-lg bg-[#ead585] px-5 py-2.5 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:shrink-0">{submitting ? submittingLabel : submitLabel}</button>
+            </div>
 
             {submitError ? <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{submitError}</p> : null}
             {submitSuccess ? <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{submitSuccess}</p> : null}
-
-            <button type="submit" disabled={submitting} className="inline-flex rounded-lg bg-[#ead585] px-5 py-2.5 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f] disabled:cursor-not-allowed disabled:opacity-60">{submitting ? "Submitting..." : "Submit Review"}</button>
           </form>
-        </div>
+          </div>
+        ) : null}
 
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -627,14 +716,14 @@ export default function ProductReviewsSection({ productId, productTitle, initial
                         {review.verifiedPurchase ? <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Verified</span> : null}
                       </div>
                       <p className="mt-1 text-xs text-slate-500">{formatDate(review.createdAt)}</p>
-                    </div>
-                    <div className="text-right"><p className="text-sm font-bold text-slate-900">{review.averageRating.toFixed(1)}</p><StarDisplay value={Math.round(review.averageRating)} /></div>
+                  </div>
+                  <div className="text-right"><p className="text-sm font-bold text-slate-900">{review.averageRating.toFixed(1)}</p><StarDisplay value={Math.round(review.averageRating)} /></div>
                   </div>
                   <div className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-2">
-                    <p>Product Quality: <span className="font-semibold text-slate-800">{review.ratings.productQuality}/5</span></p>
-                    <p>LaptopEx Service: <span className="font-semibold text-slate-800">{review.ratings.service}/5</span></p>
-                    <p>Delivery Experience: <span className="font-semibold text-slate-800">{review.ratings.delivery}/5</span></p>
-                    <p>After Sales Support: <span className="font-semibold text-slate-800">{review.ratings.support}/5</span></p>
+                    <p>{ratingCategories[0].label}: <span className="font-semibold text-slate-800">{review.ratings.productQuality}/5</span></p>
+                    <p>{ratingCategories[1].label}: <span className="font-semibold text-slate-800">{review.ratings.service}/5</span></p>
+                    <p>{ratingCategories[2].label}: <span className="font-semibold text-slate-800">{review.ratings.delivery}/5</span></p>
+                    <p>{ratingCategories[3].label}: <span className="font-semibold text-slate-800">{review.ratings.support}/5</span></p>
                     {review.customFeedback.condition > 0 ? <p>Condition: <span className="font-semibold text-slate-800">{review.customFeedback.condition}/5</span></p> : null}
                     {review.customFeedback.performance > 0 ? <p>Performance: <span className="font-semibold text-slate-800">{review.customFeedback.performance}/5</span></p> : null}
                     {review.customFeedback.battery > 0 ? <p>Battery: <span className="font-semibold text-slate-800">{review.customFeedback.battery}/5</span></p> : null}

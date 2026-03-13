@@ -41,6 +41,10 @@ const userSchema = new mongoose.Schema(
       index: true,
     },
     lastLoginAt: { type: Date, default: null },
+    emailVerifiedAt: { type: Date, default: null },
+    emailVerificationOtpHash: { type: String, trim: true, default: "" },
+    emailVerificationOtpExpiresAt: { type: Date, default: null },
+    emailVerificationOtpSentAt: { type: Date, default: null },
     passwordResetTokenHash: { type: String, trim: true, default: "" },
     passwordResetExpiresAt: { type: Date, default: null },
     status: {
@@ -92,6 +96,7 @@ userSchema.index({ roleId: 1, status: 1 });
 userSchema.index({ phone: 1 }, { sparse: true });
 userSchema.index({ mobileNumber: 1 }, { sparse: true });
 userSchema.index({ googleId: 1 }, { sparse: true });
+userSchema.index({ emailVerifiedAt: 1 });
 userSchema.index({ passwordResetExpiresAt: 1 });
 
 if (process.env.NODE_ENV !== "production" && mongoose.models.User) {

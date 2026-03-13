@@ -144,6 +144,7 @@ export default function ContactFormClient({ source = "contact-page", formKey = "
           subject,
           message,
           source: normalizeText(config?.source) || source,
+          formKey: normalizeText(config?.key) || formKey,
           custom_fields: customFields,
           rfid,
           page_url: typeof window !== "undefined" ? window.location.href : "",

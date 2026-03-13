@@ -21,18 +21,22 @@ export default function HomeHeroSection({
       inlinePathBase &&
       (resourceType === "home-page" ? true : Boolean(resourceId)),
   );
+  const shouldPreventHighlightWrap = String(highlightText || "").trim().length <= 18;
 
   return (
-    <section className="bg-[linear-gradient(to_bottom,#0a5c9e,#002e4d)] px-4 pb-6 pt-[calc(1.25rem+64px)] font-['Lato',sans-serif] text-white md:pb-8 md:pt-[calc(1.5rem+64px)]">
-      <div className="mx-auto flex min-h-[360px] w-full max-w-[1280px] items-center justify-center md:min-h-[430px] lg:min-h-[470px]">
-        <div className="grid w-full items-center gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] md:gap-4 lg:gap-6">
+    <section
+      data-laptopex-mobile-sticky-blocker="1"
+      className="flex min-h-[100svh] items-center bg-[linear-gradient(to_bottom,#0a5c9e,#002e4d)] px-4 pb-[calc(env(safe-area-inset-bottom)+2.5rem)] pt-[calc(env(safe-area-inset-top)+0.75rem+64px)] font-['Lato',sans-serif] text-white md:block md:min-h-0 md:pb-8 md:pt-[calc(1.5rem+64px)]"
+    >
+      <div className="mx-auto flex w-full max-w-[1280px] flex-1 items-center justify-center md:min-h-[430px] md:flex-none lg:min-h-[470px]">
+        <div className="grid w-full items-center gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] md:gap-4 lg:gap-6">
           <div className="flex w-full items-end justify-center md:order-2 md:justify-end">
             <CityInlineEditableImage
               src={imageUrl}
               alt={imageAlt}
-              className="mx-auto h-auto max-h-[250px] w-full max-w-[240px] object-contain object-bottom sm:max-h-[320px] sm:max-w-[300px] md:mx-0 md:max-h-[410px] md:max-w-[410px] lg:max-h-[450px] lg:max-w-[460px] xl:max-h-[500px] xl:max-w-[500px]"
+              className="mx-auto h-auto max-h-[clamp(21.5rem,44svh,31.75rem)] w-full max-w-[clamp(18rem,89vw,26rem)] object-contain object-bottom sm:max-h-[clamp(23.5rem,47svh,34.5rem)] sm:max-w-[clamp(19rem,84vw,27rem)] md:mx-0 md:max-h-[410px] md:max-w-[410px] lg:max-h-[450px] lg:max-w-[460px] xl:max-h-[500px] xl:max-w-[500px]"
               wrapperClassName="flex w-full items-end justify-center md:justify-end"
-              sizes="(max-width: 640px) 240px, (max-width: 768px) 300px, (max-width: 1024px) 410px, (max-width: 1280px) 460px, 500px"
+              sizes="(max-width: 640px) 89vw, (max-width: 768px) 84vw, (max-width: 1024px) 410px, (max-width: 1280px) 460px, 500px"
               priority
               loading="eager"
               fetchPriority="high"
@@ -47,8 +51,8 @@ export default function HomeHeroSection({
             />
           </div>
 
-          <div className="md:order-1 md:max-w-[700px]">
-            <h1 className="text-center text-[1.7rem] font-bold uppercase leading-[1.08] sm:text-[2rem] md:text-left md:text-[2.35rem] lg:text-[2.7rem]">
+          <div className="mx-auto w-full max-w-[640px] md:order-1 md:mx-0 md:max-w-[700px]">
+            <h1 className="text-center text-[2rem] font-bold uppercase leading-[1.04] sm:text-[2.2rem] md:text-left md:text-[2.35rem] lg:text-[2.7rem]">
               <span className="md:inline-block md:whitespace-nowrap">
                 <CityInlineEditableText
                   as="span"
@@ -62,20 +66,26 @@ export default function HomeHeroSection({
                   modalTitle="Edit hero title prefix"
                   modalMultiline={false}
                 />
-              </span>{" "}
-              <span className="mt-2 inline-block rounded bg-[#ffc107] px-[8px] py-[2px] text-black">
-                <CityInlineEditableText
-                  as="span"
-                  value={highlightText}
-                  cityPageId={resourceId}
-                  resourceType={resourceType}
-                  resourceId={resourceId}
-                  enabled={inlineEnabled}
-                  scope={inlineScope}
-                  path={`${inlinePathBase}.highlightText`}
-                  modalTitle="Edit hero highlighted text"
-                  modalMultiline={false}
-                />
+              </span>
+              <span className="mt-2 block md:mt-3">
+                <span
+                  className={`inline-block rounded bg-[#ffc107] px-[10px] py-[4px] leading-none text-black ${
+                    shouldPreventHighlightWrap ? "whitespace-nowrap text-[0.92em]" : ""
+                  }`}
+                >
+                  <CityInlineEditableText
+                    as="span"
+                    value={highlightText}
+                    cityPageId={resourceId}
+                    resourceType={resourceType}
+                    resourceId={resourceId}
+                    enabled={inlineEnabled}
+                    scope={inlineScope}
+                    path={`${inlinePathBase}.highlightText`}
+                    modalTitle="Edit hero highlighted text"
+                    modalMultiline={false}
+                  />
+                </span>
               </span>
             </h1>
             <CityInlineEditableText
@@ -88,14 +98,14 @@ export default function HomeHeroSection({
               scope={inlineScope}
               path={`${inlinePathBase}.subtitle`}
               modalTitle="Edit hero subtitle"
-              className="mt-4 max-w-[620px] text-center text-[1rem] leading-[1.5] text-white/95 sm:text-[1.06rem] md:text-left md:text-[1.12rem]"
+              className="mx-auto mt-5 max-w-[34rem] text-center text-[1.12rem] leading-[1.55] text-white/95 sm:text-[1.16rem] md:mx-0 md:text-left md:text-[1.12rem]"
               modalRows={4}
             />
-            <div className="mt-5 flex flex-wrap justify-center gap-3 md:justify-start">
+            <div className="mt-7 grid w-full max-w-[360px] grid-cols-2 gap-3 sm:max-w-[400px] md:flex md:max-w-none md:justify-start">
               <a
                 href="https://wa.me/919999999999?text=Hi%20LaptopEx"
                 data-laptopex-whatsapp-link="1"
-                className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-md bg-[#006c3d] px-5 py-3 text-[16px] font-bold leading-none text-white transition hover:brightness-110"
+                className="inline-flex min-h-[54px] w-full min-w-0 items-center justify-center gap-2 rounded-md bg-[#006c3d] px-3.5 py-3 text-[15px] font-bold leading-none text-white transition hover:brightness-110 sm:px-5 sm:text-[16px] md:w-auto md:min-w-[152px]"
               >
                 <FaIcon
                   iconClassName="fa-brands fa-whatsapp"
@@ -107,7 +117,7 @@ export default function HomeHeroSection({
               <a
                 href="#"
                 data-laptopex-enquiry-trigger="1"
-                className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-md bg-slate-100 px-5 py-3 text-[16px] font-bold leading-none text-black transition hover:bg-white"
+                className="inline-flex min-h-[54px] w-full min-w-0 items-center justify-center gap-2 rounded-md bg-slate-100 px-3.5 py-3 text-[15px] font-bold leading-none text-black transition hover:bg-white sm:px-5 sm:text-[16px] md:w-auto md:min-w-[152px]"
               >
                 <FaIcon
                   iconClassName="fa-regular fa-comment-dots"

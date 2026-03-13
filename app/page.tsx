@@ -1,7 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { unstable_cache } from "next/cache";
-import { promises as fs } from "fs";
-import path from "path";
 import StaticHomeContent from "@/components/public/home/StaticHomeContent";
 import PublicAdminEditLink from "@/components/public/admin/PublicAdminEditLink";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
@@ -16,14 +14,13 @@ import Product from "@/models/Product";
 import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 import { toPublicFooterSettings } from "@/utils/footerSettingsPayload";
 import { HOME_PAGE_STATIC_TAG } from "@/utils/cacheTags";
+import { fetchFromApi } from "@/utils/serverApi";
 
 export const dynamic = "force-static";
 
 const FALLBACK_HOME_TITLE = "Second Hand Laptop, Buy Refurbished Laptops, 3 Year Warranty";
 const FALLBACK_HOME_DESCRIPTION =
   "Second Hand Laptop, Refurbished Laptops, Used Laptops, Old Laptops starting from 15000 with 3 Year Warranty.";
-
-const GOOGLE_REVIEW_CACHE_FILE = path.resolve(process.cwd(), "content", "google-reviews-cache.json");
 
 const HOME_ITEMLIST_CONFIGS = [
   {
@@ -271,19 +268,9 @@ async function buildHomeItemListSchemas(homePage: any) {
     .filter(Boolean);
 }
 
-async function readGoogleReviewsFromCache() {
-  try {
-    const raw = await fs.readFile(GOOGLE_REVIEW_CACHE_FILE, "utf8");
-    const parsed = JSON.parse(raw);
-    const reviews = Array.isArray(parsed?.reviews) ? parsed.reviews : [];
-    return reviews.slice(0, 8);
-  } catch {
-    return [];
-  }
-}
-
 async function getHomeReviewSchemas(homeUrl: string, organizationId: string) {
-  const reviews = await readGoogleReviewsFromCache();
+  const payload = await fetchFromApi("/api/google-reviews?limit=8&placement=home");
+  const reviews = Array.isArray(payload?.reviews) ? payload.reviews : [];
 
   return reviews
     .map((review: any, index: number) => {

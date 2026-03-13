@@ -6,6 +6,7 @@ import { ensureRfidCookie } from "@/utils/rfidClient";
 import { getVisitorTrackingContext } from "@/utils/visitorTrackingClient";
 
 const DEFAULT_WHATSAPP_PHONE = "919999999999";
+const RFID_MESSAGE_GAP = "\n\n\n\n\n";
 
 function shouldSkipPath(pathname) {
   const path = String(pathname || "/");
@@ -42,15 +43,72 @@ function isWhatsAppHref(href) {
   );
 }
 
-function buildWhatsAppUrl(templateHref, phone) {
+function removeTrackingLines(templateText) {
+  return String(templateText || "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .filter((line) => !/^\s*(rfid|refid)\s*:/i.test(line))
+    .join("\n")
+    .trim();
+}
+
+function stripLeadingGreeting(messageText) {
+  const text = String(messageText || "").trim();
+  if (!text) {
+    return "";
+  }
+
+  if (/^(?:hi|hello)(?:\s+[a-z0-9&.'-]+){0,4}$/i.test(text)) {
+    return "";
+  }
+
+  const greetingPrefixMatch = text.match(
+    /^(?:hi|hello)(?:\s+[a-z0-9&.'-]+){0,4}\s*,\s*([\s\S]+)$/i,
+  );
+  if (greetingPrefixMatch?.[1]) {
+    return greetingPrefixMatch[1].trim();
+  }
+
+  const lines = text.split("\n");
+  if (lines.length > 1 && /^(?:hi|hello)(?:\s+[a-z0-9&.'-]+){0,4}$/i.test(lines[0].trim())) {
+    return lines.slice(1).join("\n").trim();
+  }
+
+  return text;
+}
+
+function buildMessageText(templateText, rfid, assignedUserName = "") {
+  const normalizedRfid = normalizeText(rfid).toUpperCase();
+  const normalizedAssignedUserName = normalizeText(assignedUserName);
+  const cleanedText = removeTrackingLines(templateText);
+  const personalizedBody = normalizedAssignedUserName
+    ? stripLeadingGreeting(cleanedText)
+    : cleanedText;
+  const finalBody = normalizedAssignedUserName
+    ? personalizedBody
+      ? `Hi ${normalizedAssignedUserName}, ${personalizedBody}`
+      : `Hi ${normalizedAssignedUserName}`
+    : cleanedText;
+
+  if (!normalizedRfid) {
+    return finalBody;
+  }
+
+  return finalBody
+    ? `RFID: ${normalizedRfid}${RFID_MESSAGE_GAP}${finalBody}`
+    : `RFID: ${normalizedRfid}`;
+}
+
+function buildWhatsAppUrl(templateHref, phone, { rfid = "", assignedUserName = "" } = {}) {
   const fallbackPhone = normalizePhone(phone) || DEFAULT_WHATSAPP_PHONE;
 
   try {
     const parsed = new URL(templateHref, window.location.origin);
     const text = parsed.searchParams.get("text");
     const params = new URLSearchParams();
-    if (text) {
-      params.set("text", text);
+    const messageText = buildMessageText(text, rfid, assignedUserName);
+    if (messageText) {
+      params.set("text", messageText);
     }
     return `https://wa.me/${fallbackPhone}${params.toString() ? `?${params.toString()}` : ""}`;
   } catch {
@@ -58,7 +116,7 @@ function buildWhatsAppUrl(templateHref, phone) {
   }
 }
 
-function updateAllWhatsAppLinks(phone) {
+function updateAllWhatsAppLinks(phone, { rfid = "", assignedUserName = "" } = {}) {
   if (typeof document === "undefined") {
     return;
   }
@@ -76,13 +134,17 @@ function updateAllWhatsAppLinks(phone) {
     const stableTemplate = isWhatsAppHref(template) ? template : currentHref;
     anchor.dataset.laptopexWhatsappTemplate = stableTemplate;
     anchor.dataset.laptopexWhatsappLink = "1";
-    anchor.setAttribute("href", buildWhatsAppUrl(stableTemplate, normalizedPhone));
+    anchor.setAttribute(
+      "href",
+      buildWhatsAppUrl(stableTemplate, normalizedPhone, { rfid, assignedUserName }),
+    );
   });
 }
 
 export default function WhatsAppLeadClient() {
   const pathname = usePathname();
   const fallbackPhoneRef = useRef(DEFAULT_WHATSAPP_PHONE);
+  const fallbackAssignedUserNameRef = useRef("");
   const skip = shouldSkipPath(pathname);
 
   useEffect(() => {
@@ -90,8 +152,11 @@ export default function WhatsAppLeadClient() {
       return;
     }
 
-    ensureRfidCookie();
-    updateAllWhatsAppLinks(fallbackPhoneRef.current);
+    const rfid = ensureRfidCookie();
+    updateAllWhatsAppLinks(fallbackPhoneRef.current, {
+      rfid,
+      assignedUserName: fallbackAssignedUserNameRef.current,
+    });
 
     let cancelled = false;
 
@@ -107,12 +172,14 @@ export default function WhatsAppLeadClient() {
         }
 
         const phone = normalizePhone(data?.phone);
+        const assignedUserName = normalizeText(data?.assignedUserName);
         if (!phone) {
           return;
         }
 
         fallbackPhoneRef.current = phone;
-        updateAllWhatsAppLinks(phone);
+        fallbackAssignedUserNameRef.current = assignedUserName;
+        updateAllWhatsAppLinks(phone, { rfid, assignedUserName });
       } catch {
         // Keep fallback number on API failures.
       }
@@ -153,6 +220,7 @@ export default function WhatsAppLeadClient() {
       const trackingContext = getVisitorTrackingContext();
 
       let phone = fallbackPhoneRef.current;
+      let assignedUserName = fallbackAssignedUserNameRef.current;
 
       try {
         const response = await fetch("/api/whatsapp-click", {
@@ -170,13 +238,15 @@ export default function WhatsAppLeadClient() {
         const data = await response.json().catch(() => ({}));
         if (response.ok && normalizePhone(data?.phone)) {
           phone = normalizePhone(data.phone);
+          assignedUserName = normalizeText(data?.assignedUserName);
           fallbackPhoneRef.current = phone;
+          fallbackAssignedUserNameRef.current = assignedUserName;
         }
       } catch {
         // Ignore and use fallback.
       }
 
-      window.location.assign(buildWhatsAppUrl(templateHref, phone));
+      window.location.assign(buildWhatsAppUrl(templateHref, phone, { rfid, assignedUserName }));
     }
 
     document.addEventListener("click", onDocumentClick);

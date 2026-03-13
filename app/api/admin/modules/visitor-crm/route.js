@@ -311,6 +311,7 @@ function initVisitorSummary(session = {}) {
     pagesViewed: Math.max(0, Number(session?.metrics?.pageViews) || 0),
     actions: new Set(),
     hasProductView: false,
+    hasVideoCallClick: false,
     hasWhatsappClick: false,
     hasFormSubmit: false,
     hasAddToCart: false,
@@ -438,7 +439,7 @@ export async function GET(request) {
       })
       .lean();
 
-    const actionEvents = new Set(["whatsapp_click", "form_submit", "add_to_cart", "order_created", "buy_click"]);
+    const actionEvents = new Set(["whatsapp_click", "video_call_click", "form_submit", "add_to_cart", "order_created", "buy_click"]);
     const pageEvents = new Set(["page_view", "product_view", "category_view", "city_page_view", "cart_view", "checkout_view"]);
 
     const sessionMetricsMap = new Map();
@@ -454,6 +455,9 @@ export async function GET(request) {
 
       if (normalizedEventType === "product_view") {
         visitor.hasProductView = true;
+      }
+      if (normalizedEventType === "video_call_click") {
+        visitor.hasVideoCallClick = true;
       }
       if (normalizedEventType === "whatsapp_click") {
         visitor.hasWhatsappClick = true;
@@ -541,7 +545,11 @@ export async function GET(request) {
       const location = visitor.location || "Unknown";
       const actionCount = visitor.actions.size;
       const hasMeaningfulAction =
-        visitor.hasWhatsappClick || visitor.hasFormSubmit || visitor.hasAddToCart || visitor.hasOrder;
+        visitor.hasVideoCallClick ||
+        visitor.hasWhatsappClick ||
+        visitor.hasFormSubmit ||
+        visitor.hasAddToCart ||
+        visitor.hasOrder;
       const leadCount = visitor.leadCount;
       const hotLeadCount = visitor.hotLeadCount;
 

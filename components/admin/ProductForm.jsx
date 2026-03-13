@@ -610,7 +610,6 @@ function normalizeProductForForm(product) {
           : false,
       content: product?.priceSeoDescription?.content || "",
     },
-    description: product?.description || "",
     usp: {
       showOnProductPage:
         typeof product?.usp?.showOnProductPage === "boolean"
@@ -1853,7 +1852,6 @@ export default function ProductForm({ mode = "create", productId = null }) {
         showOnProductPage: Boolean(formData.priceSeoDescription.showOnProductPage),
         content: String(formData.priceSeoDescription.content || "").trim(),
       },
-      description: formData.description.trim(),
       usp: {
         showOnProductPage: Boolean(formData.usp.showOnProductPage),
         title: formData.usp.title.trim() || DEFAULT_USP_TITLE,
@@ -2128,16 +2126,6 @@ export default function ProductForm({ mode = "create", productId = null }) {
                 <option value="in_stock">In Stock</option>
                 <option value="out_of_stock">Out of Stock</option>
               </select>
-            </div>
-
-            <div className="md:col-span-2">
-              <label className="mb-1 block text-sm font-medium text-slate-700">Description</label>
-              <textarea
-                rows={4}
-                value={formData.description}
-                onChange={(event) => setField("description", event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-              />
             </div>
 
             <div className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-4">

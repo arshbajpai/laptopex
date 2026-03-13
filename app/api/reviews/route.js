@@ -7,6 +7,7 @@ import { uploadBufferToS3 } from "@/utils/s3Storage";
 import { getReviewSummaryForProduct } from "@/utils/reviewSummary";
 import { notifyAdminsForNewReview } from "@/utils/reviewNotification";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
+import { getFormConfigurationByKey } from "@/utils/formConfigurationServer";
 
 const MAX_NAME_LENGTH = 120;
 const MAX_COMMENT_LENGTH = 3000;
@@ -496,9 +497,13 @@ export async function POST(request) {
       // Review creation should not fail when notification fails.
     });
 
+    const reviewFormConfig = await getFormConfigurationByKey("product-review-form");
+
     return NextResponse.json({
       success: true,
-      message: "Thank you! Your review will be published after admin approval.",
+      message:
+        normalizeText(reviewFormConfig?.successMessage) ||
+        "Thank you! Your review will be published after admin approval.",
     });
   } catch (error) {
     if (error?.code === 11000) {

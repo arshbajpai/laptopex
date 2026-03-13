@@ -2,7 +2,7 @@ import { fetchFromApi } from "@/utils/serverApi";
 import GoogleReviewsCarouselClient from "@/components/public/home/GoogleReviewsCarouselClient";
 
 export default async function GoogleReviewsSection() {
-  const payload = await fetchFromApi("/api/google-reviews?limit=8");
+  const payload = await fetchFromApi("/api/google-reviews?limit=8&placement=home");
   const reviews = Array.isArray(payload?.reviews) ? payload.reviews : [];
   const subtitle =
     payload?.reviewSubtitle ||

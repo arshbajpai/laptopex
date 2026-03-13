@@ -2,15 +2,17 @@ import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import User from "@/models/User";
-import {
-  appendCustomerAuthCookie,
-  createCustomerToken,
-  toPublicCustomer,
-} from "@/utils/customerAuth";
 import { PASSWORD_RULES_TEXT, isStrongPassword } from "@/utils/passwords";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
+import {
+  generateEmailVerificationOtp,
+  getEmailVerificationExpiryDate,
+  hashOtp,
+  isCustomerEmailVerified,
+} from "@/utils/customerEmailVerification";
+import { sendRegistrationVerificationOtpEmail } from "@/utils/customerAuthEmail";
 
 function normalizeEmail(value) {
   return String(value || "")
@@ -85,40 +87,90 @@ export async function POST(request) {
 
     await connectToDatabase();
 
-    const existingUser = await User.exists({ email });
-    if (existingUser) {
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const otp = generateEmailVerificationOtp();
+    const otpHash = hashOtp(otp);
+    const otpExpiresAt = getEmailVerificationExpiryDate();
+    const existingUser = await User.findOne({ email });
+
+    if (existingUser && isCustomerEmailVerified(existingUser)) {
       return NextResponse.json(
         { success: false, message: "Email already registered. Please login." },
         { status: 409 },
       );
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
-    const user = await User.create({
-      name,
+    if (existingUser && existingUser.loginType === "google") {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "This email is registered with Google login. Please continue with Google.",
+        },
+        { status: 409 },
+      );
+    }
+
+    let user = existingUser;
+    if (user) {
+      user.name = name;
+      user.phone = phone;
+      user.mobileNumber = phone;
+      user.password = hashedPassword;
+      user.role = "buyer";
+      user.status = "active";
+      user.loginType = "password";
+      user.isActive = true;
+      user.emailVerifiedAt = null;
+      user.emailVerificationOtpHash = otpHash;
+      user.emailVerificationOtpExpiresAt = otpExpiresAt;
+      user.emailVerificationOtpSentAt = new Date();
+      user.lastLoginAt = null;
+      await user.save();
+    } else {
+      user = await User.create({
+        name,
+        email,
+        phone,
+        mobileNumber: phone,
+        password: hashedPassword,
+        role: "buyer",
+        status: "active",
+        loginType: "password",
+        isActive: true,
+        emailVerifiedAt: null,
+        emailVerificationOtpHash: otpHash,
+        emailVerificationOtpExpiresAt: otpExpiresAt,
+        emailVerificationOtpSentAt: new Date(),
+        lastLoginAt: null,
+      });
+    }
+
+    const emailResult = await sendRegistrationVerificationOtpEmail({
       email,
-      phone,
-      mobileNumber: phone,
-      password: hashedPassword,
-      role: "buyer",
-      status: "active",
-      loginType: "password",
-      isActive: true,
-      lastLoginAt: new Date(),
+      name,
+      otp,
     });
 
-    const token = createCustomerToken(user, { rememberMe });
-    const response = NextResponse.json(
+    if (!emailResult?.sent) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Unable to send verification OTP right now.",
+        },
+        { status: 500 },
+      );
+    }
+
+    return NextResponse.json(
       {
         success: true,
-        message: `Welcome, ${name}`,
-        user: toPublicCustomer(user),
+        requiresVerification: true,
+        email,
+        rememberMe,
+        message: "Verification OTP sent to your email. Please verify your account.",
       },
-      { status: 201 },
+      { status: existingUser ? 200 : 201 },
     );
-    appendCustomerAuthCookie(response, token, { rememberMe });
-
-    return response;
   } catch (error) {
     if (error?.code === 11000) {
       return NextResponse.json(

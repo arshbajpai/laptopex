@@ -36,7 +36,9 @@ const NAV_ITEMS = [
     label: "Module",
     children: [
       { href: "/admin/modules/happy-customers", label: "#HappyCustomers", accessKey: "module.happy_customers" },
+      { href: "/admin/modules/google-reviews", label: "Google Reviews", accessKey: "module.google_reviews" },
       { href: "/admin/modules/checkout", label: "Checkout & Payments", accessKey: "module.checkout_payments" },
+      { href: "/admin/modules/smtp", label: "SMTP Settings", accessKey: "module.smtp_settings" },
       { href: "/admin/media", label: "Media Library", accessKey: "module.media_library" },
     ],
   },
@@ -60,7 +62,7 @@ const NAV_ITEMS = [
         label: "Form Submission Distribution",
         accessKey: "lead.form_submission_distribution",
       },
-      { href: "/admin/modules/popup", label: "Form Settings", accessKey: "lead.form_settings" },
+      { href: "/admin/modules/form-configuration", label: "Form Settings", accessKey: "lead.form_settings" },
       { href: "/admin/modules/popup", label: "Popup Settings", accessKey: "lead.popup_settings" },
     ],
   },

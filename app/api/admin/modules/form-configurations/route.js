@@ -61,9 +61,19 @@ async function ensureDefaultForms() {
           successMessage: defaultForm.successMessage,
           content: defaultForm.content,
           fields: defaultForm.fields,
+          emailNotifications: defaultForm.emailNotifications,
         },
       },
       { upsert: true, returnDocument: "before" },
+    );
+
+    await FormConfiguration.updateOne(
+      { key: defaultForm.key, emailNotifications: { $exists: false } },
+      {
+        $set: {
+          emailNotifications: defaultForm.emailNotifications,
+        },
+      },
     );
   }
 }
@@ -123,6 +133,7 @@ export async function PUT(request) {
           successMessage: form.successMessage,
           content: form.content,
           fields: form.fields,
+          emailNotifications: form.emailNotifications,
           updatedByUserId: auth?.admin?.id || null,
         },
       },
