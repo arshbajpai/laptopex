@@ -173,6 +173,7 @@ async function saveCityPageScopedField({
 
   let currentPayload = null;
   let saveUrl = "";
+  let saveMethod = "PUT";
   let saveBody = {};
 
   if (resourceType === "home-page") {
@@ -213,13 +214,14 @@ async function saveCityPageScopedField({
   const nextScopeValue = setNestedValue(currentScopeValue, path, value);
   if (resourceType === "home-page") {
     const nextPayload = { ...(currentPayload || {}), [scope]: nextScopeValue };
+    saveMethod = "POST";
     saveBody = { homePage: nextPayload };
   } else {
     saveBody = { [scope]: nextScopeValue };
   }
 
   const saveResponse = await fetch(saveUrl, {
-    method: "PUT",
+    method: saveMethod,
     headers: {
       "Content-Type": "application/json",
     },

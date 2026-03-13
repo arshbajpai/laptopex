@@ -1,36 +1,17 @@
 
-
-
 #ead585
 
-
 SEO compare and changes are pending 
+Product SSG rendring 
+
+Product page me Price SEO Description (Below Price) admin me value dalne ke baad aur checked krne ke baad bhi frontend me nahi show ho rahe hai
 
 
 
 
 
 
-product page agr review nahi hai to review section mat show kro 
-
-why showing attributes here, attributes niche show ho rahe hai vahi show honge product page me
-
-
-Product SSG rendring  
-
-
-
-
-Corporate vale page pr popup me form new form 
-
-user role acess 
-
-admin menu arrangement 
-
-
-
-
-
+https://cdn.trustindex.io/loader.js?ver=1
 
 
 
@@ -51,3 +32,14 @@ https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/upl
 
 
 
+
+
+cd /var/www/laptopex
+git pull origin main
+npm run build
+pm2 restart laptopex
+
+
+git add -A
+git commit -m "your message"
+git push origin main

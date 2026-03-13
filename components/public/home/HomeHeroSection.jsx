@@ -22,16 +22,16 @@ export default function HomeHeroSection({
   );
 
   return (
-    <section className="bg-[linear-gradient(to_bottom,#0a5c9e,#002e4d)] px-4 pb-12 pt-[calc(3rem+64px)] font-['Lato',sans-serif] text-white">
-      <div className="mx-auto flex min-h-[60vh] w-full max-w-[1280px] items-center justify-center">
-        <div className="grid w-full items-center gap-4 md:grid-cols-[1.05fr_0.95fr] md:gap-2">
-          <div className="flex w-full items-center justify-center md:order-2 md:justify-center">
+    <section className="bg-[linear-gradient(to_bottom,#0a5c9e,#002e4d)] px-4 pb-6 pt-[calc(1.25rem+64px)] font-['Lato',sans-serif] text-white md:pb-8 md:pt-[calc(1.5rem+64px)]">
+      <div className="mx-auto flex min-h-[360px] w-full max-w-[1280px] items-center justify-center md:min-h-[430px] lg:min-h-[470px]">
+        <div className="grid w-full items-center gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] md:gap-4 lg:gap-6">
+          <div className="flex w-full items-end justify-center md:order-2 md:justify-end">
             <CityInlineEditableImage
               src={imageUrl}
               alt={imageAlt}
-              className="mx-auto h-auto w-full max-w-[340px] object-contain sm:max-w-[440px] md:max-w-[780px] lg:max-w-[860px]"
-              wrapperClassName="w-full"
-              sizes="(max-width: 640px) 340px, (max-width: 768px) 440px, (max-width: 1024px) 780px, 860px"
+              className="mx-auto h-auto max-h-[250px] w-full max-w-[240px] object-contain object-bottom sm:max-h-[320px] sm:max-w-[300px] md:mx-0 md:max-h-[410px] md:max-w-[410px] lg:max-h-[450px] lg:max-w-[460px] xl:max-h-[500px] xl:max-w-[500px]"
+              wrapperClassName="flex w-full items-end justify-center md:justify-end"
+              sizes="(max-width: 640px) 240px, (max-width: 768px) 300px, (max-width: 1024px) 410px, (max-width: 1280px) 460px, 500px"
               priority
               loading="eager"
               fetchPriority="high"
@@ -46,21 +46,23 @@ export default function HomeHeroSection({
             />
           </div>
 
-          <div className="md:order-1">
-            <h1 className="text-center text-[1.8rem] font-bold uppercase leading-[1.25] md:text-[2.25rem] md:text-left">
-              <CityInlineEditableText
-                as="span"
-                value={titlePrefix}
-                cityPageId={resourceId}
-                resourceType={resourceType}
-                resourceId={resourceId}
-                enabled={inlineEnabled}
-                scope={inlineScope}
-                path={`${inlinePathBase}.titlePrefix`}
-                modalTitle="Edit hero title prefix"
-                modalMultiline={false}
-              />{" "}
-              <span className="rounded bg-[#ffc107] px-[6px] text-black">
+          <div className="md:order-1 md:max-w-[700px]">
+            <h1 className="text-center text-[1.7rem] font-bold uppercase leading-[1.08] sm:text-[2rem] md:text-left md:text-[2.35rem] lg:text-[2.7rem]">
+              <span className="md:inline-block md:whitespace-nowrap">
+                <CityInlineEditableText
+                  as="span"
+                  value={titlePrefix}
+                  cityPageId={resourceId}
+                  resourceType={resourceType}
+                  resourceId={resourceId}
+                  enabled={inlineEnabled}
+                  scope={inlineScope}
+                  path={`${inlinePathBase}.titlePrefix`}
+                  modalTitle="Edit hero title prefix"
+                  modalMultiline={false}
+                />
+              </span>{" "}
+              <span className="mt-2 inline-block rounded bg-[#ffc107] px-[8px] py-[2px] text-black">
                 <CityInlineEditableText
                   as="span"
                   value={highlightText}
@@ -85,14 +87,14 @@ export default function HomeHeroSection({
               scope={inlineScope}
               path={`${inlinePathBase}.subtitle`}
               modalTitle="Edit hero subtitle"
-              className="mt-4 text-center text-[1.12rem] leading-[1.45] md:text-left md:text-[1.32rem]"
+              className="mt-4 max-w-[620px] text-center text-[1rem] leading-[1.5] text-white/95 sm:text-[1.06rem] md:text-left md:text-[1.12rem]"
               modalRows={4}
             />
-            <div className="mt-5 flex flex-wrap justify-center gap-4 md:justify-start">
+            <div className="mt-5 flex flex-wrap justify-center gap-3 md:justify-start">
               <a
                 href="https://wa.me/919999999999?text=Hi%20LaptopEx"
                 data-laptopex-whatsapp-link="1"
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-[#006c3d] px-[18px] py-[10px] text-[16px] font-bold leading-none text-white transition hover:brightness-110"
+                className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-md bg-[#006c3d] px-5 py-3 text-[16px] font-bold leading-none text-white transition hover:brightness-110"
               >
                 <i className="fa-brands fa-whatsapp text-[17px] leading-none" aria-hidden="true" />
                 <span className="leading-none">Chat Now</span>
@@ -100,7 +102,7 @@ export default function HomeHeroSection({
               <a
                 href="#"
                 data-laptopex-enquiry-trigger="1"
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-100 px-[18px] py-[10px] text-[16px] font-bold leading-none text-black transition hover:bg-white"
+                className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-md bg-slate-100 px-5 py-3 text-[16px] font-bold leading-none text-black transition hover:bg-white"
               >
                 <i
                   className="fa-regular fa-comment-dots text-[17px] leading-none"

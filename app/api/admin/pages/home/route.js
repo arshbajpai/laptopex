@@ -4,6 +4,8 @@ import Settings from "@/models/Settings";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { buildHomePagePayload } from "@/utils/homePagePayload";
 import { resolveHomePageDataFromSettings } from "@/config/home-page-defaults";
+import { HOME_PAGE_STATIC_TAG } from "@/utils/cacheTags";
+import { revalidateAndWarmStaticPaths } from "@/utils/staticRevalidation";
 
 function handleDatabaseError(error, fallbackMessage) {
   const isMongoSelectionError =
@@ -145,6 +147,12 @@ export async function POST(request) {
       },
       { returnDocument: "after", upsert: true, setDefaultsOnInsert: true },
     ).lean();
+
+    await revalidateAndWarmStaticPaths(request, {
+      paths: ["/"],
+      tags: [HOME_PAGE_STATIC_TAG],
+      warm: false,
+    });
 
     return NextResponse.json({
       ...toAdminHomePageResponse(settings),

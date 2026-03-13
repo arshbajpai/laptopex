@@ -88,3 +88,10 @@ Admin me ise manage krne ke liye bhi option do
 Display in product page 
 Content 
 by default sare product ke liye uncheck rakho jaise jaise content dalenge active kar lenge 
+
+product page agr review nahi hai to review section mat show kro 
+
+why showing attributes here, attributes niche show ho rahe hai vahi show honge product page me
+
+
+Create Role Management
