@@ -1,3 +1,5 @@
+import FaIcon from "@/components/shared/FaIcon";
+
 export default function CorporateBulkOfferSection() {
   return (
     <section className="bg-[#f3f3f3] px-4 py-10">
@@ -16,15 +18,15 @@ export default function CorporateBulkOfferSection() {
 
             <div className="mt-5 flex flex-wrap items-center gap-2 text-[17px] font-semibold text-[#1f2937]">
               <span className="inline-flex items-center rounded-full border border-[#c2ac69] bg-[#f2e1a8] px-3 py-1.5">
-                <i className="fa-solid fa-square-check mr-2 text-[#0b7a3f]" aria-hidden="true" />
+                <FaIcon iconClassName="fa-solid fa-square-check" className="mr-2 text-[#0b7a3f]" aria-hidden="true" />
                 Imported Premium Quality
               </span>
               <span className="inline-flex items-center rounded-full border border-[#c2ac69] bg-[#f2e1a8] px-3 py-1.5">
-                <i className="fa-solid fa-square-check mr-2 text-[#0b7a3f]" aria-hidden="true" />
+                <FaIcon iconClassName="fa-solid fa-square-check" className="mr-2 text-[#0b7a3f]" aria-hidden="true" />
                 Lowest Price Guarantee
               </span>
               <span className="inline-flex items-center rounded-full border border-[#c2ac69] bg-[#f2e1a8] px-3 py-1.5">
-                <i className="fa-solid fa-square-check mr-2 text-[#0b7a3f]" aria-hidden="true" />
+                <FaIcon iconClassName="fa-solid fa-square-check" className="mr-2 text-[#0b7a3f]" aria-hidden="true" />
                 After-Sales Support
               </span>
             </div>
@@ -38,7 +40,7 @@ export default function CorporateBulkOfferSection() {
               rel="noreferrer"
               className="inline-flex h-14 items-center justify-center rounded-xl bg-[#006c3d] px-6 text-[16px] font-semibold text-white transition hover:brightness-110 md:text-[17px]"
             >
-              <i className="fa-brands fa-whatsapp mr-[5px]" aria-hidden="true" />
+              <FaIcon iconClassName="fa-brands fa-whatsapp" className="mr-[5px]" aria-hidden="true" />
               CHAT NOW
             </a>
             <a
@@ -46,7 +48,7 @@ export default function CorporateBulkOfferSection() {
               data-laptopex-enquiry-trigger="1"
               className="inline-flex h-14 items-center justify-center rounded-xl border border-[#c9c9c9] bg-white px-6 text-[16px] font-bold text-black transition hover:bg-[#f8f8f8] md:text-[17px]"
             >
-              <i className="fa-regular fa-comment-dots mr-[5px]" aria-hidden="true" />
+              <FaIcon iconClassName="fa-regular fa-comment-dots" className="mr-[5px]" aria-hidden="true" />
               ENQUIRE NOW
             </a>
           </div>

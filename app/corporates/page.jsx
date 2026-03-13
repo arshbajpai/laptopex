@@ -11,6 +11,7 @@ import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/global
 import { fetchFromApi } from "@/utils/serverApi";
 import { DEFAULT_HEADER_LOGO_URL } from "@/config/header-settings-defaults";
 import { resolveHomePageDataFromSettings } from "@/config/home-page-defaults";
+import FaIcon from "@/components/shared/FaIcon";
 
 export const dynamic = "force-dynamic";
 
@@ -402,7 +403,7 @@ export default async function CorporatesPage() {
                     "Bulk Corporate Discounts",
                   ].map((item) => (
                     <li key={item} className="inline-flex items-center gap-2">
-                      <i className="fa-solid fa-circle-check text-[#ffd531]" />
+                      <FaIcon iconClassName="fa-solid fa-circle-check" className="text-[#ffd531]" />
                       <span>{item}</span>
                     </li>
                   ))}
@@ -443,7 +444,7 @@ export default async function CorporatesPage() {
                 key={item.label}
                 className="rounded-2xl border border-slate-200 bg-white px-4 py-4 text-center shadow-sm"
               >
-                <i className={`fa-solid ${item.icon} text-lg text-[#ffd531]`} />
+                  <FaIcon iconClassName={`fa-solid ${item.icon}`} className="text-lg text-[#ffd531]" />
                 <p className="mt-2 text-sm font-semibold text-slate-800">{item.label}</p>
               </div>
             ))}
@@ -459,7 +460,7 @@ export default async function CorporatesPage() {
                   key={item.title}
                   className="rounded-2xl border border-slate-200 bg-slate-50 p-5 shadow-sm"
                 >
-                  <i className={`fa-solid ${item.icon} text-xl text-[#ffd531]`} />
+                  <FaIcon iconClassName={`fa-solid ${item.icon}`} className="text-xl text-[#ffd531]" />
                   <h3 className="mt-3 text-lg font-semibold text-slate-900">{item.title}</h3>
                   <p className="mt-2 text-sm leading-6 text-slate-600">{item.text}</p>
                 </article>
@@ -496,7 +497,7 @@ export default async function CorporatesPage() {
                   "Ready to deploy devices",
                 ].map((item) => (
                   <li key={item} className="inline-flex items-center gap-2">
-                    <i className="fa-solid fa-check text-[#ffd531]" />
+                    <FaIcon iconClassName="fa-solid fa-check" className="text-[#ffd531]" />
                     <span>{item}</span>
                   </li>
                 ))}
@@ -569,7 +570,7 @@ export default async function CorporatesPage() {
                     key={item}
                     className="rounded-2xl border border-slate-200 bg-slate-50 p-5 shadow-sm"
                   >
-                    <i className="fa-solid fa-briefcase text-lg text-[#ffd531]" />
+                    <FaIcon iconClassName="fa-solid fa-briefcase" className="text-lg text-[#ffd531]" />
                     <h3 className="mt-3 text-base font-semibold text-slate-900">{item}</h3>
                   </article>
                 ))}

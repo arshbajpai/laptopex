@@ -9,6 +9,7 @@ import {
   generateStoreSchema,
 } from "@/utils/listingStructuredData";
 import MobileFilterDrawer from "@/components/public/category/MobileFilterDrawer";
+import FaIcon from "@/components/shared/FaIcon";
 
 const PAGE_SIZE = 12;
 
@@ -646,7 +647,7 @@ export default async function CategoryPage({
                         rel="noreferrer"
                         className="h-10 rounded-md bg-[#0a7c3a] px-2 py-2 text-center text-[14px] font-semibold text-white transition hover:bg-[#096a32]"
                       >
-                        <i className="fa-brands fa-whatsapp mr-1.5" aria-hidden="true" />
+                        <FaIcon iconClassName="fa-brands fa-whatsapp" className="mr-1.5" aria-hidden="true" />
                         WhatsApp
                       </a>
                     </div>

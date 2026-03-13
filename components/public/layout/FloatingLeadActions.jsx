@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import FaIcon from "@/components/shared/FaIcon";
 
 function shouldHideForPath(pathname) {
   const path = String(pathname || "/");
@@ -28,7 +29,7 @@ export default function FloatingLeadActions() {
           rel="noreferrer"
           className="inline-flex items-center gap-2 rounded-full bg-[#0b8f47] px-4 py-2 text-sm font-bold text-white shadow-[0_8px_24px_rgba(11,143,71,0.28)] transition hover:brightness-105"
         >
-          <i className="fa-brands fa-whatsapp text-base" aria-hidden="true" />
+          <FaIcon iconClassName="fa-brands fa-whatsapp" className="text-base" aria-hidden="true" />
           Chat
         </a>
         <a
@@ -36,7 +37,7 @@ export default function FloatingLeadActions() {
           data-laptopex-enquiry-trigger="1"
           className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-900 shadow-[0_8px_24px_rgba(15,23,42,0.16)] transition hover:bg-slate-50"
         >
-          <i className="fa-regular fa-comment-dots text-base" aria-hidden="true" />
+          <FaIcon iconClassName="fa-regular fa-comment-dots" className="text-base" aria-hidden="true" />
           Enquire
         </a>
       </div>
@@ -50,7 +51,7 @@ export default function FloatingLeadActions() {
             rel="noreferrer"
             className="inline-flex h-12 items-center justify-center gap-2 bg-[#19d466] text-[21px] font-bold text-white"
           >
-            <i className="fa-brands fa-whatsapp" aria-hidden="true" />
+            <FaIcon iconClassName="fa-brands fa-whatsapp" aria-hidden="true" />
             <span className="text-[18px]">WhatsApp</span>
           </a>
           <a
@@ -58,7 +59,7 @@ export default function FloatingLeadActions() {
             data-laptopex-enquiry-trigger="1"
             className="inline-flex h-12 items-center justify-center gap-2 bg-black text-[21px] font-bold text-white"
           >
-            <i className="fa-regular fa-comment-dots" aria-hidden="true" />
+            <FaIcon iconClassName="fa-regular fa-comment-dots" aria-hidden="true" />
             <span className="text-[18px]">Enquiry</span>
           </a>
         </div>

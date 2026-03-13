@@ -8,6 +8,7 @@ import {
 } from "@/utils/customerAuthClient";
 import { getPasswordStrength, PASSWORD_RULES_TEXT } from "@/utils/passwords";
 import { executeRecaptcha } from "@/utils/recaptchaClient";
+import FaIcon from "@/components/shared/FaIcon";
 
 const GOOGLE_SCRIPT_ID = "laptopex-google-gsi";
 const AUTH_HERO_IMAGE_PATH =
@@ -374,19 +375,19 @@ export default function AuthModal({
             <ul className="mt-7 space-y-3 text-sm">
               <li className="flex items-center gap-2">
                 <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-900/15 bg-white/75 text-[13px] text-slate-800">
-                  <i className="fa-solid fa-shield-halved" aria-hidden="true" />
+                  <FaIcon iconClassName="fa-solid fa-shield-halved" aria-hidden="true" />
                 </span>
                 3 Year Warranty
               </li>
               <li className="flex items-center gap-2">
                 <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-900/15 bg-white/75 text-[13px] text-slate-800">
-                  <i className="fa-solid fa-arrow-rotate-left" aria-hidden="true" />
+                  <FaIcon iconClassName="fa-solid fa-arrow-rotate-left" aria-hidden="true" />
                 </span>
                 20 Days Return Replacement
               </li>
               <li className="flex items-center gap-2">
                 <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-900/15 bg-white/75 text-[13px] text-slate-800">
-                  <i className="fa-solid fa-screwdriver-wrench" aria-hidden="true" />
+                  <FaIcon iconClassName="fa-solid fa-screwdriver-wrench" aria-hidden="true" />
                 </span>
                 All India Service Centers
               </li>

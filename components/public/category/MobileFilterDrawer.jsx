@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import FaIcon from "@/components/shared/FaIcon";
 
 export default function MobileFilterDrawer({
   basePath,
@@ -79,7 +80,7 @@ export default function MobileFilterDrawer({
           onClick={() => setOpen(true)}
           className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 shadow-[0_12px_24px_rgba(15,23,42,0.18)]"
         >
-          <i className="fa-solid fa-sliders" aria-hidden="true" />
+          <FaIcon iconClassName="fa-solid fa-sliders" aria-hidden="true" />
           <span>Filters</span>
           <span className="rounded-full bg-[#ead585] px-2 py-0.5 text-xs font-bold text-slate-900">
             {activeFilterCount}
@@ -112,7 +113,7 @@ export default function MobileFilterDrawer({
             className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-300 text-slate-700"
             aria-label="Close filters"
           >
-            <i className="fa-solid fa-xmark" aria-hidden="true" />
+            <FaIcon iconClassName="fa-solid fa-xmark" aria-hidden="true" />
           </button>
         </div>
 

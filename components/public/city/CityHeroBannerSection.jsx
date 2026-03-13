@@ -2,11 +2,12 @@ import {
   CityInlineEditableImage,
   CityInlineEditableText,
 } from "@/components/public/city/inline/CityInlineEditors";
+import FaIcon from "@/components/shared/FaIcon";
 
 function FeatureIcon({ iconClassName = "", colorClassName = "" }) {
   return (
     <span className={`inline-flex w-6 justify-center ${colorClassName}`.trim()}>
-      <i className={iconClassName} aria-hidden="true" />
+      <FaIcon iconClassName={iconClassName} aria-hidden="true" />
     </span>
   );
 }
@@ -65,7 +66,7 @@ export default function CityHeroBannerSection({
                 href={callbackHref}
                 className="inline-flex items-center gap-2 rounded-[8px] border border-[#f8f9fa] bg-[#f8f9fa] px-4 py-2.5 text-[16px] font-semibold text-black transition hover:bg-white"
               >
-                <i className="fa-solid fa-phone text-[15px]" aria-hidden="true" />
+                <FaIcon iconClassName="fa-solid fa-phone" className="text-[15px]" aria-hidden="true" />
                 <CityInlineEditableText
                   as="span"
                   value={callbackLabel}
@@ -83,7 +84,11 @@ export default function CityHeroBannerSection({
                 rel="noreferrer"
                 className="inline-flex items-center gap-2 rounded-[8px] border border-[#198754] bg-[#198754] px-4 py-2.5 text-[16px] font-semibold text-white transition hover:bg-[#157347]"
               >
-                <i className="fa-brands fa-whatsapp text-[17px]" aria-hidden="true" />
+                <FaIcon
+                  iconClassName="fa-brands fa-whatsapp"
+                  className="text-[17px]"
+                  aria-hidden="true"
+                />
                 <CityInlineEditableText
                   as="span"
                   value={chatLabel}

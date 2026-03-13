@@ -1,3 +1,4 @@
+import "./content.css";
 import { notFound } from "next/navigation";
 import SectionRenderer from "@/components/SectionRenderer";
 import FaqSection from "@/components/sections/FaqSection";

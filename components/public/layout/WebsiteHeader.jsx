@@ -20,6 +20,7 @@ import {
   dispatchCustomerAuthUpdated,
 } from "@/utils/customerAuthClient";
 import { canUseNextImageOptimization } from "@/utils/imageOptimization";
+import FaIcon from "@/components/shared/FaIcon";
 
 const AuthModal = dynamic(() => import("@/components/public/auth/AuthModal"), {
   loading: () => null,
@@ -379,7 +380,7 @@ export default function WebsiteHeader() {
               onClick={() => setMobileOpen(true)}
             >
               <span className="sr-only">Open menu</span>
-              <i className="fa-solid fa-bars text-[20px]" aria-hidden="true" />
+              <FaIcon iconClassName="fa-solid fa-bars" className="text-[20px]" aria-hidden="true" />
             </button>
 
             <Link href="/" className="absolute left-1/2 -translate-x-1/2">
@@ -401,7 +402,7 @@ export default function WebsiteHeader() {
                 title="Cart"
                 className="relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/30 text-[16px] text-white transition hover:bg-white hover:text-black"
               >
-                <i className="fa-solid fa-cart-shopping" aria-hidden="true" />
+                <FaIcon iconClassName="fa-solid fa-cart-shopping" aria-hidden="true" />
                 {cartCount > 0 ? (
                   <span className="absolute -right-1.5 -top-1.5 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[#f5a623] px-1 text-[11px] font-bold leading-none text-black">
                     {cartCount > 99 ? "99+" : cartCount}
@@ -419,7 +420,7 @@ export default function WebsiteHeader() {
             onClick={() => setMobileOpen(true)}
           >
             <span className="sr-only">Open menu</span>
-            <i className="fa-solid fa-bars text-[17px]" aria-hidden="true" />
+            <FaIcon iconClassName="fa-solid fa-bars" className="text-[17px]" aria-hidden="true" />
           </button>
 
           <Link href="/" className="shrink-0">
@@ -444,7 +445,7 @@ export default function WebsiteHeader() {
               title="Search"
               className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/30 text-[16px] text-white transition hover:bg-white hover:text-black"
             >
-              <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
+              <FaIcon iconClassName="fa-solid fa-magnifying-glass" aria-hidden="true" />
             </Link>
           </nav>
 
@@ -455,7 +456,7 @@ export default function WebsiteHeader() {
               title="Cart"
               className="relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/30 text-[16px] text-white transition hover:bg-white hover:text-black"
             >
-              <i className="fa-solid fa-cart-shopping" aria-hidden="true" />
+              <FaIcon iconClassName="fa-solid fa-cart-shopping" aria-hidden="true" />
               {cartCount > 0 ? (
                 <span className="absolute -right-1.5 -top-1.5 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[#f5a623] px-1 text-[11px] font-bold leading-none text-black">
                   {cartCount > 99 ? "99+" : cartCount}
@@ -472,7 +473,7 @@ export default function WebsiteHeader() {
                   customerUser ? "h-9 px-3 text-xs font-semibold" : "h-9 w-9 text-[16px]"
                 }`}
               >
-                {customerUser ? `Hello, ${firstName(customerUser.name)}` : <i className="fa-regular fa-user" aria-hidden="true" />}
+                {customerUser ? `Hello, ${firstName(customerUser.name)}` : <FaIcon iconClassName="fa-regular fa-user" aria-hidden="true" />}
               </button>
 
               {customerUser && accountDropdownOpen ? (
@@ -548,7 +549,7 @@ export default function WebsiteHeader() {
               className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/30 text-white transition hover:bg-white hover:text-black"
               onClick={closeMobileMenu}
             >
-              <i className="fa-solid fa-xmark text-base" aria-hidden="true" />
+              <FaIcon iconClassName="fa-solid fa-xmark" className="text-base" aria-hidden="true" />
             </button>
           </div>
 
@@ -609,7 +610,7 @@ export default function WebsiteHeader() {
               onClick={closeMobileMenu}
               className="flex items-center gap-2 rounded-md px-2 py-2 text-[15px] text-white hover:bg-slate-900"
             >
-              <i className="fa-solid fa-magnifying-glass text-xs" aria-hidden="true" />
+              <FaIcon iconClassName="fa-solid fa-magnifying-glass" className="text-xs" aria-hidden="true" />
               <span>Search</span>
             </Link>
           </nav>
@@ -620,7 +621,7 @@ export default function WebsiteHeader() {
               className="relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/30 text-white transition hover:bg-white hover:text-black"
               aria-label="Cart"
             >
-              <i className="fa-solid fa-cart-shopping" aria-hidden="true" />
+              <FaIcon iconClassName="fa-solid fa-cart-shopping" aria-hidden="true" />
               {cartCount > 0 ? (
                 <span className="absolute -right-1.5 -top-1.5 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[#f5a623] px-1 text-[11px] font-bold leading-none text-black">
                   {cartCount > 99 ? "99+" : cartCount}
@@ -664,7 +665,7 @@ export default function WebsiteHeader() {
                 className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/30 text-white transition hover:bg-white hover:text-black"
                 aria-label="Login"
               >
-                <i className="fa-regular fa-user" aria-hidden="true" />
+                <FaIcon iconClassName="fa-regular fa-user" aria-hidden="true" />
               </button>
             )}
           </div>

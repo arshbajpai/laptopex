@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ensureRfidCookie } from "@/utils/rfidClient";
 import { getVisitorTrackingContext } from "@/utils/visitorTrackingClient";
 import { executeRecaptcha } from "@/utils/recaptchaClient";
+import FaIcon from "@/components/shared/FaIcon";
 
 const DEFAULT_EMPLOYEES = 50;
 const DEFAULT_NEW_PRICE = 60000;
@@ -360,7 +361,7 @@ export default function CorporateInteractiveSection() {
         data-laptopex-whatsapp-link="1"
         className="fixed bottom-[88px] right-4 z-[60] inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-black/20 transition hover:bg-[#1fa855] md:bottom-6"
       >
-        <i className="fa-brands fa-whatsapp text-base" />
+        <FaIcon iconClassName="fa-brands fa-whatsapp" className="text-base" />
         WhatsApp Corporate Sales
       </a>
     </>

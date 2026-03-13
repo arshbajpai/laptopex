@@ -4,6 +4,7 @@ import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import { fetchFromApi } from "@/utils/serverApi";
 import { resolveCanonicalUrl } from "@/utils/seo";
 import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
+import FaIcon from "@/components/shared/FaIcon";
 
 const FALLBACK_WHATSAPP = "https://wa.me/917303134098";
 const CARDS_PER_BLOCK = 9;
@@ -365,7 +366,7 @@ export default async function ReviewsPage() {
                 rel="noreferrer"
                 className="rounded-lg bg-[#0a7c3a] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#096a32]"
               >
-                <i className="fa-brands fa-whatsapp mr-2" aria-hidden="true" />
+                <FaIcon iconClassName="fa-brands fa-whatsapp" className="mr-2" aria-hidden="true" />
                 Chat on WhatsApp
               </a>
               <Link
@@ -459,7 +460,7 @@ export default async function ReviewsPage() {
                         rel="noreferrer"
                         className="rounded-lg bg-[#0a7c3a] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#096a32]"
                       >
-                        <i className="fa-brands fa-whatsapp mr-2" aria-hidden="true" />
+                        <FaIcon iconClassName="fa-brands fa-whatsapp" className="mr-2" aria-hidden="true" />
                         {cta.primaryLabel}
                       </a>
                       <Link

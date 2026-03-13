@@ -1,3 +1,5 @@
+import FaIcon from "@/components/shared/FaIcon";
+
 export default function PriceGuaranteeSection() {
   return (
     <section className="bg-[#f3f3f3] px-4 py-10">
@@ -19,7 +21,7 @@ export default function PriceGuaranteeSection() {
                 target="_blank"
                 rel="noreferrer"
               >
-                <i className="fa-brands fa-whatsapp mr-2 text-base" aria-hidden="true" />
+                <FaIcon iconClassName="fa-brands fa-whatsapp" className="mr-2 text-base" aria-hidden="true" />
                 Chat Now
               </a>
               <a
@@ -27,7 +29,11 @@ export default function PriceGuaranteeSection() {
                 data-laptopex-enquiry-trigger="1"
                 className="inline-flex h-10 items-center justify-center rounded-md border border-[#333333] bg-[#333333] px-[18px] text-[15px] font-bold text-white transition hover:bg-[#222222]"
               >
-                <i className="fa-regular fa-comment-dots mr-2 text-base" aria-hidden="true" />
+                <FaIcon
+                  iconClassName="fa-regular fa-comment-dots"
+                  className="mr-2 text-base"
+                  aria-hidden="true"
+                />
                 Enquire Now
               </a>
             </div>

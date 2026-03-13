@@ -1,12 +1,6 @@
-import { Lato } from "next/font/google";
 import { WHY_LAPTOPEX_FEATURES } from "@/config/website-static-content";
 import { CityInlineEditableText } from "@/components/public/city/inline/CityInlineEditors";
-
-const lato = Lato({
-  subsets: ["latin"],
-  weight: ["400", "700"],
-  display: "swap",
-});
+import FaIcon from "@/components/shared/FaIcon";
 
 const ICON_BY_KEY = {
   warranty: "fas fa-award",
@@ -63,7 +57,7 @@ export default function WhyLaptopexSection({
   );
 
   return (
-    <section className={`${lato.className} bg-[#f3f3f3] px-5 py-10 text-slate-900`}>
+    <section className="bg-[#f3f3f3] px-5 py-10 text-slate-900">
       <div className="mx-auto w-full max-w-[1200px] text-center">
         <div className="relative mx-auto inline-block pb-4 text-[30px] font-bold leading-tight text-black">
           <CityInlineEditableText
@@ -117,9 +111,10 @@ export default function WhyLaptopexSection({
               key={`${item.key}-${index}`}
               className="w-full max-w-[500px] rounded-[10px] bg-white px-[30px] py-[30px] text-center shadow-[0_2px_8px_rgba(0,0,0,0.1)]"
             >
-              <i
+              <FaIcon
                 aria-hidden="true"
-                className={`${ICON_BY_KEY[item.key] || "fas fa-award"} text-[50px] text-[#f7a400]`}
+                iconClassName={ICON_BY_KEY[item.key] || "fas fa-award"}
+                className="text-[50px] text-[#f7a400]"
               />
               <CityInlineEditableText
                 as="h3"

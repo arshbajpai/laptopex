@@ -2,6 +2,7 @@ import {
   CityInlineEditableImage,
   CityInlineEditableText,
 } from "@/components/public/city/inline/CityInlineEditors";
+import FaIcon from "@/components/shared/FaIcon";
 
 export default function HomeHeroSection({
   titlePrefix = "BUY REFURBISHED LAPTOPS WITH",
@@ -96,7 +97,11 @@ export default function HomeHeroSection({
                 data-laptopex-whatsapp-link="1"
                 className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-md bg-[#006c3d] px-5 py-3 text-[16px] font-bold leading-none text-white transition hover:brightness-110"
               >
-                <i className="fa-brands fa-whatsapp text-[17px] leading-none" aria-hidden="true" />
+                <FaIcon
+                  iconClassName="fa-brands fa-whatsapp"
+                  className="text-[17px] leading-none"
+                  aria-hidden="true"
+                />
                 <span className="leading-none">Chat Now</span>
               </a>
               <a
@@ -104,8 +109,9 @@ export default function HomeHeroSection({
                 data-laptopex-enquiry-trigger="1"
                 className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-md bg-slate-100 px-5 py-3 text-[16px] font-bold leading-none text-black transition hover:bg-white"
               >
-                <i
-                  className="fa-regular fa-comment-dots text-[17px] leading-none"
+                <FaIcon
+                  iconClassName="fa-regular fa-comment-dots"
+                  className="text-[17px] leading-none"
                   aria-hidden="true"
                 />
                 <span className="leading-none">Enquire Now</span>

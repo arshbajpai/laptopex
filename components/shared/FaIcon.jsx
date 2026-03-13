@@ -1,0 +1,136 @@
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faWhatsapp } from "@fortawesome/free-brands-svg-icons";
+import {
+  faArrowRotateLeft,
+  faArrowsRotate,
+  faAward,
+  faBars,
+  faBriefcase,
+  faCartShopping,
+  faCheck,
+  faCircleCheck,
+  faClock,
+  faHeadset,
+  faHouseLaptop,
+  faIndianRupeeSign,
+  faLaptopCode,
+  faLayerGroup,
+  faMagnifyingGlass,
+  faPhone,
+  faRetweet,
+  faRotateLeft,
+  faScrewdriverWrench,
+  faShieldHalved,
+  faSliders,
+  faSmileBeam,
+  faSquareCheck,
+  faTruckFast,
+  faXmark,
+} from "@fortawesome/free-solid-svg-icons";
+import { faCommentDots, faHandshake, faUser } from "@fortawesome/free-regular-svg-icons";
+
+const ICONS = {
+  solid: {
+    "fa-arrow-rotate-left": faArrowRotateLeft,
+    "fa-arrows-rotate": faArrowsRotate,
+    "fa-award": faAward,
+    "fa-bars": faBars,
+    "fa-briefcase": faBriefcase,
+    "fa-cart-shopping": faCartShopping,
+    "fa-check": faCheck,
+    "fa-circle-check": faCircleCheck,
+    "fa-clock": faClock,
+    "fa-headset": faHeadset,
+    "fa-house-laptop": faHouseLaptop,
+    "fa-indian-rupee-sign": faIndianRupeeSign,
+    "fa-laptop-code": faLaptopCode,
+    "fa-layer-group": faLayerGroup,
+    "fa-magnifying-glass": faMagnifyingGlass,
+    "fa-phone": faPhone,
+    "fa-retweet": faRetweet,
+    "fa-rotate-left": faRotateLeft,
+    "fa-screwdriver-wrench": faScrewdriverWrench,
+    "fa-shield-halved": faShieldHalved,
+    "fa-sliders": faSliders,
+    "fa-smile-beam": faSmileBeam,
+    "fa-square-check": faSquareCheck,
+    "fa-truck-fast": faTruckFast,
+    "fa-xmark": faXmark,
+  },
+  regular: {
+    "fa-comment-dots": faCommentDots,
+    "fa-handshake": faHandshake,
+    "fa-user": faUser,
+  },
+  brands: {
+    "fa-whatsapp": faWhatsapp,
+  },
+};
+
+const VARIANT_BY_CLASS = {
+  "fa-solid": "solid",
+  fas: "solid",
+  "fa-regular": "regular",
+  far: "regular",
+  "fa-brands": "brands",
+  fab: "brands",
+};
+
+function normalizeIconName(value) {
+  const text = String(value || "").trim();
+  if (!text) {
+    return "";
+  }
+
+  return text.startsWith("fa-") ? text : `fa-${text}`;
+}
+
+function parseLegacyIconClass(iconClassName) {
+  const tokens = String(iconClassName || "")
+    .split(/\s+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  let variant = "";
+  let name = "";
+
+  tokens.forEach((token) => {
+    if (!variant && VARIANT_BY_CLASS[token]) {
+      variant = VARIANT_BY_CLASS[token];
+      return;
+    }
+
+    if (!name && token.startsWith("fa-") && !VARIANT_BY_CLASS[token]) {
+      name = token;
+    }
+  });
+
+  return {
+    variant: variant || "solid",
+    name: normalizeIconName(name),
+  };
+}
+
+export default function FaIcon({
+  name = "",
+  variant = "solid",
+  iconClassName = "",
+  className = "",
+  ...props
+}) {
+  const parsed = iconClassName ? parseLegacyIconClass(iconClassName) : null;
+  const resolvedVariant = parsed?.variant || variant;
+  const resolvedName = parsed?.name || normalizeIconName(name);
+
+  const iconDefinition =
+    ICONS[resolvedVariant]?.[resolvedName] ||
+    ICONS.solid[resolvedName] ||
+    ICONS.regular[resolvedName] ||
+    ICONS.brands[resolvedName];
+
+  if (!iconDefinition) {
+    return null;
+  }
+
+  return <FontAwesomeIcon icon={iconDefinition} className={className} {...props} />;
+}
