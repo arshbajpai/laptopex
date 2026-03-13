@@ -12,7 +12,8 @@ export function getApiBaseUrl() {
     return envBaseUrl;
   }
 
-  return "http://localhost:3000";
+  const runtimePort = String(process.env.PORT || "3000").trim();
+  return `http://localhost:${runtimePort}`;
 }
 
 function isGetRequest(options = {}) {

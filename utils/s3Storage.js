@@ -99,6 +99,38 @@ export async function uploadBufferToS3({
   };
 }
 
+export async function replaceBufferAtS3Key({
+  key,
+  buffer,
+  contentType = "application/octet-stream",
+}) {
+  if (!key || typeof key !== "string") {
+    throw new Error("valid key is required for S3 replace.");
+  }
+
+  if (!buffer) {
+    throw new Error("buffer is required for S3 replace.");
+  }
+
+  const config = getConfig();
+  const s3Client = getS3Client();
+
+  await s3Client.send(
+    new PutObjectCommand({
+      Bucket: config.bucket,
+      Key: key,
+      Body: buffer,
+      ContentType: contentType,
+    }),
+  );
+
+  return {
+    bucket: config.bucket,
+    key,
+    url: `${config.endpoint.replace(/\/+$/, "")}/${config.bucket}/${key}`,
+  };
+}
+
 export async function deleteFromS3(key) {
   if (!key || typeof key !== "string") {
     throw new Error("valid key is required for S3 delete.");

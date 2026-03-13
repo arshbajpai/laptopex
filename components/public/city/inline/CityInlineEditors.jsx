@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
+import { usePublicAdminEdit } from "@/components/public/admin/PublicAdminEditProvider";
 import { canUseNextImageOptimization } from "@/utils/imageOptimization";
 
 function parsePath(path) {
@@ -259,6 +260,7 @@ export function CityInlineEditableText({
   const [draftValue, setDraftValue] = useState(value ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const { canEdit: canUseInlineEditing } = usePublicAdminEdit();
 
   useEffect(() => {
     const normalized = value ?? "";
@@ -268,7 +270,7 @@ export function CityInlineEditableText({
 
   const effectiveResourceId = resourceId || cityPageId;
   const canEdit = useMemo(() => {
-    if (!enabled || !path) {
+    if (!enabled || !path || !canUseInlineEditing) {
       return false;
     }
 
@@ -277,7 +279,7 @@ export function CityInlineEditableText({
     }
 
     return Boolean(effectiveResourceId);
-  }, [enabled, path, resourceType, effectiveResourceId]);
+  }, [canUseInlineEditing, enabled, path, resourceType, effectiveResourceId]);
 
   async function handleSave() {
     if (!canEdit || saving) {
@@ -371,6 +373,7 @@ export function CityInlineEditableImage({
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const { canEdit: canUseInlineEditing } = usePublicAdminEdit();
 
   useEffect(() => {
     const normalized = src || "";
@@ -380,7 +383,8 @@ export function CityInlineEditableImage({
 
   const effectiveResourceId = resourceId || cityPageId;
   const canEdit =
-    Boolean(enabled && path) && (resourceType === "home-page" ? true : Boolean(effectiveResourceId));
+    Boolean(canUseInlineEditing && enabled && path) &&
+    (resourceType === "home-page" ? true : Boolean(effectiveResourceId));
   const canOptimizeLocalImage = optimizeImage && canUseNextImageOptimization(localSrc);
   const canOptimizeDraftImage = optimizeImage && canUseNextImageOptimization(draftSrc);
 
@@ -559,6 +563,7 @@ export function CityInlineEditableSelect({
   const [draftValue, setDraftValue] = useState(String(value ?? ""));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const { canEdit: canUseInlineEditing } = usePublicAdminEdit();
 
   useEffect(() => {
     const normalized = value ?? "";
@@ -568,7 +573,7 @@ export function CityInlineEditableSelect({
 
   const effectiveResourceId = resourceId || cityPageId;
   const canEdit = useMemo(() => {
-    if (!enabled || !path) {
+    if (!enabled || !path || !canUseInlineEditing) {
       return false;
     }
 
@@ -577,7 +582,7 @@ export function CityInlineEditableSelect({
     }
 
     return Boolean(effectiveResourceId);
-  }, [enabled, path, resourceType, effectiveResourceId]);
+  }, [canUseInlineEditing, enabled, path, resourceType, effectiveResourceId]);
 
   const selectedLabel = useMemo(() => {
     const match = options.find((option) => String(option.value) === String(localValue));

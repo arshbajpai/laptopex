@@ -37,7 +37,7 @@ export default async function CitySalesTemplate({ cityPage }) {
     ? Math.min(Math.max(Number(content?.premiumOneYearLimit), 1), 20)
     : 8;
   const inlineEdit = {
-    enabled: cityPage?.status === "draft" && Boolean(cityPage?.id || cityPage?._id),
+    enabled: Boolean(cityPage?.id || cityPage?._id),
     cityPageId: cityPage?.id || cityPage?._id || "",
   };
   const { trendingSlug, premiumThreeYearSlug, premiumOneYearSlug, cityLinks } =

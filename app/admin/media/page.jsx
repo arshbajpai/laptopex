@@ -185,9 +185,11 @@ function ToastStack({ toasts }) {
 function ImageCard({
   item,
   checked,
+  replacing = false,
   onToggle,
   onOpen,
   onCopy,
+  onReplace,
   onDelete,
 }) {
   const [loaded, setLoaded] = useState(false);
@@ -235,7 +237,7 @@ function ImageCard({
           </span>
           <span className="col-span-2">Uploaded: {formatDate(item.createdAt)}</span>
         </div>
-        <div className="grid grid-cols-2 gap-2 pt-1">
+        <div className="grid grid-cols-3 gap-2 pt-1">
           <button
             type="button"
             onClick={() => onCopy(item)}
@@ -243,10 +245,27 @@ function ImageCard({
           >
             Copy URL
           </button>
+          <label className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-slate-400 hover:text-slate-900">
+            {replacing ? "Replacing..." : "Replace"}
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              disabled={replacing}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) {
+                  onReplace(item, file);
+                }
+              }}
+            />
+          </label>
           <button
             type="button"
             onClick={() => onDelete(item)}
-            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+            disabled={replacing}
+            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60"
           >
             Delete
           </button>
@@ -292,10 +311,12 @@ function ConfirmModal({ open, title, message, busy, onCancel, onConfirm }) {
 function PreviewModal({
   asset,
   deleting,
+  replacing,
   savingAlt,
   onClose,
   onCopyUrl,
   onCopyTag,
+  onReplace,
   onDelete,
   onSaveAlt,
 }) {
@@ -380,10 +401,26 @@ function PreviewModal({
             >
               Copy &lt;img&gt; tag
             </button>
+            <label className="inline-flex w-full cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:border-slate-400">
+              {replacing ? "Replacing..." : "Replace Image"}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                disabled={replacing}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) {
+                    onReplace(asset, file);
+                  }
+                }}
+              />
+            </label>
             <button
               type="button"
               onClick={() => onDelete(asset)}
-              disabled={deleting}
+              disabled={deleting || replacing}
               className="w-full rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
             >
               {deleting ? "Deleting..." : "Delete"}
@@ -476,6 +513,7 @@ export default function AdminMediaPage() {
   const [toasts, setToasts] = useState([]);
   const [confirmDialog, setConfirmDialog] = useState({ open: false, keys: [] });
   const [savingAlt, setSavingAlt] = useState(false);
+  const [replacingAssetId, setReplacingAssetId] = useState("");
 
   const selectedAssets = useMemo(
     () => mediaItems.filter((item) => selectedIds.has(item._id)),
@@ -696,6 +734,49 @@ export default function AdminMediaPage() {
       pushToast("Failed to update alt.", "error");
     } finally {
       setSavingAlt(false);
+    }
+  }
+
+  async function replaceMediaAsset(asset, file) {
+    if (!asset?._id || !file) {
+      return;
+    }
+
+    setReplacingAssetId(asset._id);
+
+    try {
+      const dimensions = await getImageDimensions(file);
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("alt", asset.alt || "");
+      if (dimensions.width > 0) {
+        formData.append("width", String(dimensions.width));
+      }
+      if (dimensions.height > 0) {
+        formData.append("height", String(dimensions.height));
+      }
+
+      const response = await fetch(`/api/admin/media/${asset._id}/replace`, {
+        method: "POST",
+        body: formData,
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data?.success || !data?.item) {
+        pushToast(data?.message || "Failed to replace image.", "error");
+        return;
+      }
+
+      setMediaItems((previous) =>
+        previous.map((item) => (item._id === asset._id ? { ...item, ...data.item } : item)),
+      );
+      setPreviewAsset((previous) =>
+        previous && previous._id === asset._id ? { ...previous, ...data.item } : previous,
+      );
+      pushToast("Image replaced successfully");
+    } catch {
+      pushToast("Failed to replace image.", "error");
+    } finally {
+      setReplacingAssetId("");
     }
   }
 
@@ -1032,9 +1113,13 @@ export default function AdminMediaPage() {
               key={item._id}
               item={item}
               checked={selectedIds.has(item._id)}
+              replacing={replacingAssetId === item._id}
               onToggle={toggleItemSelection}
               onOpen={setPreviewAsset}
               onCopy={(asset) => void handleCopyUrl(asset)}
+              onReplace={(asset, file) => {
+                void replaceMediaAsset(asset, file);
+              }}
               onDelete={(asset) => openDeleteConfirm([asset.key])}
             />
           ))}
@@ -1068,6 +1153,7 @@ export default function AdminMediaPage() {
       <PreviewModal
         asset={previewAsset}
         deleting={actionLoading}
+        replacing={Boolean(previewAsset?._id) && replacingAssetId === previewAsset?._id}
         savingAlt={savingAlt}
         onClose={() => setPreviewAsset(null)}
         onCopyUrl={(item) => {
@@ -1075,6 +1161,9 @@ export default function AdminMediaPage() {
         }}
         onCopyTag={(item) => {
           void handleCopyTag(item);
+        }}
+        onReplace={(item, file) => {
+          void replaceMediaAsset(item, file);
         }}
         onDelete={(item) => openDeleteConfirm([item.key])}
         onSaveAlt={(item, alt) => {

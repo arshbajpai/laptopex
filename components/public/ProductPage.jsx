@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { addItemToCart } from "@/utils/cartClient";
 import { resolveImageAssetUrl } from "@/utils/assetUrl";
 import ProductReviewsSection from "@/components/public/ProductReviewsSection";
+import { usePublicAdminEdit } from "@/components/public/admin/PublicAdminEditProvider";
 
 const PRODUCT_BADGE_IMAGE_BY_FILE = {
   "1-year-warranty.webp": "/images/product-badges/1-year-warranty.webp",
@@ -786,6 +787,8 @@ export default function ProductPage({
   canEditProduct = false,
 }) {
   const router = useRouter();
+  const { canEdit: canUseAdminEdit } = usePublicAdminEdit();
+  const showEditProduct = Boolean(canEditProduct && canUseAdminEdit);
 
   const imageItems = useMemo(() => {
     const fromAssets = Array.isArray(product?.imageAssets)
@@ -1149,7 +1152,7 @@ export default function ProductPage({
           </div>
 
           <div className="flex flex-col gap-4 self-start sm:gap-5">
-            {canEditProduct && product?._id ? (
+            {showEditProduct && product?._id ? (
               <div className="flex items-center">
                 <Link
                   href={`/admin/products/${String(product._id)}`}
@@ -1567,6 +1570,5 @@ export default function ProductPage({
     </main>
   );
 }
-
 
 

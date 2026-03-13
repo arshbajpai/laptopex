@@ -5,6 +5,7 @@ import LeadCapturePopup from "@/components/public/popup/LeadCapturePopup";
 import FloatingLeadActions from "@/components/public/layout/FloatingLeadActions";
 import WhatsAppLeadClient from "@/components/public/whatsapp/WhatsAppLeadClient";
 import PublicTrackingClientShell from "@/components/public/layout/PublicTrackingClientShell";
+import { PublicAdminEditProvider } from "@/components/public/admin/PublicAdminEditProvider";
 import connectToDatabase from "@/lib/mongodb";
 import SeoSettings from "@/models/SeoSettings";
 import Settings from "@/models/Settings";
@@ -227,17 +228,19 @@ export default async function RootLayout({
         ) : null}
       </head>
       <body className={`${lato.variable} antialiased`}>
-        {children}
-        <PublicTrackingClientShell queueTrackingEnabled={queueTrackingEnabled} />
-        {trackingBootstrapScript ? (
-          <script
-            id="laptopex-seo-tracking-bootstrap"
-            dangerouslySetInnerHTML={{ __html: trackingBootstrapScript }}
-          />
-        ) : null}
-        <WhatsAppLeadClient />
-        <FloatingLeadActions />
-        <LeadCapturePopup />
+        <PublicAdminEditProvider>
+          {children}
+          <PublicTrackingClientShell queueTrackingEnabled={queueTrackingEnabled} />
+          {trackingBootstrapScript ? (
+            <script
+              id="laptopex-seo-tracking-bootstrap"
+              dangerouslySetInnerHTML={{ __html: trackingBootstrapScript }}
+            />
+          ) : null}
+          <WhatsAppLeadClient />
+          <FloatingLeadActions />
+          <LeadCapturePopup />
+        </PublicAdminEditProvider>
       </body>
     </html>
   );

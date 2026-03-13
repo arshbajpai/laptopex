@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Inter } from "next/font/google";
+import PublicAdminEditLink from "@/components/public/admin/PublicAdminEditLink";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import { resolveCanonicalUrl } from "@/utils/seo";
@@ -94,6 +95,7 @@ export default async function AboutUsPage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(aboutSchema) }}
       />
       <WebsiteHeader />
+      <PublicAdminEditLink href="/admin/pages/aboutus" label="Edit About Page" />
 
       <main className={`${inter.className} bg-[#f6f7f9] pt-[64px] text-slate-900`}>
         <section className="bg-white px-4 pb-20 pt-4 md:pt-6">

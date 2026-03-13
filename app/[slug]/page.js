@@ -7,6 +7,7 @@ import LegalPageLayout from "@/components/public/legal/LegalPageLayout";
 import BlogDetailRenderer, {
   generateBlogDetailMetadata,
 } from "@/components/public/blog/BlogDetailRenderer";
+import PublicAdminEditLink from "@/components/public/admin/PublicAdminEditLink";
 import {
   parseBlogListingQuery,
   renderBlogListingPage,
@@ -309,6 +310,10 @@ export default async function DynamicSlugPage({ params, searchParams }) {
             />
           ) : null}
           <WebsiteHeader />
+          <PublicAdminEditLink
+            href={resolved.data?.id ? `/admin/city-pages/${resolved.data.id}` : ""}
+            label="Edit City Page"
+          />
           <CityTemplateRenderer cityPage={resolved.data} />
           <WebsiteFooter />
         </>
@@ -359,6 +364,7 @@ export default async function DynamicSlugPage({ params, searchParams }) {
             dangerouslySetInnerHTML={{ __html: JSON.stringify(policySchema) }}
           />
           <WebsiteHeader />
+          <PublicAdminEditLink href={`/admin/pages/static/${pageSlug}`} label="Edit Page" />
           <LegalPageLayout
             title={resolved.data?.title || "Policy"}
             slug={pageSlug}
@@ -375,6 +381,10 @@ export default async function DynamicSlugPage({ params, searchParams }) {
   return (
     <>
       <WebsiteHeader />
+      <PublicAdminEditLink
+        href={resolved.type === "cms-page" ? `/admin/pages/static/${resolved.data?.slug || params.slug}` : ""}
+        label="Edit Page"
+      />
       <main className="mx-auto max-w-7xl px-4 py-10 md:py-12">
         <SectionRenderer sections={resolved.data.sections} />
       </main>

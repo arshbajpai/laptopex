@@ -22,7 +22,7 @@ export default async function CitySalesTemplateV2({ cityPage }) {
     ? Math.min(Math.max(Number(content?.trendingLimit), 1), 20)
     : 8;
   const inlineEdit = {
-    enabled: cityPage?.status === "draft" && Boolean(cityPage?.id || cityPage?._id),
+    enabled: Boolean(cityPage?.id || cityPage?._id),
     cityPageId: cityPage?.id || cityPage?._id || "",
   };
   const { trendingSlug, cityLinks } = await resolveCityTemplateRuntimeData({

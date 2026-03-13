@@ -590,7 +590,7 @@ export default async function ProductDetailPage({ params }) {
         product={resolved.product}
         relatedProducts={resolved.relatedProducts}
         structuredDataSeed={structuredData?.activeVariantSeed || null}
-        canEditProduct={false}
+        canEditProduct={Boolean(resolved.product?._id)}
       />
       <WebsiteFooter />
     </>

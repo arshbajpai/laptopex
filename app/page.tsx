@@ -3,6 +3,7 @@ import { unstable_cache } from "next/cache";
 import { promises as fs } from "fs";
 import path from "path";
 import StaticHomeContent from "@/components/public/home/StaticHomeContent";
+import PublicAdminEditLink from "@/components/public/admin/PublicAdminEditLink";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import { buildAbsoluteUrl, getSiteUrl, resolveCanonicalUrl } from "@/utils/seo";
@@ -504,6 +505,12 @@ export default async function HomePage() {
     homePage: resolved?.page || {},
     settings: resolved?.settings || {},
   });
+  const inlineEdit = {
+    enabled: true,
+    resourceType: "home-page",
+    resourceId: "home-page",
+    scope: "content",
+  };
 
   return (
     <>
@@ -513,7 +520,8 @@ export default async function HomePage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(homeSchemaGraph) }}
       />
       <WebsiteHeader />
-      <StaticHomeContent homePage={resolved?.page} inlineEdit={null} />
+      <PublicAdminEditLink href="/admin/pages/home" label="Edit Home Page" />
+      <StaticHomeContent homePage={resolved?.page} inlineEdit={inlineEdit} />
       <WebsiteFooter settings={resolved?.footerSettings} />
     </>
   );

@@ -4,6 +4,7 @@ import FaqSection from "@/components/sections/FaqSection";
 import connectToDatabase from "@/lib/mongodb";
 import CityPageModel from "@/models/CityPage";
 import { toRenderableCityPage } from "@/utils/cityPageAccess";
+import PublicAdminEditLink from "@/components/public/admin/PublicAdminEditLink";
 import CityTemplateRenderer from "@/components/public/city/CityTemplateRenderer";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
@@ -86,6 +87,10 @@ export default async function CityPage({ params }) {
           />
         ) : null}
         <WebsiteHeader />
+        <PublicAdminEditLink
+          href={cityPage?.id ? `/admin/city-pages/${cityPage.id}` : ""}
+          label="Edit City Page"
+        />
         <CityTemplateRenderer cityPage={cityPage} />
         <WebsiteFooter />
       </>

@@ -4,10 +4,8 @@ import SectionHeading from "@/components/public/common/SectionHeading";
 import { fetchFromApi } from "@/utils/serverApi";
 import { getProductWarrantyLabel } from "@/utils/productWarranty";
 import { canUseNextImageOptimization } from "@/utils/imageOptimization";
-import {
-  CityInlineEditableSelect,
-  CityInlineEditableText,
-} from "@/components/public/city/inline/CityInlineEditors";
+import { CityInlineEditableText } from "@/components/public/city/inline/CityInlineEditors";
+import InlineProductDataSetControls from "@/components/public/home/InlineProductDataSetControls";
 
 function formatPrice(value) {
   const amount = Number(value);
@@ -43,23 +41,6 @@ export default async function ProductDataSetGridSection({
   );
   const safeLimit = Number.isFinite(Number(limit)) ? Math.min(Math.max(Number(limit), 1), 20) : 8;
   const response = await fetchFromApi(`/api/product-datasets/${dataSetSlug}?limit=${safeLimit}`);
-  let dataSetOptions = [];
-  if (inlineEnabled && dataSetInline?.path) {
-    const dataSetListResponse = await fetchFromApi("/api/product-datasets");
-    dataSetOptions = Array.isArray(dataSetListResponse?.dataSets)
-      ? dataSetListResponse.dataSets
-          .map((item) => ({
-            value: String(item?.slug || ""),
-            label: `${String(item?.name || "").trim() || "Untitled"} (${String(item?.slug || "").trim()})`,
-          }))
-          .filter((item) => item.value)
-      : [];
-  }
-
-  const limitOptions = [4, 6, 8, 10, 12, 16, 20].map((value) => ({
-    value,
-    label: `${value} Products`,
-  }));
   const dataSetProducts = Array.isArray(response?.products) ? response.products : [];
   const selectedIds = new Set(dataSetProducts.map((item) => String(item?._id || "")));
 
@@ -93,58 +74,15 @@ export default async function ProductDataSetGridSection({
   return (
     <section className="bg-white px-4 py-10 font-['Lato',sans-serif]">
       <div className="mx-auto max-w-[1200px]">
-        {inlineEnabled && (dataSetInline?.path || limitInline?.path) ? (
-          <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
-            {dataSetInline?.path ? (
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Product Data Set:
-                </span>
-                <CityInlineEditableSelect
-                  value={dataSetSlug}
-                  cityPageId={resourceId}
-                  resourceType={resourceType}
-                  resourceId={resourceId}
-                  enabled={inlineEnabled}
-                  scope={dataSetInline.scope || "datasets"}
-                  path={dataSetInline.path}
-                  options={
-                    dataSetOptions.length > 0
-                      ? dataSetOptions
-                      : [{ value: dataSetSlug, label: dataSetSlug }]
-                  }
-                  modalTitle={dataSetInline.modalTitle || "Select product data set"}
-                  className="rounded bg-slate-100 px-2 py-1 text-sm font-semibold text-slate-800"
-                  wrapperClassName="inline-block align-middle"
-                  reloadOnSave
-                />
-              </div>
-            ) : null}
-
-            {limitInline?.path ? (
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Product Limit:
-                </span>
-                <CityInlineEditableSelect
-                  value={safeLimit}
-                  cityPageId={resourceId}
-                  resourceType={resourceType}
-                  resourceId={resourceId}
-                  enabled={inlineEnabled}
-                  scope={limitInline.scope || "content"}
-                  path={limitInline.path}
-                  options={limitOptions}
-                  valueType="number"
-                  modalTitle={limitInline.modalTitle || "Select number of products to show"}
-                  className="rounded bg-slate-100 px-2 py-1 text-sm font-semibold text-slate-800"
-                  wrapperClassName="inline-block align-middle"
-                  reloadOnSave
-                />
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+        <InlineProductDataSetControls
+          dataSetSlug={dataSetSlug}
+          limit={safeLimit}
+          resourceType={resourceType}
+          resourceId={resourceId}
+          enabled={inlineEnabled}
+          dataSetInline={dataSetInline}
+          limitInline={limitInline}
+        />
 
         <SectionHeading
           title={
