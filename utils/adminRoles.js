@@ -40,6 +40,15 @@ export const ADMIN_PERMISSION_CATALOG = [
     ],
   },
   {
+    section: "Inventory",
+    items: [
+      { key: "inventory.dashboard", label: "Dashboard" },
+      { key: "inventory.items", label: "Laptop Units" },
+      { key: "inventory.part_stock", label: "Parts Stock" },
+      { key: "inventory.masters", label: "Masters" },
+    ],
+  },
+  {
     section: "Blog Management",
     items: [
       { key: "blog.blogs", label: "Blogs" },

@@ -1,0 +1,85 @@
+Launch checklist before moving dev to live
+
+1. Fix dev sitemap generation: https://dev.laptopex.com/sitemap.xml currently returns HTTP 500.
+2. Remove staging indexation: 378 crawled dev URLs are indexable. Use noindex or auth until launch.
+3. Replace all localhost canonicals/OG/schema URLs before go-live: 265 dev URLs still reference localhost.
+4. Fill missing canonicals/OG on broken templates: 28 dev URLs are missing canonical entirely.
+5. Map or redirect missing routes: 28 live URLs currently return non-200 on dev.
+6. Fix product meta description sanitization: 17 dev pages expose HTML/escaped markup in description fields.
+7. Regenerate structured data on templates with no JSON-LD: 29 dev URLs affected.
+8. Restore missing H1 structure: 29 dev URLs affected.
+9. Shorten long titles and descriptions before launch. Live already has inherited SEO debt that should be cleaned during migration.
+10. Remove 404 URLs from production sitemap after launch or redirect them. Live currently exposes 2 sitemap 404s.
+11. Re-run full crawl after fixes and only switch traffic when sitemap, canonicals, OG URLs, and redirect coverage are clean.
+
+Required validation after fixes
+- Homepage, store, category, product, city, tag, post, author, and support/account templates should each render production-ready title, description, canonical, og:url, robots, JSON-LD, and one H1.
+- Every current live URL must either exist on the new site with 200 status or have a single-hop 301 to the best equivalent page.
+- Final production sitemap must return 200, list only canonical production URLs, and exclude 404/noindex pages.
+- robots.txt should allow production crawl but staging should remain blocked or noindex.
+- Recheck Lighthouse on the live domain after cutover because current dev speed gains do not offset current technical SEO errors.
+
+Key blocking URL examples
+- https://dev.laptopex.com/best-hp-laptops-under-%e2%82%b915000-a-budget-friendly-guide <= live https://www.laptopex.com/best-hp-laptops-under-%e2%82%b915000-a-budget-friendly-guide/
+- https://dev.laptopex.com/64172-2 <= live https://www.laptopex.com/64172-2/
+- https://dev.laptopex.com/inner-page-2-2 <= live https://www.laptopex.com/inner-page-2-2/
+- https://dev.laptopex.com/inner-page <= live https://www.laptopex.com/inner-page/
+- https://dev.laptopex.com/inner-page-2 <= live https://www.laptopex.com/inner-page-2/
+- https://dev.laptopex.com/shop <= live https://www.laptopex.com/shop/
+- https://dev.laptopex.com/checkout-2 <= live https://www.laptopex.com/checkout-2/
+- https://dev.laptopex.com/about <= live https://www.laptopex.com/about/
+- https://dev.laptopex.com/customer-dashboard <= live https://www.laptopex.com/customer-dashboard/
+- https://dev.laptopex.com/contact-us <= live https://www.laptopex.com/contact-us/
+- https://dev.laptopex.com/repair-laptop <= live https://www.laptopex.com/repair-laptop/
+- https://dev.laptopex.com/ticket-manager <= live https://www.laptopex.com/ticket-manager/
+- https://dev.laptopex.com/refurbished-laptop <= live https://www.laptopex.com/refurbished-laptop/
+- https://dev.laptopex.com/brand-spotlight <= live https://www.laptopex.com/brand-spotlight/
+- https://dev.laptopex.com/security-and-software <= live https://www.laptopex.com/security-and-software/
+- https://dev.laptopex.com/use-cases <= live https://www.laptopex.com/use-cases/
+- https://dev.laptopex.com/care-and-maintenance <= live https://www.laptopex.com/care-and-maintenance/
+- https://dev.laptopex.com/technology-trends <= live https://www.laptopex.com/technology-trends/
+- https://dev.laptopex.com/tag/second-hand-laptop-2 <= live https://www.laptopex.com/tag/second-hand-laptop-2/
+- https://dev.laptopex.com/tag/refurbished-commercial-laptops <= live https://www.laptopex.com/tag/refurbished-commercial-laptops/
+- ... 8 more non-200 dev mappings
+
+Localhost canonical examples
+- https://dev.laptopex.com/blogs => http://localhost:3000/blogs
+- https://dev.laptopex.com/recommended-brands-and-models-for-second-hand-laptops-in-patna => http://localhost:3000/recommended-brands-and-models-for-second-hand-laptops-in-patna
+- https://dev.laptopex.com/the-advantages-of-choosing-second-hand-laptops-in-patna => http://localhost:3000/the-advantages-of-choosing-second-hand-laptops-in-patna
+- https://dev.laptopex.com/navigating-the-second-hand-laptop-market-in-noida-a-comprehensive-guide => http://localhost:3000/navigating-the-second-hand-laptop-market-in-noida-a-comprehensive-guide
+- https://dev.laptopex.com/the-gamers-guide-to-buying-a-second-hand-gaming-laptop => http://localhost:3000/the-gamers-guide-to-buying-a-second-hand-gaming-laptop
+- https://dev.laptopex.com/top-dell-laptops-under-25000-your-budget-friendly-options => http://localhost:3000/top-dell-laptops-under-25000-your-budget-friendly-options
+- https://dev.laptopex.com/affordable-hp-laptops-for-students-a-guide-under-40000-rupees => http://localhost:3000/affordable-hp-laptops-for-students-a-guide-under-40000-rupees
+- https://dev.laptopex.com/top-marketplaces-for-finding-second-hand-gaming-laptops => http://localhost:3000/top-marketplaces-for-finding-second-hand-gaming-laptops
+- https://dev.laptopex.com/navigating-the-second-hand-laptop-market-in-jaipur-a-buyers-guide => http://localhost:3000/navigating-the-second-hand-laptop-market-in-jaipur-a-buyers-guide
+- https://dev.laptopex.com/the-ultimate-guide-to-buying-an-affordable-hp-laptop-under-40000-rupees => http://localhost:3000/the-ultimate-guide-to-buying-an-affordable-hp-laptop-under-40000-rupees
+- https://dev.laptopex.com/the-best-brands-and-models-for-second-hand-laptops-in-pune => http://localhost:3000/the-best-brands-and-models-for-second-hand-laptops-in-pune
+- https://dev.laptopex.com/selling-your-old-laptop-in-pune-tips-for-a-successful-transaction => http://localhost:3000/selling-your-old-laptop-in-pune-tips-for-a-successful-transaction
+- https://dev.laptopex.com/top-places-to-buy-second-hand-laptops-in-pune => http://localhost:3000/top-places-to-buy-second-hand-laptops-in-pune
+- https://dev.laptopex.com/selling-your-old-laptop-in-bangalore-how-to-get-the-best-deal => http://localhost:3000/selling-your-old-laptop-in-bangalore-how-to-get-the-best-deal
+- https://dev.laptopex.com/upgrading-and-maintaining-second-hand-laptops-tips-for-longevity => http://localhost:3000/upgrading-and-maintaining-second-hand-laptops-tips-for-longevity
+- https://dev.laptopex.com/budget-friendly-computing-finding-affordable-second-hand-laptops-in-bangalore => http://localhost:3000/budget-friendly-computing-finding-affordable-second-hand-laptops-in-bangalore
+- https://dev.laptopex.com/jaipurs-top-online-platforms-for-second-hand-laptop-shopping => http://localhost:3000/jaipurs-top-online-platforms-for-second-hand-laptop-shopping
+- https://dev.laptopex.com/the-pros-and-cons-of-buying-second-hand-laptops-in-jaipur => http://localhost:3000/the-pros-and-cons-of-buying-second-hand-laptops-in-jaipur
+- https://dev.laptopex.com/coimbatores-top-destinations-for-second-hand-laptop-shopping => http://localhost:3000/coimbatores-top-destinations-for-second-hand-laptop-shopping
+- https://dev.laptopex.com/top-online-platforms-for-finding-used-laptops-in-ahmedabad => http://localhost:3000/top-online-platforms-for-finding-used-laptops-in-ahmedabad
+- ... 245 more localhost canonical URLs
+
+Broken description examples
+- https://dev.laptopex.com/product/refurbished-dell-latitude-e5300-i7 (1892)
+- https://dev.laptopex.com/product/refurbished-dell-latitude-e5490-i7 (1996)
+- https://dev.laptopex.com/product/dell-latitutde-e7270 (1077)
+- https://dev.laptopex.com/product/hp-elitebook-840g1 (518)
+- https://dev.laptopex.com/product/dell-latitude-e7250 (511)
+- https://dev.laptopex.com/product/hp-elitebook-1040g3 (587)
+- https://dev.laptopex.com/product/lenovo-thinkpad-x250 (660)
+- https://dev.laptopex.com/product/refurbished-dell-latitude-e6440-i5 (701)
+- https://dev.laptopex.com/product/hp-elitebook-840g2 (680)
+- https://dev.laptopex.com/product/hp-probook-640-g2 (869)
+- https://dev.laptopex.com/product/hp-probook-440-g4 (879)
+- https://dev.laptopex.com/product/hp-probook-450-g2 (558)
+- https://dev.laptopex.com/product/hp-probook-450-g1 (657)
+- https://dev.laptopex.com/product/lenovo-thinkpad-x270 (683)
+- https://dev.laptopex.com/product/lenovo-thinkpad-x260 (692)
+- https://dev.laptopex.com/product/lenovo-thinkpad-t560 (719)
+- https://dev.laptopex.com/product/lenovo-thinkpad-t540 (714)

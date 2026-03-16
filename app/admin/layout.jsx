@@ -43,6 +43,15 @@ const NAV_ITEMS = [
     ],
   },
   {
+    label: "Inventory",
+    children: [
+      { href: "/admin/inventory", label: "Dashboard", accessKey: "inventory.dashboard" },
+      { href: "/admin/inventory/items", label: "Laptop Units", accessKey: "inventory.items" },
+      { href: "/admin/inventory/part-stock", label: "Parts Stock", accessKey: "inventory.part_stock" },
+      { href: "/admin/inventory/masters", label: "Masters", accessKey: "inventory.masters" },
+    ],
+  },
+  {
     label: "Blog Management",
     children: [
       { href: "/admin/blogs", label: "Blogs", accessKey: "blog.blogs" },

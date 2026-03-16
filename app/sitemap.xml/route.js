@@ -22,6 +22,40 @@ function normalizeBaseUrl(url) {
   return typeof url === "string" ? url.trim().replace(/\/+$/, "") : "";
 }
 
+function resolveBaseUrl(request) {
+  const envBaseUrl = normalizeBaseUrl(
+    process.env.NEXT_PUBLIC_SITE_URL || process.env.SITE_URL,
+  );
+  if (envBaseUrl) {
+    return envBaseUrl;
+  }
+
+  const requestUrl = typeof request?.url === "string" ? request.url : "";
+  if (requestUrl) {
+    try {
+      const parsed = new URL(requestUrl);
+      const origin = normalizeBaseUrl(parsed.origin);
+      if (origin && origin !== "null") {
+        return origin;
+      }
+    } catch {
+      // Ignore malformed request URLs and continue with header-based fallbacks.
+    }
+  }
+
+  const forwardedHost =
+    request?.headers?.get("x-forwarded-host") || request?.headers?.get("host") || "";
+  if (!forwardedHost) {
+    return "";
+  }
+
+  const forwardedProto =
+    request?.headers?.get("x-forwarded-proto") ||
+    (forwardedHost.includes("localhost") ? "http" : "https");
+
+  return normalizeBaseUrl(`${forwardedProto}://${forwardedHost}`);
+}
+
 function toIsoDate(value) {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) {
@@ -41,12 +75,12 @@ function buildUrlNode({ loc, lastmod }) {
   return `<url><loc>${escapedLoc}</loc><lastmod>${escapedLastmod}</lastmod></url>`;
 }
 
-export async function GET() {
-  const siteUrl = normalizeBaseUrl(process.env.NEXT_PUBLIC_SITE_URL);
+export async function GET(request) {
+  const siteUrl = resolveBaseUrl(request);
 
   if (!siteUrl) {
     return NextResponse.json(
-      { success: false, message: "NEXT_PUBLIC_SITE_URL is not configured." },
+      { success: false, message: "Could not resolve site URL for sitemap generation." },
       { status: 500 },
     );
   }
@@ -191,7 +225,8 @@ export async function GET() {
         "Content-Type": "application/xml; charset=utf-8",
       },
     });
-  } catch {
+  } catch (error) {
+    console.error("Failed to generate sitemap.xml", error);
     return NextResponse.json(
       { success: false, message: "Failed to generate sitemap." },
       { status: 500 },
