@@ -3,6 +3,31 @@ import slugify from "../utils/slugify";
 import { SEO_FIELDS } from "../config/model-constants";
 import { buildTagSlugs, normalizeTagArray } from "../utils/tagUtils";
 
+function normalizeCategoryArray(values) {
+  if (!Array.isArray(values)) {
+    return [];
+  }
+
+  const seen = new Set();
+  const normalized = [];
+
+  values.forEach((item) => {
+    const name = String(item || "").trim();
+    const slug = slugify(name);
+    if (!name || !slug || seen.has(slug)) {
+      return;
+    }
+    seen.add(slug);
+    normalized.push(name);
+  });
+
+  return normalized;
+}
+
+function buildCategorySlugs(values) {
+  return normalizeCategoryArray(values).map((item) => slugify(item)).filter(Boolean);
+}
+
 const blogSchema = new mongoose.Schema(
   {
     title: { type: String, required: true, trim: true },
@@ -14,6 +39,8 @@ const blogSchema = new mongoose.Schema(
     authorSlug: { type: String, trim: true, default: "laptopex", index: true },
     category: { type: String, trim: true, default: "", index: true },
     categorySlug: { type: String, trim: true, default: "", index: true },
+    categories: { type: [String], default: [], index: true },
+    categorySlugs: { type: [String], default: [], index: true },
     tags: { type: [String], default: [], index: true },
     tagSlugs: { type: [String], default: [], index: true },
     isActive: { type: Boolean, default: true, index: true },
@@ -59,12 +86,42 @@ blogSchema.pre("validate", async function blogPreValidate() {
     this.slug = await getUniqueBlogSlug(this.constructor, slugSeed, this._id);
   }
 
-  if (!this.categorySlug && this.category) {
-    this.categorySlug = slugify(this.category);
+  let categoryNames = normalizeCategoryArray(this.categories);
+  let categorySlugs = Array.isArray(this.categorySlugs)
+    ? this.categorySlugs.map((item) => slugify(item)).filter(Boolean)
+    : [];
+
+  if (categoryNames.length === 0 && this.category) {
+    categoryNames = normalizeCategoryArray([this.category]);
   }
 
-  this.tags = normalizeTagArray(this.tags);
-  this.tagSlugs = buildTagSlugs(this.tags);
+  if (categorySlugs.length === 0 && categoryNames.length > 0) {
+    categorySlugs = buildCategorySlugs(categoryNames);
+  }
+
+  if (this.categorySlug) {
+    const primarySlug = slugify(this.categorySlug);
+    if (primarySlug && !categorySlugs.includes(primarySlug)) {
+      categorySlugs = [primarySlug, ...categorySlugs];
+    }
+  }
+
+  if (this.category) {
+    const primaryName = String(this.category || "").trim();
+    if (primaryName && !categoryNames.includes(primaryName)) {
+      categoryNames = [primaryName, ...categoryNames];
+    }
+  }
+
+  this.categories = categoryNames;
+  this.categorySlugs = categorySlugs;
+  this.category = categoryNames[0] || "";
+  this.categorySlug = categorySlugs[0] || "";
+
+  if (this.isModified("tags") || !Array.isArray(this.tagSlugs) || this.tagSlugs.length === 0) {
+    this.tags = normalizeTagArray(this.tags);
+    this.tagSlugs = buildTagSlugs(this.tags);
+  }
 
   const normalizedAuthor = typeof this.author === "string" ? this.author.trim() : "";
   this.author = normalizedAuthor || "Laptopex";
@@ -73,6 +130,7 @@ blogSchema.pre("validate", async function blogPreValidate() {
 
 blogSchema.index({ isDeleted: 1, isActive: 1, publishedAt: -1 });
 blogSchema.index({ categorySlug: 1, publishedAt: -1 });
+blogSchema.index({ categorySlugs: 1, publishedAt: -1 });
 blogSchema.index({ authorSlug: 1, publishedAt: -1 });
 blogSchema.index({ tagSlugs: 1, publishedAt: -1 });
 

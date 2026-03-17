@@ -8,6 +8,7 @@ export { default as Page } from "./Page";
 export { default as CityPage } from "./CityPage";
 export { default as CityModule } from "./CityModule";
 export { default as Blog } from "./Blog";
+export { default as BlogCategory } from "./BlogCategory";
 export { default as BlogComment } from "./BlogComment";
 export { default as Order } from "./Order";
 export { default as Settings } from "./Settings";

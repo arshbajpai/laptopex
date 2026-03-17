@@ -91,6 +91,7 @@ export function getBlogStaticPaths(blog) {
   const paths = ["/blogs"];
   const slug = normalizeSlug(blog?.slug);
   const categorySlug = normalizeSlug(blog?.categorySlug);
+  const categorySlugs = Array.isArray(blog?.categorySlugs) ? blog.categorySlugs : [];
   const authorSlug = normalizeSlug(blog?.authorSlug);
   const tagSlugs = Array.isArray(blog?.tagSlugs) ? blog.tagSlugs : [];
 
@@ -100,6 +101,12 @@ export function getBlogStaticPaths(blog) {
   if (categorySlug) {
     appendPath(paths, categorySlug);
   }
+  categorySlugs.forEach((item) => {
+    const normalized = normalizeSlug(item);
+    if (normalized) {
+      appendPath(paths, normalized);
+    }
+  });
   if (authorSlug) {
     appendPath(paths, `author/${authorSlug}`);
   }

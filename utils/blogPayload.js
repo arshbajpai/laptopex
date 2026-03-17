@@ -167,6 +167,22 @@ export function buildBlogPayload(body, { partial = false } = {}) {
     payload.categorySlug = slugify(categorySlugResult.value);
   }
 
+  if (body.categories !== undefined) {
+    const categoriesResult = normalizeStringArray(body.categories, "categories");
+    if (categoriesResult.error) {
+      return categoriesResult;
+    }
+    payload.categories = categoriesResult.value;
+  }
+
+  if (body.categorySlugs !== undefined) {
+    const categorySlugsResult = normalizeStringArray(body.categorySlugs, "categorySlugs");
+    if (categorySlugsResult.error) {
+      return categorySlugsResult;
+    }
+    payload.categorySlugs = categorySlugsResult.value.map((item) => slugify(item)).filter(Boolean);
+  }
+
   if (body.tags !== undefined) {
     const tagsResult = normalizeStringArray(body.tags, "tags");
     if (tagsResult.error) {

@@ -247,6 +247,16 @@ function ensureArrayMapValue(map, key) {
 async function run() {
   const projectRoot = process.cwd();
   const wpConfigPath = path.resolve(projectRoot, "..", "wp-config.php");
+  const env = {
+    ...parseEnvText(readIfExists(path.join(projectRoot, ".env"))),
+    ...parseEnvText(readIfExists(path.join(projectRoot, ".env.local"))),
+  };
+  const fallbackSiteUrl = normalizeSiteUrl(
+    env.WORDPRESS_SITE_URL ||
+      env.NEXT_PUBLIC_SITE_URL ||
+      env.SITE_URL ||
+      "https://www.laptopex.com",
+  );
 
   if (!fs.existsSync(wpConfigPath)) {
     throw new Error(`wp-config.php not found at ${wpConfigPath}`);
@@ -292,7 +302,7 @@ async function run() {
     mysqlConfig,
     `SELECT HEX(option_value) FROM \`${prefix}options\` WHERE option_name='siteurl' LIMIT 1;`,
   );
-  const siteUrl = decodeHexValue(siteRows[0]?.[0]) || "http://localhost";
+  const siteUrl = normalizeSiteUrl(decodeHexValue(siteRows[0]?.[0]) || fallbackSiteUrl);
 
   const productRowsRaw = queryTabRows(
     mysqlConfig,

@@ -101,7 +101,7 @@ export default function HomeHeroSection({
               className="mx-auto mt-5 max-w-[34rem] text-center text-[1.12rem] leading-[1.55] text-white/95 sm:text-[1.16rem] md:mx-0 md:text-left md:text-[1.12rem]"
               modalRows={4}
             />
-            <div className="mt-7 grid w-full max-w-[360px] grid-cols-2 gap-3 sm:max-w-[400px] md:flex md:max-w-none md:justify-start">
+            <div className="mt-7 mx-auto grid w-full max-w-[360px] grid-cols-2 gap-3 sm:max-w-[400px] md:mx-0 md:flex md:max-w-none md:justify-start">
               <a
                 href="https://wa.me/919999999999?text=Hi%20LaptopEx"
                 data-laptopex-whatsapp-link="1"

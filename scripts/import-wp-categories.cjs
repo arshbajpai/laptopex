@@ -182,6 +182,16 @@ function parseSeoIndex(robotsValue) {
 async function run() {
   const projectRoot = process.cwd();
   const wpConfigPath = path.resolve(projectRoot, "..", "wp-config.php");
+  const env = {
+    ...parseEnvText(readIfExists(path.join(projectRoot, ".env"))),
+    ...parseEnvText(readIfExists(path.join(projectRoot, ".env.local"))),
+  };
+  const fallbackSiteUrl = normalizeSiteUrl(
+    env.WORDPRESS_SITE_URL ||
+      env.NEXT_PUBLIC_SITE_URL ||
+      env.SITE_URL ||
+      "https://www.laptopex.com",
+  );
 
   if (!fs.existsSync(wpConfigPath)) {
     throw new Error(`wp-config.php not found at ${wpConfigPath}`);
@@ -230,7 +240,7 @@ async function run() {
     mysqlConfig,
     `SELECT JSON_OBJECT('siteurl', option_value) FROM \`${prefix}options\` WHERE option_name='siteurl' LIMIT 1;`,
   );
-  const siteUrl = siteRows[0]?.siteurl || "http://localhost";
+  const siteUrl = normalizeSiteUrl(siteRows[0]?.siteurl || fallbackSiteUrl);
 
   const categoryRawRows = queryTabRows(
     mysqlConfig,

@@ -6,6 +6,9 @@ import { resolveCanonicalUrl } from "@/utils/seo";
 import { generateBlogListingSchema } from "@/utils/secondaryPageStructuredData";
 import { fetchFromApi } from "@/utils/serverApi";
 import { formatTagLabelFromSlug, toTagSlug } from "@/utils/tagUtils";
+import connectToDatabase from "@/lib/mongodb";
+import BlogCategory from "@/models/BlogCategory";
+import Blog from "@/models/Blog";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -59,6 +62,15 @@ function resolveArchiveType({ categorySlug, tagSlug }) {
   return "all";
 }
 
+function buildPublicBlogFilter() {
+  const now = new Date();
+  return {
+    isDeleted: false,
+    isActive: true,
+    $or: [{ publishedAt: null }, { publishedAt: { $lte: now } }],
+  };
+}
+
 export function parseBlogListingQuery(searchParams) {
   const value = searchParams?.page;
   const pageValue = Array.isArray(value) ? value[0] : value;
@@ -75,7 +87,26 @@ export async function resolveBlogCategory(slug) {
     `/api/blogs?category=${encodeURIComponent(normalizedSlug)}&page=1&limit=1`,
   );
   if (!response?.success) {
-    return null;
+    // Fall back to local DB when remote API is unavailable.
+    try {
+      await connectToDatabase();
+      const category = await BlogCategory.findOne({
+        slug: normalizedSlug,
+        isDeleted: false,
+        isActive: true,
+      })
+        .select("name slug")
+        .lean();
+      if (!category) {
+        return null;
+      }
+      return {
+        slug: normalizeText(category.slug) || normalizedSlug,
+        name: normalizeText(category.name) || formatCategoryLabel(normalizedSlug),
+      };
+    } catch {
+      return null;
+    }
   }
 
   const categories = Array.isArray(response?.categories) ? response.categories : [];
@@ -99,20 +130,37 @@ export async function resolveBlogTag(slug) {
   }
 
   const response = await fetchFromApi(`/api/blogs?tag=${encodeURIComponent(normalizedSlug)}&page=1&limit=1`);
-  if (!response?.success) {
-    return null;
+  if (response?.success) {
+    const tags = Array.isArray(response?.tags) ? response.tags : [];
+    const matched = tags.find((item) => normalizeText(item?.slug).toLowerCase() === normalizedSlug);
+    if (matched) {
+      return {
+        slug: normalizeText(matched.slug) || normalizedSlug,
+        name: normalizeText(matched.name) || formatTagLabelFromSlug(normalizedSlug),
+      };
+    }
   }
 
-  const tags = Array.isArray(response?.tags) ? response.tags : [];
-  const matched = tags.find((item) => normalizeText(item?.slug).toLowerCase() === normalizedSlug);
-  if (!matched) {
+  // Local DB fallback when API is unavailable or tag list is missing.
+  try {
+    await connectToDatabase();
+    const blog = await Blog.findOne({
+      ...buildPublicBlogFilter(),
+      tagSlugs: normalizedSlug,
+    })
+      .select("tags tagSlugs")
+      .lean();
+    if (!blog) {
+      return null;
+    }
+
+    return {
+      slug: normalizedSlug,
+      name: formatTagLabelFromSlug(normalizedSlug),
+    };
+  } catch {
     return null;
   }
-
-  return {
-    slug: normalizeText(matched.slug) || normalizedSlug,
-    name: normalizeText(matched.name) || formatTagLabelFromSlug(normalizedSlug),
-  };
 }
 
 export async function renderBlogListingPage({ categorySlug = "", tagSlug = "", page = 1 }) {

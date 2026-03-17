@@ -131,6 +131,23 @@ function slugify(value = "") {
     .replace(/^-|-$/g, "");
 }
 
+function decodeWpSlug(value = "") {
+  const raw = String(value || "").trim();
+  if (!raw) {
+    return "";
+  }
+
+  if (!/%[0-9a-fA-F]{2}/.test(raw)) {
+    return raw;
+  }
+
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 function parseDate(value) {
   if (!value) {
     return new Date();
@@ -160,6 +177,51 @@ function parseSeoIndex(robotsValue) {
 
 function normalizeSiteUrl(siteUrl) {
   return (siteUrl || "").replace(/\/+$/, "");
+}
+
+const LOCALHOST_URL_PATTERN =
+  /https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/laptopex)?(?:\/[^\s"'<>)]*)?(?:\?[^\s"'<>)]*)?(?:#[^\s"'<>)]*)?/gi;
+
+function normalizeLocalhostPath(pathname = "/") {
+  const raw = String(pathname || "").trim().replace(/\\/g, "/");
+  const lowered = raw.toLowerCase();
+
+  if (!raw || raw === "/") {
+    return "/";
+  }
+
+  if (lowered === "/laptopex") {
+    return "/";
+  }
+
+  if (lowered.startsWith("/laptopex/")) {
+    const stripped = raw.slice("/laptopex".length);
+    return stripped.startsWith("/") ? stripped : `/${stripped}`;
+  }
+
+  return raw.startsWith("/") ? raw : `/${raw}`;
+}
+
+function replaceLocalhostUrls(input, siteUrl) {
+  if (!input || typeof input !== "string") {
+    return input || "";
+  }
+
+  const baseUrl = normalizeSiteUrl(siteUrl);
+  if (!baseUrl) {
+    return input;
+  }
+
+  return input.replace(LOCALHOST_URL_PATTERN, (match) => {
+    try {
+      const parsed = new URL(match);
+      const normalizedPath = normalizeLocalhostPath(parsed.pathname || "/");
+      const trimmedPath = normalizedPath === "/" ? "" : normalizedPath.replace(/\/+$/, "");
+      return `${baseUrl}${trimmedPath}${parsed.search || ""}${parsed.hash || ""}`;
+    } catch {
+      return match;
+    }
+  });
 }
 
 function buildImageUrl(siteUrl, attachedFile) {
@@ -234,6 +296,16 @@ function pickPrimaryCategory(categories) {
 async function run() {
   const projectRoot = process.cwd();
   const wpConfigPath = path.resolve(projectRoot, "..", "wp-config.php");
+  const env = {
+    ...parseEnvText(readIfExists(path.join(projectRoot, ".env"))),
+    ...parseEnvText(readIfExists(path.join(projectRoot, ".env.local"))),
+  };
+  const fallbackSiteUrl = normalizeSiteUrl(
+    env.WORDPRESS_SITE_URL ||
+      env.NEXT_PUBLIC_SITE_URL ||
+      env.SITE_URL ||
+      "https://www.laptopex.com",
+  );
 
   if (!fs.existsSync(wpConfigPath)) {
     throw new Error(`wp-config.php not found at ${wpConfigPath}`);
@@ -279,7 +351,33 @@ async function run() {
     mysqlConfig,
     `SELECT HEX(option_value) FROM \`${prefix}options\` WHERE option_name='siteurl' LIMIT 1;`,
   );
-  const siteUrl = decodeHexValue(siteRows[0]?.[0]) || "http://localhost";
+  const siteUrl = normalizeSiteUrl(decodeHexValue(siteRows[0]?.[0]) || fallbackSiteUrl);
+
+  const categoryRowsRaw = queryTabRows(
+    mysqlConfig,
+    `
+SELECT
+  t.term_id,
+  HEX(t.name),
+  HEX(t.slug),
+  HEX(tt.description),
+  tt.count
+FROM \`${prefix}terms\` t
+JOIN \`${prefix}term_taxonomy\` tt ON tt.term_id = t.term_id
+WHERE tt.taxonomy='category'
+ORDER BY t.name;
+`,
+  );
+
+  const wpCategories = categoryRowsRaw
+    .map((row) => ({
+      termId: Number(row[0] || 0),
+      name: decodeHexValue(row[1]),
+      slug: decodeHexValue(row[2]),
+      description: decodeHexValue(row[3]),
+      count: Number(row[4] || 0),
+    }))
+    .filter((category) => category.termId > 0 && (category.name || category.slug));
 
   const postRowsRaw = queryTabRows(
     mysqlConfig,
@@ -429,9 +527,51 @@ WHERE meta_key='_wp_attached_file'
 
   const db = client.db(mongoConfig.dbName);
   const blogsCollection = db.collection("blogs");
+  const blogCategoriesCollection = db.collection("blogcategories");
+  const redirectsCollection = db.collection("redirects");
   const existingBlogs = await blogsCollection
     .find({}, { projection: { _id: 1, slug: 1, source: 1 } })
     .toArray();
+
+  let importedCategoriesCreated = 0;
+  let importedCategoriesUpdated = 0;
+
+  for (const category of wpCategories) {
+    const slug = slugify(category.slug || category.name);
+    if (!slug) {
+      continue;
+    }
+
+    const payload = {
+      name: category.name || category.slug || slug,
+      slug,
+      description: category.description || "",
+      isActive: true,
+      isDeleted: false,
+      source: {
+        platform: "wordpress",
+        wpTermId: category.termId,
+      },
+      updatedAt: new Date(),
+    };
+
+    const result = await blogCategoriesCollection.updateOne(
+      {
+        $or: [{ "source.wpTermId": category.termId }, { slug }],
+      },
+      {
+        $set: payload,
+        $setOnInsert: { createdAt: new Date() },
+      },
+      { upsert: true },
+    );
+
+    if (result.upsertedCount > 0) {
+      importedCategoriesCreated += 1;
+    } else if (result.matchedCount > 0) {
+      importedCategoriesUpdated += 1;
+    }
+  }
 
   const slugOwners = new Map();
   const ownerCurrentSlug = new Map();
@@ -448,29 +588,83 @@ WHERE meta_key='_wp_attached_file'
 
   let created = 0;
   let updated = 0;
+  let redirectsCreated = 0;
+
+  async function ensureRedirect(oldUrl, newUrl) {
+    if (!oldUrl || !newUrl || oldUrl === newUrl) {
+      return;
+    }
+
+    const normalizedOld = oldUrl.startsWith("/") ? oldUrl : `/${oldUrl}`;
+    const normalizedNew = newUrl.startsWith("/") ? newUrl : `/${newUrl}`;
+
+    const result = await redirectsCollection.updateOne(
+      { oldUrl: normalizedOld },
+      {
+        $setOnInsert: {
+          oldUrl: normalizedOld,
+          newUrl: normalizedNew,
+          redirectType: 301,
+          status: "active",
+          hitsCount: 0,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      },
+      { upsert: true },
+    );
+
+    if (result.upsertedCount > 0) {
+      redirectsCreated += 1;
+    }
+  }
 
   for (const post of posts) {
     const owner = `wp:${post.id}`;
     const terms = termsByPostId.get(post.id) || [];
 
     const postCategories = terms.filter((term) => term.taxonomy === "category");
-    const primaryCategory = pickPrimaryCategory(postCategories);
+    const categoryPairs = [];
+    const categorySlugSet = new Set();
+    postCategories.forEach((term) => {
+      const name = String(term.name || "").trim();
+      const decodedSlug = decodeWpSlug(term.slug || "");
+      const slug = slugify(decodedSlug || name);
+      if (!name || !slug || categorySlugSet.has(slug)) {
+        return;
+      }
+      categorySlugSet.add(slug);
+      categoryPairs.push({ name, slug });
+    });
+    const categoryNames = categoryPairs.map((item) => item.name);
+    const categorySlugs = categoryPairs.map((item) => item.slug);
+    const primaryCategory = pickPrimaryCategory(postCategories) || categoryPairs[0];
     const categoryName = primaryCategory?.name || "";
-    const categorySlug = slugify(primaryCategory?.slug || categoryName);
+    const primarySlugRaw = decodeWpSlug(primaryCategory?.slug || "");
+    const categorySlug = slugify(primarySlugRaw || categoryName);
 
-    const tags = Array.from(
-      new Set(
-        terms
-          .filter((term) => term.taxonomy === "post_tag")
-          .map((term) => term.name.trim())
-          .filter(Boolean),
-      ),
-    );
+    const tagPairs = [];
+    const tagSlugSet = new Set();
+    terms
+      .filter((term) => term.taxonomy === "post_tag")
+      .forEach((term) => {
+        const name = String(term.name || "").trim();
+        const decodedSlug = decodeWpSlug(term.slug || "");
+        const slug = slugify(decodedSlug || name);
+        if (!name || !slug || tagSlugSet.has(slug)) {
+          return;
+        }
+        tagSlugSet.add(slug);
+        tagPairs.push({ name, slug });
+      });
+    const tags = tagPairs.map((item) => item.name);
+    const tagSlugs = tagPairs.map((item) => item.slug);
 
     const thumbnailId = Number(post.thumbnailId || 0);
     const featuredImage = buildImageUrl(siteUrl, imageByAttachmentId.get(thumbnailId));
 
-    const slugSeed = slugify(post.postName || post.title) || `blog-${post.id}`;
+    const decodedPostName = decodeWpSlug(post.postName || "");
+    const slugSeed = slugify(decodedPostName || post.postName || post.title) || `blog-${post.id}`;
     const nextSlug = createUniqueSlug(slugSeed, owner, slugOwners);
     const oldSlug = ownerCurrentSlug.get(owner);
     if (oldSlug && oldSlug !== nextSlug && slugOwners.get(oldSlug) === owner) {
@@ -482,13 +676,16 @@ WHERE meta_key='_wp_attached_file'
     const payload = {
       title: post.title || `Blog ${post.id}`,
       slug: nextSlug,
-      excerpt: buildExcerpt(post.excerpt, post.content),
-      content: post.content || "",
+      excerpt: replaceLocalhostUrls(buildExcerpt(post.excerpt, post.content), siteUrl),
+      content: replaceLocalhostUrls(post.content || "", siteUrl),
       featuredImage,
       author: authorById.get(post.authorId) || "",
       category: categoryName,
       categorySlug,
+      categories: categoryNames,
+      categorySlugs,
       tags,
+      tagSlugs,
       isActive: post.status === "publish",
       isDeleted: false,
       source: {
@@ -498,7 +695,7 @@ WHERE meta_key='_wp_attached_file'
       seo: {
         metaTitle: post.seoTitle || "",
         metaDescription: post.seoDescription || "",
-        canonical: post.seoCanonical || "",
+        canonical: replaceLocalhostUrls(post.seoCanonical || "", siteUrl),
         index: parseSeoIndex(post.seoRobots),
       },
       publishedAt: post.publishedAt,
@@ -514,6 +711,17 @@ WHERE meta_key='_wp_attached_file'
       { upsert: true },
     );
 
+    if (oldSlug && oldSlug !== nextSlug) {
+      await ensureRedirect(`/${oldSlug}`, `/${nextSlug}`);
+    }
+
+    if (decodedPostName) {
+      const decodedPath = `/${decodedPostName}`;
+      if (decodedPath !== `/${nextSlug}`) {
+        await ensureRedirect(decodedPath, `/${nextSlug}`);
+      }
+    }
+
     if (result.upsertedCount > 0) {
       created += 1;
     } else if (result.matchedCount > 0) {
@@ -526,9 +734,13 @@ WHERE meta_key='_wp_attached_file'
   console.log(
     JSON.stringify(
       {
+        importedBlogCategoriesFromWordpress: wpCategories.length,
+        importedCategoriesCreated,
+        importedCategoriesUpdated,
         importedBlogsFromWordpress: posts.length,
         created,
         updated,
+        redirectsCreated,
       },
       null,
       2,

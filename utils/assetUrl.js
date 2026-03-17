@@ -1,3 +1,5 @@
+import { getSiteBaseUrl } from "@/utils/siteBaseUrl";
+
 const DEFAULT_PUBLIC_S3_BASE = "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex";
 const IMAGE_EXTENSION_PATTERN = /\.(avif|webp|png|jpe?g|gif|svg|bmp|ico|tiff?)(?:$|[?#])/i;
 const ABSOLUTE_URL_PATTERN = /^https?:\/\//i;
@@ -6,6 +8,9 @@ const ABSOLUTE_LEGACY_UPLOAD_PATTERN =
 const RELATIVE_UPLOAD_PATTERN_WITH_PREFIX = /(^|[\s"'(=])\/wp-content\/uploads\/[^\s"'<>)]*/gi;
 const DUPLICATED_S3_UPLOAD_PATTERN =
   /(https?:\/\/[^\s"'<>)]*\/laptopex)https?:\/\/[^\s"'<>)]*\/laptopex\/wp-content\/uploads\/([^\s"'<>)]*)/gi;
+const ABSOLUTE_LOCALHOST_LINK_PATTERN =
+  /https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/laptopex)?(?:\/[^\s"'<>)]*)?(?:\?[^\s"'<>)]*)?(?:#[^\s"'<>)]*)?/gi;
+const LEGACY_LOCAL_PATH_PREFIX = "/laptopex";
 
 function sanitizePathSegment(value) {
   return String(value || "")
@@ -17,6 +22,31 @@ function sanitizePathSegment(value) {
 
 function trimTrailingSlashes(value) {
   return String(value || "").replace(/\/+$/, "");
+}
+
+function normalizeLocalhostPath(pathname = "/") {
+  const raw = String(pathname || "")
+    .trim()
+    .replace(/\\/g, "/");
+  const lowered = raw.toLowerCase();
+
+  if (!raw || raw === "/") {
+    return "/";
+  }
+
+  if (lowered === LEGACY_LOCAL_PATH_PREFIX) {
+    return "/";
+  }
+
+  if (lowered.startsWith(`${LEGACY_LOCAL_PATH_PREFIX}/`)) {
+    const stripped = raw.slice(LEGACY_LOCAL_PATH_PREFIX.length);
+    if (!stripped || stripped === "/") {
+      return "/";
+    }
+    return stripped.startsWith("/") ? stripped : `/${stripped}`;
+  }
+
+  return raw.startsWith("/") ? raw : `/${raw}`;
 }
 
 function encodePathSegments(value) {
@@ -153,5 +183,27 @@ export function replaceLegacyImageUrlsInText(input = "") {
     },
   );
 
-  return output;
+  return replaceLocalhostUrlsInText(output);
+}
+
+export function replaceLocalhostUrlsInText(input = "") {
+  if (typeof input !== "string" || !input) {
+    return "";
+  }
+
+  const siteBase = trimTrailingSlashes(getSiteBaseUrl());
+  if (!siteBase) {
+    return input;
+  }
+
+  return input.replace(ABSOLUTE_LOCALHOST_LINK_PATTERN, (match) => {
+    try {
+      const parsed = new URL(match);
+      const normalizedPath = normalizeLocalhostPath(parsed.pathname || "/");
+      const trimmedPath = normalizedPath === "/" ? "" : normalizedPath.replace(/\/+$/, "");
+      return `${siteBase}${trimmedPath}${parsed.search || ""}${parsed.hash || ""}`;
+    } catch {
+      return match;
+    }
+  });
 }

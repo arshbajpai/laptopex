@@ -1,0 +1,36 @@
+status,wp_term_id,wp_tag_name,wp_tag_slug,expected_slug,present_in_mongo
+ok,197,Buy Second Hand Laptop,buy-second-hand-laptop,buy-second-hand-laptop,yes
+ok,160,Buy Used Commercial Laptops,buy-used-commercial-laptops,buy-used-commercial-laptops,yes
+ok,158,Buying Refurbished Laptops,buying-refurbished-laptops,buying-refurbished-laptops,yes
+ok,177,Commercial Series Laptop,commercial-series-laptop,commercial-series-laptop,yes
+ok,181,Dell Refurbished Laptops,dell-refurbished-laptops,dell-refurbished-laptops,yes
+ok,180,HP i3 Generation Laptop,hp-i3-generation-laptop,hp-i3-generation-laptop,yes
+ok,195,Hp Laptop Under 40000,hp-laptop-under-40000,hp-laptop-under-40000,yes
+ok,161,Laptop For Corporates,laptop-for-corporates,laptop-for-corporates,yes
+ok,164,Laptop For Students,laptop-for-students,laptop-for-students,yes
+ok,173,Laptop Second Hand,laptop-second-hand,laptop-second-hand,yes
+ok,156,Lenovo Refurbished Laptops,lenovo-refurbished-laptops,lenovo-refurbished-laptops,yes
+ok,175,Refurbished Business Laptops,refurbished-business-laptops,refurbished-business-laptops,yes
+ok,162,Refurbished Commercial Laptops,refurbished-commercial-laptops,refurbished-commercial-laptops,yes
+ok,151,Refurbished Laptop,refurbished-laptop,refurbished-laptop,yes
+ok,189,Refurbished Laptop In Kolkata,refurbished-laptop-in-kolkata,refurbished-laptop-in-kolkata,yes
+ok,183,Refurbished Laptop In Noida,refurbished-laptop-in-noida,refurbished-laptop-in-noida,yes
+ok,190,Refurbished Laptops Ahmedabad,refurbished-laptops-ahmedabad,refurbished-laptops-ahmedabad,yes
+ok,166,Refurbished Laptops For Business Use,refurbished-laptops-for-business-use,refurbished-laptops-for-business-use,yes
+ok,193,Refurbished Laptops In Bangalore,refurbished-laptops-in-bangalore,refurbished-laptops-in-bangalore,yes
+ok,186,Refurbished Laptops In Chennai,refurbished-laptops-in-chennai,refurbished-laptops-in-chennai,yes
+ok,157,Refurbished Lenovo Thinkpad,refurbished-lenovo-thinkpad,refurbished-lenovo-thinkpad,yes
+ok,179,Second Hand Gaming Laptops,second-hand-gaming-laptops,second-hand-gaming-laptops,yes
+ok,159,Second Hand Laptop,second-hand-laptop-2,second-hand-laptop-2,yes
+ok,152,Second Hand Laptop Comparison,second-hand-laptop-comparison,second-hand-laptop-comparison,yes
+ok,182,Second Hand Laptop In Delhi,second-hand-laptop-in-delhi,second-hand-laptop-in-delhi,yes
+ok,184,Second Hand Laptop In Gurgaon,second-hand-laptop-in-gurgaon,second-hand-laptop-in-gurgaon,yes
+ok,185,Second Hand Laptop In Hyderabad,second-hand-laptop-in-hyderabad,second-hand-laptop-in-hyderabad,yes
+ok,192,Second Hand Laptop In Jaipur,second-hand-laptop-in-jaipur,second-hand-laptop-in-jaipur,yes
+ok,196,Second Hand Laptop In Patna,second-hand-laptop-in-patna,second-hand-laptop-in-patna,yes
+ok,194,Second Hand Laptop Pune,second-hand-laptop-pune,second-hand-laptop-pune,yes
+ok,187,Second Hand Laptops In Navi Mumbai,second-hand-laptops-in-navi-mumbai,second-hand-laptops-in-navi-mumbai,yes
+ok,153,Second-hand Laptop,second-hand-laptop,second-hand-laptop,yes
+ok,178,Used Laptop,used-laptop,used-laptop,yes
+ok,191,Used Laptop In Coimbatore,used-laptop-in-coimbatore,used-laptop-in-coimbatore,yes
+ok,188,Used Laptops In Mumbai,used-laptops-in-mumbai,used-laptops-in-mumbai,yes

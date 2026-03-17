@@ -61,10 +61,11 @@ export default function AdminSeoPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [regeneratingSitemap, setRegeneratingSitemap] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const disabled = loading || saving || importing;
+  const disabled = loading || saving || importing || regeneratingSitemap;
 
   const hasAnyIntegrationValue = useMemo(() => {
     return (
@@ -238,6 +239,34 @@ export default function AdminSeoPage() {
     }
   }
 
+  async function handleRegenerateSitemap() {
+    if (regeneratingSitemap) {
+      return;
+    }
+
+    setRegeneratingSitemap(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const response = await fetch("/api/admin/seo/sitemap", {
+        method: "POST",
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        setError(data?.message || "Failed to regenerate sitemap.");
+        return;
+      }
+
+      setSuccess(data?.message || "Sitemap regenerated successfully.");
+    } catch {
+      setError("Failed to regenerate sitemap.");
+    } finally {
+      setRegeneratingSitemap(false);
+    }
+  }
+
   return (
     <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -260,6 +289,22 @@ export default function AdminSeoPage() {
           >
             404 Errors
           </Link>
+          <a
+            href="/sitemap_index.xml"
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+          >
+            View Sitemap
+          </a>
+          <button
+            type="button"
+            onClick={handleRegenerateSitemap}
+            disabled={disabled}
+            className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {regeneratingSitemap ? "Regenerating..." : "Regenerate Sitemap"}
+          </button>
         </div>
       </div>
 

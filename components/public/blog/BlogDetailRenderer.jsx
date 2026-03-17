@@ -14,6 +14,7 @@ import BlogCommentForm from "@/components/public/blog/BlogCommentForm";
 import BlogReadTracker from "@/components/public/blog/BlogReadTracker";
 import BlogHighlightsSection from "@/components/public/blog/BlogHighlightsSection";
 import { toTagSlug } from "@/utils/tagUtils";
+import slugify from "@/utils/slugify";
 
 function toDateText(value) {
   if (!value) {
@@ -169,7 +170,12 @@ export default async function BlogDetailRenderer({ slug, searchParams }) {
     image: resolved.blog.featuredImage,
     publishDate: resolved.blog.publishedAt,
     modifiedDate: resolved.blog.updatedAt || resolved.blog.publishedAt,
-    category: resolved.blog.category,
+    categories:
+      Array.isArray(resolved.blog.categories) && resolved.blog.categories.length > 0
+        ? resolved.blog.categories
+        : resolved.blog.category
+          ? [resolved.blog.category]
+          : [],
     keywords: Array.isArray(resolved.blog.tags) ? resolved.blog.tags : [],
     authorName: resolved.blog.author,
     authorSlug: resolved.blog.authorSlug,
@@ -201,11 +207,44 @@ export default async function BlogDetailRenderer({ slug, searchParams }) {
         <div className="mx-auto max-w-[1200px]">
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
             <article className="blog-container rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
-              {resolved.blog.category ? (
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
-                  {resolved.blog.category}
-                </p>
-              ) : null}
+              {(() => {
+                const categoryNames =
+                  Array.isArray(resolved.blog.categories) && resolved.blog.categories.length > 0
+                    ? resolved.blog.categories
+                    : resolved.blog.category
+                      ? [resolved.blog.category]
+                      : [];
+                const categorySlugs =
+                  Array.isArray(resolved.blog.categorySlugs) && resolved.blog.categorySlugs.length > 0
+                    ? resolved.blog.categorySlugs
+                    : resolved.blog.categorySlug
+                      ? [resolved.blog.categorySlug]
+                      : [];
+                const categoryPairs = categoryNames
+                  .map((name, index) => ({
+                    name,
+                    slug: categorySlugs[index] || slugify(name),
+                  }))
+                  .filter((item) => item.name && item.slug);
+
+                if (categoryPairs.length === 0) {
+                  return null;
+                }
+
+                return (
+                  <div className="flex flex-wrap items-center gap-2 text-xs uppercase tracking-[0.12em] text-slate-500">
+                    {categoryPairs.map((item) => (
+                      <Link
+                        key={`blog-category-${item.slug}`}
+                        href={`/${item.slug}`}
+                        className="rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-600 hover:bg-slate-200"
+                      >
+                        {item.name}
+                      </Link>
+                    ))}
+                  </div>
+                );
+              })()}
               <h1 className="blog-title mt-2 text-3xl font-bold leading-tight text-slate-900">
                 {resolved.blog.title}
               </h1>

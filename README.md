@@ -34,3 +34,34 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Target Build For Low-Memory Server
+
+If server memory is low and build cannot run there, build locally with target env files and transfer artifacts:
+
+1. Create target env files from examples:
+
+```bash
+cp .env.build.devserver.example .env.build.devserver
+cp .env.server.devserver.example .env.server.devserver
+```
+
+2. Run local build for target:
+
+```bash
+npm run build:devserver
+```
+
+3. Create deploy bundle (includes prebuilt `.next` and `.env.production` from `.env.server.devserver`):
+
+```bash
+npm run build:devserver:bundle
+```
+
+Bundle output:
+
+```bash
+dist/deploy-devserver
+```
+
+You can transfer this folder via `scp`, run `npm ci --omit=dev` on server, then `npm run start`.

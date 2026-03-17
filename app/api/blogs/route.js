@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import Blog from "@/models/Blog";
+import BlogCategory from "@/models/BlogCategory";
 import { formatTagLabelFromSlug, toTagSlug } from "@/utils/tagUtils";
 
 const DEFAULT_LIMIT = 9;
@@ -32,6 +33,43 @@ function buildPublicFilter() {
   };
 }
 
+function buildCategoryListFromCounts(categoryRows = [], countRows = []) {
+  const countMap = new Map(
+    (Array.isArray(countRows) ? countRows : []).map((row) => [
+      String(row?._id || "").trim(),
+      Number(row?.count || 0),
+    ]),
+  );
+
+  const categories = (Array.isArray(categoryRows) ? categoryRows : []).map((category) => {
+    const slug = String(category?.slug || "").trim();
+    return {
+      slug,
+      name: category?.name || slug,
+      count: countMap.get(slug) || 0,
+    };
+  });
+
+  const knownSlugs = new Set(categories.map((category) => category.slug));
+  const fallback = (Array.isArray(countRows) ? countRows : [])
+    .map((row) => {
+      const slug = String(row?._id || "").trim();
+      if (!slug || knownSlugs.has(slug)) {
+        return null;
+      }
+      return {
+        slug,
+        name: row?.category || slug,
+        count: Number(row?.count || 0),
+      };
+    })
+    .filter(Boolean);
+
+  return [...categories, ...fallback]
+    .filter((item) => item.count > 0)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export async function GET(request) {
   try {
     const searchParams = request.nextUrl.searchParams;
@@ -58,10 +96,13 @@ export async function GET(request) {
 
     const baseFilter = buildPublicFilter();
     const filter = { ...baseFilter };
+    const andFilters = [];
 
     const categorySlug = searchParams.get("category")?.trim() || searchParams.get("categorySlug")?.trim();
     if (categorySlug) {
-      filter.categorySlug = categorySlug;
+      andFilters.push({
+        $or: [{ categorySlug }, { categorySlugs: categorySlug }],
+      });
     }
 
     const tagSlug = toTagSlug(searchParams.get("tag")?.trim() || searchParams.get("tagSlug")?.trim());
@@ -77,31 +118,58 @@ export async function GET(request) {
     const search = searchParams.get("search")?.trim();
     if (search) {
       const regex = new RegExp(escapeRegex(search), "i");
-      filter.$and = [
-        {
-          $or: [{ title: regex }, { excerpt: regex }, { content: regex }, { author: regex }],
-        },
-      ];
+      andFilters.push({
+        $or: [{ title: regex }, { excerpt: regex }, { content: regex }, { author: regex }],
+      });
+    }
+
+    if (andFilters.length > 0) {
+      filter.$and = andFilters;
     }
 
     await connectToDatabase();
 
-    const [blogs, totalCount, categoryRows, tagRows] = await Promise.all([
+    const [blogs, totalCount, categoryRows, categoryCountRows, tagRows] = await Promise.all([
       Blog.find(filter)
         .sort({ publishedAt: -1, createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
       Blog.countDocuments(filter),
+      BlogCategory.find({ isDeleted: false, isActive: true }).sort({ name: 1 }).lean(),
       Blog.aggregate([
-        { $match: { ...baseFilter, categorySlug: { $ne: "" } } },
+        { $match: baseFilter },
         {
-          $group: {
-            _id: "$categorySlug",
-            count: { $sum: 1 },
-            category: { $first: "$category" },
+          $project: {
+            categoryPairs: {
+              $cond: [
+                { $gt: [{ $size: { $ifNull: ["$categorySlugs", []] } }, 0] },
+                {
+                  $zip: {
+                    inputs: [{ $ifNull: ["$categorySlugs", []] }, { $ifNull: ["$categories", []] }],
+                    useLongestLength: false,
+                  },
+                },
+                {
+                  $cond: [
+                    { $ne: ["$categorySlug", ""] },
+                    [["$categorySlug", "$category"]],
+                    [],
+                  ],
+                },
+              ],
+            },
           },
         },
+        { $unwind: "$categoryPairs" },
+        {
+          $group: {
+            _id: { $arrayElemAt: ["$categoryPairs", 0] },
+            count: { $sum: 1 },
+            category: { $first: { $arrayElemAt: ["$categoryPairs", 1] } },
+          },
+        },
+        { $match: { _id: { $type: "string", $ne: "" } } },
         { $sort: { category: 1 } },
       ]),
       Blog.aggregate([
@@ -137,11 +205,7 @@ export async function GET(request) {
       totalCount,
       totalPages,
       currentPage: page,
-      categories: categoryRows.map((row) => ({
-        slug: row._id,
-        name: row.category || row._id,
-        count: row.count,
-      })),
+      categories: buildCategoryListFromCounts(categoryRows, categoryCountRows),
       tags: tagRows.map((row) => ({
         slug: row._id,
         name: row.name || formatTagLabelFromSlug(row._id),

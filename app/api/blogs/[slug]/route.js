@@ -43,8 +43,18 @@ export async function GET(_request, { params }) {
       _id: { $ne: blog._id },
     };
 
-    if (blog.categorySlug) {
-      relatedFilter.categorySlug = blog.categorySlug;
+    const categorySlugs =
+      Array.isArray(blog.categorySlugs) && blog.categorySlugs.length > 0
+        ? blog.categorySlugs
+        : blog.categorySlug
+          ? [blog.categorySlug]
+          : [];
+
+    if (categorySlugs.length > 0) {
+      relatedFilter.$or = [
+        { categorySlug: { $in: categorySlugs } },
+        { categorySlugs: { $in: categorySlugs } },
+      ];
     }
 
     const relatedBlogs = await Blog.find(relatedFilter)

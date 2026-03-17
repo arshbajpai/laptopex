@@ -55,6 +55,7 @@ const NAV_ITEMS = [
     label: "Blog Management",
     children: [
       { href: "/admin/blogs", label: "Blogs", accessKey: "blog.blogs" },
+      { href: "/admin/blogs/categories", label: "Blog Categories", accessKey: "blog.blogs" },
       { href: "/admin/blog-comments", label: "Blog Comments", accessKey: "blog.comments" },
     ],
   },

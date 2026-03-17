@@ -75,9 +75,18 @@ function redirectToLogin(request) {
   return NextResponse.redirect(loginUrl);
 }
 
+function rewriteToGonePage(request) {
+  const goneUrl = new URL("/410", request.url);
+  return NextResponse.rewrite(goneUrl);
+}
+
 function shouldSkipSeoRedirectLookup(request) {
   const { pathname } = request.nextUrl;
   if (!pathname || pathname === "/" || pathname.startsWith("/admin")) {
+    return true;
+  }
+
+  if (pathname === "/410" || pathname === "/410-gone") {
     return true;
   }
 
@@ -176,13 +185,7 @@ export async function middleware(request) {
 
   const redirectMatch = await lookupSeoRedirect(request);
   if (redirectMatch?.redirectType === 410) {
-    return new NextResponse("Gone", {
-      status: 410,
-      headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "X-Robots-Tag": "noindex, nofollow",
-      },
-    });
+    return rewriteToGonePage(request);
   }
 
   if (

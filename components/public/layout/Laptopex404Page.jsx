@@ -18,7 +18,13 @@ const POPULAR_LINKS = [
   { label: "Contact", href: "/contact" },
 ];
 
-export default function Laptopex404Page({ trackNotFound = false }) {
+export default function Laptopex404Page({
+  trackNotFound = false,
+  code = "404",
+  heading = "Page Not Found",
+  subText = "The page you are looking for may have been removed, renamed, or is temporarily unavailable.",
+  searchInputId = "laptopex-error-search",
+}) {
   return (
     <>
       {trackNotFound ? <NotFoundTracker /> : null}
@@ -26,11 +32,10 @@ export default function Laptopex404Page({ trackNotFound = false }) {
       <main className="bg-slate-50 px-4 pb-12 pt-[calc(64px+2rem)] font-['Lato',sans-serif] md:pb-16 md:pt-[calc(64px+3rem)]">
         <section className="mx-auto w-full max-w-[900px] animate-[laptopex404Fade_450ms_ease-out] rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-10">
           <header className="text-center">
-            <p className="text-7xl font-black tracking-tight text-[#f6b500] md:text-8xl">404</p>
-            <h1 className="mt-2 text-2xl font-bold text-slate-900 md:text-4xl">Page Not Found</h1>
+            <p className="text-7xl font-black tracking-tight text-[#f6b500] md:text-8xl">{code}</p>
+            <h1 className="mt-2 text-2xl font-bold text-slate-900 md:text-4xl">{heading}</h1>
             <p className="mx-auto mt-3 max-w-2xl text-sm leading-7 text-slate-600 md:text-base">
-              The page you are looking for may have been removed, renamed, or is temporarily
-              unavailable.
+              {subText}
             </p>
           </header>
 
@@ -52,7 +57,7 @@ export default function Laptopex404Page({ trackNotFound = false }) {
 
           <div className="mt-8 rounded-xl border border-slate-200 bg-white p-4">
             <form action="/search" method="get" className="flex flex-col gap-3 md:flex-row">
-              <label htmlFor="laptopex-404-search" className="sr-only">
+              <label htmlFor={searchInputId} className="sr-only">
                 Search
               </label>
               <div className="relative w-full">
@@ -66,7 +71,7 @@ export default function Laptopex404Page({ trackNotFound = false }) {
                   </svg>
                 </span>
                 <input
-                  id="laptopex-404-search"
+                  id={searchInputId}
                   name="q"
                   type="search"
                   placeholder="Search refurbished laptops, brands or blogs"

@@ -176,7 +176,7 @@ export async function generateStaticParams() {
         isActive: true,
         $or: [{ publishedAt: null }, { publishedAt: { $lte: now } }],
       })
-        .select("slug categorySlug")
+        .select("slug categorySlug categorySlugs")
         .lean(),
     ]);
 
@@ -202,6 +202,10 @@ export async function generateStaticParams() {
     (Array.isArray(pageRows) ? pageRows : []).forEach((item) => addSlug(item?.slug));
     (Array.isArray(blogRows) ? blogRows : []).forEach((item) => addSlug(item?.slug));
     (Array.isArray(blogRows) ? blogRows : []).forEach((item) => addSlug(item?.categorySlug));
+    (Array.isArray(blogRows) ? blogRows : []).forEach((item) => {
+      const slugs = Array.isArray(item?.categorySlugs) ? item.categorySlugs : [];
+      slugs.forEach((slug) => addSlug(slug));
+    });
 
     return staticParams;
   } catch {

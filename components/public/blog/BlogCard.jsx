@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import slugify from "@/utils/slugify";
 
 function toDateText(value) {
   if (!value) {
@@ -28,6 +29,24 @@ export default function BlogCard({ blog }) {
   const authorName = typeof blog.author === "string" && blog.author.trim() ? blog.author.trim() : "Laptopex";
   const authorSlug =
     typeof blog.authorSlug === "string" && blog.authorSlug.trim() ? blog.authorSlug.trim() : "laptopex";
+  const categoryNames =
+    Array.isArray(blog.categories) && blog.categories.length > 0
+      ? blog.categories
+      : blog.category
+        ? [blog.category]
+        : [];
+  const categorySlugs =
+    Array.isArray(blog.categorySlugs) && blog.categorySlugs.length > 0
+      ? blog.categorySlugs
+      : blog.categorySlug
+        ? [blog.categorySlug]
+        : [];
+  const categoryPairs = categoryNames
+    .map((name, index) => ({
+      name,
+      slug: categorySlugs[index] || slugify(name),
+    }))
+    .filter((item) => item.name && item.slug);
 
   return (
     <article className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
@@ -48,11 +67,15 @@ export default function BlogCard({ blog }) {
 
       <div className="p-4">
         <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-          {blog.category ? (
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
-              {blog.category}
-            </span>
-          ) : null}
+          {categoryPairs.map((category) => (
+            <Link
+              key={`blog-card-category-${category.slug}`}
+              href={`/${category.slug}`}
+              className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-200"
+            >
+              {category.name}
+            </Link>
+          ))}
           <Link
             href={`/author/${authorSlug}`}
             className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700 hover:bg-slate-200"

@@ -108,7 +108,9 @@ export function generateBlogSchema(blogData = {}) {
   const authorUrl = toAbsoluteUrl(`/author/${authorSlug}`, siteUrl);
   const publishDate = toDateString(blogData.publishDate);
   const modifiedDate = toDateString(blogData.modifiedDate || blogData.publishDate);
-  const category = normalizeText(blogData.category);
+  const categories = resolveKeywords(
+    Array.isArray(blogData.categories) ? blogData.categories : blogData.category,
+  );
   const keywords = resolveKeywords(blogData.keywords);
   const language = normalizeText(blogData.inLanguage) || "en-IN";
   const logoUrl = toAbsoluteUrl(blogData.organizationLogo || "/logo/laptopex-logo.webp", siteUrl);
@@ -236,7 +238,7 @@ export function generateBlogSchema(blogData = {}) {
     },
     datePublished: publishDate || undefined,
     dateModified: modifiedDate || publishDate || undefined,
-    articleSection: category || undefined,
+    articleSection: categories.length > 0 ? categories : undefined,
     keywords: keywords.length > 0 ? keywords : undefined,
     wordCount: wordCount > 0 ? wordCount : undefined,
     inLanguage: language,
@@ -271,4 +273,3 @@ export function generateBlogSchema(blogData = {}) {
     "@graph": graph,
   };
 }
-
