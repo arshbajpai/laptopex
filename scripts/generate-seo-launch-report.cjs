@@ -153,7 +153,7 @@ function extractLocs(xmlText) {
 }
 
 async function getLiveSitemapEntries() {
-  const indexUrl = `${LIVE_ROOT}/sitemap.xml`;
+  const indexUrl = `${LIVE_ROOT}/sitemap_index.xml`;
   const indexResponse = await fetchText(indexUrl);
   const sitemapUrls = extractLocs(indexResponse.text);
   const entries = [];
@@ -460,7 +460,7 @@ function buildChecklist(rows, liveSummary, devSummary) {
   return [
     "Launch checklist before moving dev to live",
     "",
-    `1. Fix dev sitemap generation: ${DEV_ROOT}/sitemap.xml currently returns HTTP 500.`,
+    `1. Fix dev sitemap generation: ${DEV_ROOT}/sitemap_index.xml currently returns HTTP 500.`,
     `2. Remove staging indexation: ${indexableDevPages} crawled dev URLs are indexable. Use noindex or auth until launch.`,
     `3. Replace all localhost canonicals/OG/schema URLs before go-live: ${localhostCanonicals.length} dev URLs still reference localhost.`,
     `4. Fill missing canonicals/OG on broken templates: ${missingCanonicals.length} dev URLs are missing canonical entirely.`,
@@ -562,7 +562,7 @@ function buildReport(entries, rows, liveSummary, devSummary, pairSummary, lighth
     `- Dev missing canonicals: ${devMissingCanonicals}`,
     "",
     "High-priority blockers on dev",
-    "- sitemap.xml returns HTTP 500",
+    "- sitemap_index.xml returns HTTP 500",
     "- staging pages are crawlable and indexable",
     `- ${devLocalhostCanonicals} URLs still emit localhost canonicals/OG/schema values`,
     `- ${devNon200.length} current live URLs do not resolve cleanly on dev`,

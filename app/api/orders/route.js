@@ -13,6 +13,7 @@ import { getCustomerFromRequest } from "@/utils/customerAuth";
 import { markRelatedLeadsConverted, upsertOrderCrmLead } from "@/utils/crmLead";
 import { sendOrderConfirmationEmails } from "@/utils/orderNotificationEmail";
 import { normalizeCrmTrackingContext, recordVisitorEvent } from "@/utils/visitorTrackingServer";
+import { getSiteBaseUrl } from "@/utils/siteBaseUrl";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 
 const VARIATION_MATCH_KEYS = ["combinationKey", "sku", "ram", "storage"];
@@ -725,10 +726,7 @@ export async function POST(request) {
         );
       }
 
-      const requestOrigin =
-        request.nextUrl?.origin ||
-        process.env.NEXT_PUBLIC_SITE_URL ||
-        "http://localhost:3000";
+      const requestOrigin = getSiteBaseUrl();
       const merchantTransactionId = createMerchantTransactionId(order.orderNumber);
       const redirectUrl = `${requestOrigin}/checkout/phonepe-return?merchantTransactionId=${encodeURIComponent(merchantTransactionId)}&orderNumber=${encodeURIComponent(order.orderNumber)}`;
       const callbackUrl = `${requestOrigin}/api/payments/phonepe/callback`;

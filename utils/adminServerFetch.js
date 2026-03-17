@@ -11,8 +11,10 @@ function getRequestCookieHeader() {
 
 export async function fetchAdminApi(path) {
   const endpoint = path.startsWith("/") ? path : `/${path}`;
+  const baseUrl = getApiBaseUrl();
+
   try {
-    const response = await fetch(`${getApiBaseUrl()}${endpoint}`, {
+    const response = await fetch(`${baseUrl}${endpoint}`, {
       method: "GET",
       cache: "no-store",
       headers: {

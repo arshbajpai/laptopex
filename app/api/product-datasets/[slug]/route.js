@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import Product from "@/models/Product";
 import ProductDataSet from "@/models/ProductDataSet";
+import { getSiteBaseUrl } from "@/utils/siteBaseUrl";
 
 function parseLimit(value) {
   if (!value) {
@@ -41,7 +42,7 @@ export async function GET(request, context) {
     const requestUrl =
       request?.nextUrl && typeof request.nextUrl === "object"
         ? request.nextUrl
-        : new URL(String(request?.url || "http://localhost:3000"));
+        : new URL(String(request?.url || `${getSiteBaseUrl()}/`));
     const pathnameSegments = String(requestUrl.pathname || "")
       .split("/")
       .filter(Boolean);

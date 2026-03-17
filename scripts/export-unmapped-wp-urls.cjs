@@ -10,7 +10,7 @@ const PROJECT_ROOT = process.cwd();
 const OUTPUT_DIR = path.join(PROJECT_ROOT, "reports");
 const OUTPUT_FILE = path.join(OUTPUT_DIR, "wp-old-urls-unmapped.txt");
 const OLD_SITEMAP_INDEX_URL = process.env.WP_SITEMAP_INDEX_URL || "https://www.laptopex.com/sitemap_index.xml";
-const CURRENT_SITEMAP_URL = process.env.CURRENT_SITEMAP_URL || "http://localhost:3000/sitemap.xml";
+const CURRENT_SITEMAP_URL = process.env.CURRENT_SITEMAP_URL || "https://dev.laptopex.com/sitemap_index.xml";
 const BASE_SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://laptopex.com";
 
 loadEnvConfig(PROJECT_ROOT);

@@ -6,6 +6,7 @@ import {
 } from "@/utils/configuredEmailTemplates";
 import { getFormConfigurationByKey } from "@/utils/formConfigurationServer";
 import { CUSTOMER_EMAIL_VERIFICATION_OTP_MINUTES } from "@/utils/customerEmailVerification";
+import { getSiteBaseUrl } from "@/utils/siteBaseUrl";
 
 const DEFAULT_FROM_EMAIL = "no-reply@laptopex.com";
 
@@ -14,7 +15,7 @@ function normalizeText(value) {
 }
 
 function getSiteUrl() {
-  return process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  return getSiteBaseUrl();
 }
 
 function getLoginUrl() {

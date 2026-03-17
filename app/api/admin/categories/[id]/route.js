@@ -11,6 +11,17 @@ function getCategoryId(params) {
   return typeof params?.id === "string" ? params.id.trim() : "";
 }
 
+async function hasActiveProductsLinked(categoryId) {
+  return Product.exists({
+    isDeleted: false,
+    $or: [{ categoryId }, { categoryIds: categoryId }],
+  });
+}
+
+async function hasChildCategories(categoryId) {
+  return Category.exists({ parentId: categoryId });
+}
+
 async function hasCircularParent(categoryId, parentId) {
   const targetId = categoryId.toString();
   let currentParentId = parentId ? parentId.toString() : null;
@@ -193,6 +204,7 @@ export async function DELETE(request, { params }) {
 
   try {
     const id = getCategoryId(params);
+    const permanent = request.nextUrl.searchParams.get("permanent") === "true";
     if (!isValidObjectId(id)) {
       return NextResponse.json(
         { success: false, message: "Invalid category id." },
@@ -211,6 +223,44 @@ export async function DELETE(request, { params }) {
     }
 
     const previousStaticPaths = getCategoryStaticPaths(category.toObject());
+    if (permanent) {
+      const [activeProducts, childCategories] = await Promise.all([
+        hasActiveProductsLinked(id),
+        hasChildCategories(id),
+      ]);
+
+      if (activeProducts) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Cannot permanently delete category with active products.",
+          },
+          { status: 409 },
+        );
+      }
+
+      if (childCategories) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Cannot permanently delete category with child categories.",
+          },
+          { status: 409 },
+        );
+      }
+
+      await Category.deleteOne({ _id: id });
+      await revalidateAndWarmStaticPaths(request, {
+        paths: previousStaticPaths,
+        warm: false,
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: "Category permanently deleted successfully.",
+      });
+    }
+
     if (category.isDeleted) {
       await revalidateAndWarmStaticPaths(request, {
         paths: previousStaticPaths,
@@ -222,10 +272,7 @@ export async function DELETE(request, { params }) {
       });
     }
 
-    const activeProducts = await Product.exists({
-      categoryId: id,
-      isDeleted: false,
-    });
+    const activeProducts = await hasActiveProductsLinked(id);
 
     if (activeProducts) {
       return NextResponse.json(

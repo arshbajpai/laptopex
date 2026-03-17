@@ -1,9 +1,10 @@
 import { sendEmail as sendTransactionalEmail } from "@/utils/emailSender";
+import { getSiteBaseUrl } from "@/utils/siteBaseUrl";
 
 const DEFAULT_FROM_EMAIL = "no-reply@laptopex.com";
 
 function getSiteUrl() {
-  return process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  return getSiteBaseUrl();
 }
 
 export async function sendAdminPasswordResetEmail({ email, name, password }) {

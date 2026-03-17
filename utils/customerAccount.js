@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import User from "@/models/User";
 import { generateRandomPassword } from "@/utils/passwords";
 import { sendEmail as sendTransactionalEmail } from "@/utils/emailSender";
+import { getSiteBaseUrl } from "@/utils/siteBaseUrl";
 
 function normalizeEmail(value) {
   return String(value || "").trim().toLowerCase();
@@ -13,7 +14,7 @@ function normalizeText(value) {
 
 async function sendCustomerAccountEmail({ email, name, password }) {
   const fromEmail = process.env.ORDER_ACCOUNT_FROM_EMAIL || "no-reply@laptopex.com";
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  const siteUrl = getSiteBaseUrl();
   const text = [
     `Hi ${name},`,
     "",

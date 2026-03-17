@@ -1,6 +1,7 @@
 import User from "@/models/User";
 import { ADMIN_ROLE_IDS } from "@/config/user-access";
 import { sendEmail as sendTransactionalEmail } from "@/utils/emailSender";
+import { getSiteBaseUrl } from "@/utils/siteBaseUrl";
 
 function normalizeEmailList(input) {
   return String(input || "")
@@ -38,7 +39,7 @@ export async function notifyAdminsForNewReview({ product, review }) {
 
   const productTitle = String(product?.title || "Product").trim();
   const productSlug = String(product?.slug || "").trim();
-  const adminUrl = `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/admin/reviews`;
+  const adminUrl = `${getSiteBaseUrl()}/admin/reviews`;
 
   const lines = [
     `New review submitted for: ${productTitle}`,

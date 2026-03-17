@@ -1,3 +1,5 @@
+import { getSiteBaseUrl } from "@/utils/siteBaseUrl";
+
 function normalizePath(pathname = "/") {
   const value = typeof pathname === "string" ? pathname.trim() : "";
   if (!value || value === "/") {
@@ -9,12 +11,7 @@ function normalizePath(pathname = "/") {
 }
 
 export function getSiteUrl() {
-  const fromEnv = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  if (!fromEnv) {
-    return "http://localhost:3000";
-  }
-
-  return fromEnv.replace(/\/+$/, "");
+  return getSiteBaseUrl();
 }
 
 export function buildAbsoluteUrl(pathname = "/") {
@@ -32,4 +29,3 @@ export function resolveCanonicalUrl({ canonical = "", pathname = "/" } = {}) {
 
   return buildAbsoluteUrl(pathname);
 }
-

@@ -7,9 +7,10 @@ import {
   normalizeText,
   sendConfiguredEmailTemplate,
 } from "@/utils/configuredEmailTemplates";
+import { getSiteBaseUrl } from "@/utils/siteBaseUrl";
 
 function getSiteUrl() {
-  return process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  return getSiteBaseUrl();
 }
 
 function buildSupportTicketContext(ticket, extra = {}) {

@@ -1,19 +1,8 @@
 import { NextRequest } from "next/server";
-
-function normalizeBaseUrl(url) {
-  return url ? url.replace(/\/+$/, "") : "";
-}
+import { buildSiteUrl, getSiteBaseUrl } from "@/utils/siteBaseUrl";
 
 export function getApiBaseUrl() {
-  const envBaseUrl = normalizeBaseUrl(
-    process.env.NEXT_PUBLIC_SITE_URL || process.env.SITE_URL,
-  );
-  if (envBaseUrl) {
-    return envBaseUrl;
-  }
-
-  const runtimePort = String(process.env.PORT || "3000").trim();
-  return `http://localhost:${runtimePort}`;
+  return getSiteBaseUrl();
 }
 
 function isGetRequest(options = {}) {
@@ -22,7 +11,7 @@ function isGetRequest(options = {}) {
 }
 
 function createLocalRouteRequest(endpoint, options = {}) {
-  const requestUrl = `http://localhost:3000${endpoint}`;
+  const requestUrl = buildSiteUrl(endpoint);
   return new NextRequest(requestUrl, {
     method: String(options?.method || "GET").toUpperCase(),
     headers: options?.headers,
