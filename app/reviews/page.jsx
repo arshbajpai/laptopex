@@ -6,6 +6,8 @@ import { resolveCanonicalUrl } from "@/utils/seo";
 import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 import FaIcon from "@/components/shared/FaIcon";
 
+export const dynamic = "force-dynamic";
+
 const FALLBACK_WHATSAPP = "https://wa.me/917303134098";
 const CARDS_PER_BLOCK = 9;
 const MAX_MIXED_ITEMS = 54;
