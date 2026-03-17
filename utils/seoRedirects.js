@@ -14,6 +14,26 @@ function isAbsoluteUrl(value) {
   return /^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(value);
 }
 
+function decodePathnameSafely(value) {
+  let result = String(value || "");
+
+  // Requests can arrive with encoded or double-encoded unicode slugs.
+  // Decode up to 2 passes so redirect matching stays stable.
+  for (let index = 0; index < 2; index += 1) {
+    try {
+      const decoded = decodeURIComponent(result);
+      if (decoded === result) {
+        break;
+      }
+      result = decoded;
+    } catch {
+      break;
+    }
+  }
+
+  return result;
+}
+
 function toPathname(value) {
   const input = normalizeText(value);
   if (!input) {
@@ -39,6 +59,7 @@ function toPathname(value) {
 
   candidate = candidate.split("#")[0] || "";
   candidate = candidate.split("?")[0] || "";
+  candidate = decodePathnameSafely(candidate);
   candidate = candidate.replace(/\/{2,}/g, "/");
 
   if (!candidate.startsWith("/")) {
