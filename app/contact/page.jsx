@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Inter } from "next/font/google";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import ContactFormClient from "@/components/public/contact/ContactFormClient";
@@ -9,12 +8,6 @@ import { generateContactSchema } from "@/utils/contactStructuredData";
 import { fetchFromApi } from "@/utils/serverApi";
 import connectToDatabase from "@/lib/mongodb";
 import Settings from "@/models/Settings";
-
-const inter = Inter({
-  subsets: ["latin"],
-  display: "swap",
-  weight: ["400", "500", "600", "700", "800"],
-});
 
 const OFFICE_BLOCKS = [
   {
@@ -100,7 +93,7 @@ export default async function ContactPage() {
       />
       <WebsiteHeader />
 
-      <main className={`${inter.className} bg-[#f6f7f9] pt-[64px] text-slate-900`}>
+      <main className="bg-[#f6f7f9] pt-[64px] text-slate-900">
         <section className="bg-white px-4 py-16">
           <div className="mx-auto max-w-[1200px]">
             <h1 className="text-3xl font-extrabold text-[#0B3C5D] md:text-5xl">Contact Us</h1>

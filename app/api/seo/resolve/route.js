@@ -14,23 +14,28 @@ function toBoolean(value) {
 
 export async function GET(request) {
   try {
-    const ip = getRequestIp(request);
-    const limit = consumeRateLimit({
-      key: `seo-redirect-resolve:${ip}`,
-      limit: 600,
-      windowMs: 60_000,
-    });
+    const isMiddlewareLookup =
+      String(request.headers.get("x-laptopex-seo-redirect-check") || "").trim() === "1";
 
-    if (!limit.allowed) {
-      return NextResponse.json(
-        { success: false, message: "Too many redirect requests." },
-        {
-          status: 429,
-          headers: {
-            "Retry-After": String(limit.retryAfterSeconds || 1),
+    if (!isMiddlewareLookup) {
+      const ip = getRequestIp(request);
+      const limit = consumeRateLimit({
+        key: `seo-redirect-resolve:${ip}`,
+        limit: 600,
+        windowMs: 60_000,
+      });
+
+      if (!limit.allowed) {
+        return NextResponse.json(
+          { success: false, message: "Too many redirect requests." },
+          {
+            status: 429,
+            headers: {
+              "Retry-After": String(limit.retryAfterSeconds || 1),
+            },
           },
-        },
-      );
+        );
+      }
     }
 
     const searchParams = request.nextUrl.searchParams;

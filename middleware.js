@@ -117,8 +117,69 @@ function getMiddlewareRedirectCache() {
   return globalThis.__laptopexMiddlewareRedirectCache;
 }
 
+function decodePathnameSafely(value) {
+  let result = String(value || "");
+
+  for (let index = 0; index < 2; index += 1) {
+    try {
+      const decoded = decodeURIComponent(result);
+      if (decoded === result) {
+        break;
+      }
+      result = decoded;
+    } catch {
+      break;
+    }
+  }
+
+  return result;
+}
+
+function normalizeLookupPathname(pathname) {
+  let normalized = String(pathname || "").trim();
+  if (!normalized) {
+    return "";
+  }
+
+  normalized = decodePathnameSafely(normalized);
+  normalized = normalized.replace(/â‚¹/g, "₹");
+  normalized = normalized.replace(/\/{2,}/g, "/");
+
+  if (!normalized.startsWith("/")) {
+    normalized = `/${normalized}`;
+  }
+
+  if (normalized.length > 1 && normalized.endsWith("/")) {
+    normalized = normalized.slice(0, -1);
+  }
+
+  return normalized;
+}
+
+function getSeoResolveLookupUrl(request) {
+  const configuredOrigin = String(process.env.SEO_REDIRECT_INTERNAL_ORIGIN || "").trim();
+  if (configuredOrigin) {
+    return new URL("/api/seo/resolve", configuredOrigin);
+  }
+
+  const host = String(request.headers.get("host") || "").toLowerCase();
+  const isLoopbackHost =
+    host.startsWith("localhost") ||
+    host.startsWith("127.0.0.1") ||
+    host.startsWith("[::1]");
+
+  // In reverse-proxy deployments, self-fetching via public HTTPS host can fail.
+  // Prefer loopback origin unless an explicit internal origin is configured.
+  if (!isLoopbackHost) {
+    const internalPort = String(process.env.SEO_REDIRECT_INTERNAL_PORT || process.env.PORT || "3002");
+    return new URL(`/api/seo/resolve`, `http://127.0.0.1:${internalPort}`);
+  }
+
+  return new URL("/api/seo/resolve", request.url);
+}
+
 async function lookupSeoRedirect(request) {
-  const pathname = request.nextUrl.pathname;
+  const pathname = normalizeLookupPathname(request.nextUrl.pathname);
   if (!pathname || pathname === "/") {
     return null;
   }
@@ -130,7 +191,7 @@ async function lookupSeoRedirect(request) {
     return cached.value || null;
   }
 
-  const lookupUrl = new URL("/api/seo/resolve", request.url);
+  const lookupUrl = getSeoResolveLookupUrl(request);
   lookupUrl.searchParams.set("path", pathname);
   lookupUrl.searchParams.set("consume", "1");
 

@@ -238,9 +238,32 @@ export default function WebsiteHeader() {
   }, []);
 
   useEffect(() => {
-    ensureLocationCookies().catch(() => {
-      // Silent fallback: location bootstrap should not block header rendering.
-    });
+    let timeoutId = null;
+
+    function bootstrapLocationAfterLoad() {
+      timeoutId = window.setTimeout(() => {
+        ensureLocationCookies().catch(() => {
+          // Silent fallback: location bootstrap should not block header rendering.
+        });
+      }, 1500);
+    }
+
+    if (document.readyState === "complete") {
+      bootstrapLocationAfterLoad();
+      return () => {
+        if (timeoutId) {
+          window.clearTimeout(timeoutId);
+        }
+      };
+    }
+
+    window.addEventListener("load", bootstrapLocationAfterLoad, { once: true });
+    return () => {
+      window.removeEventListener("load", bootstrapLocationAfterLoad);
+      if (timeoutId) {
+        window.clearTimeout(timeoutId);
+      }
+    };
   }, []);
 
   useEffect(() => {

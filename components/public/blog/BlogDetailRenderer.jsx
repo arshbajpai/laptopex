@@ -87,7 +87,9 @@ const getBlogSchemaSettings = cache(async () => {
 });
 
 export const getBlogBySlug = cache(async (slug) => {
-  const response = await fetchFromApi(`/api/blogs/${encodeURIComponent(slug)}`);
+  const response = await fetchFromApi(`/api/blogs/${encodeURIComponent(slug)}`, {
+    cache: "no-store",
+  });
   if (!response?.success || !response?.blog) {
     return null;
   }
@@ -98,13 +100,16 @@ export const getBlogBySlug = cache(async (slug) => {
   };
 });
 
-const getBlogListingSeed = cache(async () => fetchFromApi("/api/blogs?limit=1&page=1"));
+const getBlogListingSeed = cache(async () =>
+  fetchFromApi("/api/blogs?limit=1&page=1", { cache: "no-store" }),
+);
 const getSharedModulesPayload = cache(async () => fetchFromApi("/api/settings/shared-modules"));
 
 async function getApprovedCommentsBySlug(slug, page = 1) {
   const safePage = parseCommentPage(page);
   const response = await fetchFromApi(
     `/api/blogs/${encodeURIComponent(slug)}/comments?page=${safePage}&limit=20`,
+    { cache: "no-store" },
   );
 
   return {

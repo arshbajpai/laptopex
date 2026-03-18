@@ -169,7 +169,7 @@ async function getCorporatePageContext() {
     fetchFromApi(
       `/api/product-datasets/${configuredDataSetSlug}?limit=${configuredDataSetLimit}`,
     ),
-    fetchFromApi(`/api/products?limit=${configuredDataSetLimit}&sort=newest`),
+    fetchFromApi(`/api/products?limit=${configuredDataSetLimit}&sort=newest&fields=card`),
   ]);
 
   const siteUrl = getSiteUrl();

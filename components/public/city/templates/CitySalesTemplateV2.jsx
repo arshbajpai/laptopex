@@ -6,10 +6,13 @@ import CityPartnerLeadSection from "@/components/public/city/CityPartnerLeadSect
 import CityQuoteFormSection from "@/components/public/city/CityQuoteFormSection";
 import CityTopDealsSection from "@/components/public/city/CityTopDealsSection";
 import { resolveCityTemplateRuntimeData } from "@/components/public/city/templateRuntime";
-import GoogleReviewsSection from "@/components/public/home/GoogleReviewsSection";
-import HappyCustomersSection from "@/components/public/home/HappyCustomersSection";
 import HomeBlogsSection from "@/components/public/home/HomeBlogsSection";
 import ProductDataSetGridSection from "@/components/public/home/ProductDataSetGridSection";
+import DeferredClientMount from "@/components/public/layout/DeferredClientMount";
+import LazyHappyCustomersSection from "@/components/public/home/LazyHappyCustomersSection";
+import LazyGoogleReviewsSection from "@/components/public/home/LazyGoogleReviewsSection";
+
+const ENABLE_PUBLIC_INLINE_EDIT = process.env.NEXT_PUBLIC_ENABLE_PUBLIC_INLINE_EDIT !== "false";
 
 export default async function CitySalesTemplateV2({ cityPage }) {
   const cityName = cityPage?.cityName || "City";
@@ -22,7 +25,7 @@ export default async function CitySalesTemplateV2({ cityPage }) {
     ? Math.min(Math.max(Number(content?.trendingLimit), 1), 20)
     : 8;
   const inlineEdit = {
-    enabled: Boolean(cityPage?.id || cityPage?._id),
+    enabled: ENABLE_PUBLIC_INLINE_EDIT && Boolean(cityPage?.id || cityPage?._id),
     cityPageId: cityPage?.id || cityPage?._id || "",
   };
   const { trendingSlug, cityLinks } = await resolveCityTemplateRuntimeData({
@@ -102,8 +105,12 @@ export default async function CitySalesTemplateV2({ cityPage }) {
         inlineEdit={inlineEdit}
       />
 
-      <HappyCustomersSection />
-      <GoogleReviewsSection />
+      <DeferredClientMount delayMs={1300}>
+        <LazyHappyCustomersSection />
+      </DeferredClientMount>
+      <DeferredClientMount delayMs={1500}>
+        <LazyGoogleReviewsSection />
+      </DeferredClientMount>
 
       <CityChannelPartnersSection
         heading={content.channelPartnersHeading}

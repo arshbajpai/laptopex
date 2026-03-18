@@ -218,6 +218,7 @@ export default function CartPageClient() {
 
   useEffect(() => {
     let cancelled = false;
+    let timeoutId = null;
 
     function syncLocationFromCookies() {
       if (cancelled) {
@@ -242,13 +243,29 @@ export default function CartPageClient() {
       }
     }
 
+    function scheduleLocationBootstrap() {
+      timeoutId = window.setTimeout(() => {
+        bootstrapLocationOnCheckout();
+      }, 1200);
+    }
+
     syncLocationFromCookies();
-    bootstrapLocationOnCheckout();
+
+    if (document.readyState === "complete") {
+      scheduleLocationBootstrap();
+    } else {
+      window.addEventListener("load", scheduleLocationBootstrap, { once: true });
+    }
+
     window.addEventListener(getLocationUpdatedEventName(), syncLocationFromCookies);
 
     return () => {
       cancelled = true;
+      window.removeEventListener("load", scheduleLocationBootstrap);
       window.removeEventListener(getLocationUpdatedEventName(), syncLocationFromCookies);
+      if (timeoutId) {
+        window.clearTimeout(timeoutId);
+      }
     };
   }, [applyLocationToCustomer]);
 

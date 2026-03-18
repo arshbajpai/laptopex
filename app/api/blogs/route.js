@@ -3,6 +3,11 @@ import connectToDatabase from "@/lib/mongodb";
 import Blog from "@/models/Blog";
 import BlogCategory from "@/models/BlogCategory";
 import { formatTagLabelFromSlug, toTagSlug } from "@/utils/tagUtils";
+import {
+  replaceLegacyImageUrlsInText,
+  replaceLocalhostUrlsInText,
+  resolveImageAssetUrl,
+} from "@/utils/assetUrl";
 
 const DEFAULT_LIMIT = 9;
 const MAX_LIMIT = 50;
@@ -68,6 +73,35 @@ function buildCategoryListFromCounts(categoryRows = [], countRows = []) {
   return [...categories, ...fallback]
     .filter((item) => item.count > 0)
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function normalizeSeo(seo) {
+  if (!seo || typeof seo !== "object") {
+    return seo;
+  }
+
+  const canonical =
+    typeof seo.canonical === "string" ? replaceLocalhostUrlsInText(seo.canonical) : seo.canonical;
+  return {
+    ...seo,
+    canonical,
+  };
+}
+
+function normalizePublicBlog(blog) {
+  if (!blog || typeof blog !== "object") {
+    return blog;
+  }
+
+  return {
+    ...blog,
+    featuredImage: resolveImageAssetUrl(blog.featuredImage),
+    excerpt:
+      typeof blog.excerpt === "string" ? replaceLocalhostUrlsInText(blog.excerpt) : blog.excerpt,
+    content:
+      typeof blog.content === "string" ? replaceLegacyImageUrlsInText(blog.content) : blog.content,
+    seo: normalizeSeo(blog.seo),
+  };
 }
 
 export async function GET(request) {
@@ -201,7 +235,7 @@ export async function GET(request) {
 
     return NextResponse.json({
       success: true,
-      blogs,
+      blogs: blogs.map((blog) => normalizePublicBlog(blog)),
       totalCount,
       totalPages,
       currentPage: page,

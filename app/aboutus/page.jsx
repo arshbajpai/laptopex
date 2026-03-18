@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Inter } from "next/font/google";
 import PublicAdminEditLink from "@/components/public/admin/PublicAdminEditLink";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
@@ -9,12 +8,6 @@ import connectToDatabase from "@/lib/mongodb";
 import Settings from "@/models/Settings";
 import { resolveAboutPageDataFromSettings } from "@/config/about-page-defaults";
 import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
-
-const inter = Inter({
-  subsets: ["latin"],
-  display: "swap",
-  weight: ["400", "500", "600", "700", "800"],
-});
 
 export const dynamic = "force-static";
 
@@ -97,7 +90,7 @@ export default async function AboutUsPage() {
       <WebsiteHeader />
       <PublicAdminEditLink href="/admin/pages/aboutus" label="Edit About Page" />
 
-      <main className={`${inter.className} bg-[#f6f7f9] pt-[64px] text-slate-900`}>
+      <main className="bg-[#f6f7f9] pt-[64px] text-slate-900">
         <section className="bg-white px-4 pb-20 pt-4 md:pt-6">
           <div className="mx-auto max-w-[1200px]">
             <div className="rounded-2xl bg-[linear-gradient(135deg,#0B3C5D,#114d75)] p-8 text-white md:p-12">

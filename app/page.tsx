@@ -21,6 +21,7 @@ export const dynamic = "force-static";
 const FALLBACK_HOME_TITLE = "Second Hand Laptop, Buy Refurbished Laptops, 3 Year Warranty";
 const FALLBACK_HOME_DESCRIPTION =
   "Second Hand Laptop, Refurbished Laptops, Used Laptops, Old Laptops starting from 15000 with 3 Year Warranty.";
+const ENABLE_PUBLIC_INLINE_EDIT = process.env.NEXT_PUBLIC_ENABLE_PUBLIC_INLINE_EDIT !== "false";
 
 const HOME_ITEMLIST_CONFIGS = [
   {
@@ -269,13 +270,13 @@ async function buildHomeItemListSchemas(homePage: any) {
 }
 
 async function getHomeReviewSchemas(homeUrl: string, organizationId: string) {
-  const payload = await fetchFromApi("/api/google-reviews?limit=8&placement=home");
+  const payload = await fetchFromApi("/api/google-reviews?limit=4&placement=home");
   const reviews = Array.isArray(payload?.reviews) ? payload.reviews : [];
 
   return reviews
     .map((review: any, index: number) => {
       const authorName = normalizeText(review?.name) || "LaptopEx Customer";
-      const reviewBody = stripHtml(review?.text);
+      const reviewBody = stripHtml(review?.text).slice(0, 280).trim();
       const rating = Number(review?.rating);
       if (!reviewBody || !Number.isFinite(rating) || rating <= 0) {
         return null;
@@ -492,12 +493,14 @@ export default async function HomePage() {
     homePage: resolved?.page || {},
     settings: resolved?.settings || {},
   });
-  const inlineEdit = {
-    enabled: true,
-    resourceType: "home-page",
-    resourceId: "home-page",
-    scope: "content",
-  };
+  const inlineEdit = ENABLE_PUBLIC_INLINE_EDIT
+    ? {
+        enabled: true,
+        resourceType: "home-page",
+        resourceId: "home-page",
+        scope: "content",
+      }
+    : null;
 
   return (
     <>

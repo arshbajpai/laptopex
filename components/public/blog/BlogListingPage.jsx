@@ -83,30 +83,39 @@ export async function resolveBlogCategory(slug) {
     return null;
   }
 
+  // Prefer local DB resolution to avoid stale/remote API responses during build.
+  try {
+    await connectToDatabase();
+    const category = await BlogCategory.findOne({
+      slug: normalizedSlug,
+      isDeleted: false,
+      isActive: true,
+    })
+      .select("name slug")
+      .lean();
+    if (category) {
+      const hasPublishedBlogs = await Blog.exists({
+        ...buildPublicBlogFilter(),
+        $or: [{ categorySlug: normalizedSlug }, { categorySlugs: normalizedSlug }],
+      });
+
+      if (hasPublishedBlogs) {
+        return {
+          slug: normalizeText(category.slug) || normalizedSlug,
+          name: normalizeText(category.name) || formatCategoryLabel(normalizedSlug),
+        };
+      }
+    }
+  } catch {
+    // Continue with API-based fallback when DB path is unavailable.
+  }
+
   const response = await fetchFromApi(
     `/api/blogs?category=${encodeURIComponent(normalizedSlug)}&page=1&limit=1`,
+    { cache: "no-store" },
   );
   if (!response?.success) {
-    // Fall back to local DB when remote API is unavailable.
-    try {
-      await connectToDatabase();
-      const category = await BlogCategory.findOne({
-        slug: normalizedSlug,
-        isDeleted: false,
-        isActive: true,
-      })
-        .select("name slug")
-        .lean();
-      if (!category) {
-        return null;
-      }
-      return {
-        slug: normalizeText(category.slug) || normalizedSlug,
-        name: normalizeText(category.name) || formatCategoryLabel(normalizedSlug),
-      };
-    } catch {
-      return null;
-    }
+    return null;
   }
 
   const categories = Array.isArray(response?.categories) ? response.categories : [];
@@ -129,7 +138,10 @@ export async function resolveBlogTag(slug) {
     return null;
   }
 
-  const response = await fetchFromApi(`/api/blogs?tag=${encodeURIComponent(normalizedSlug)}&page=1&limit=1`);
+  const response = await fetchFromApi(
+    `/api/blogs?tag=${encodeURIComponent(normalizedSlug)}&page=1&limit=1`,
+    { cache: "no-store" },
+  );
   if (response?.success) {
     const tags = Array.isArray(response?.tags) ? response.tags : [];
     const matched = tags.find((item) => normalizeText(item?.slug).toLowerCase() === normalizedSlug);
@@ -179,7 +191,7 @@ export async function renderBlogListingPage({ categorySlug = "", tagSlug = "", p
     params.set("tag", activeTagSlug);
   }
 
-  const response = await fetchFromApi(`/api/blogs?${params.toString()}`);
+  const response = await fetchFromApi(`/api/blogs?${params.toString()}`, { cache: "no-store" });
   const blogs = Array.isArray(response?.blogs) ? response.blogs : [];
   const categories = Array.isArray(response?.categories) ? response.categories : [];
   const tags = Array.isArray(response?.tags) ? response.tags : [];
@@ -218,6 +230,7 @@ export async function renderBlogListingPage({ categorySlug = "", tagSlug = "", p
         : "Read guides and insights about refurbished laptops, buying tips and technology updates.";
   const sidebarItems = archiveType === "tag" ? tags : categories;
   const sidebarTitle = archiveType === "tag" ? "Blog Tags" : "Blog Categories";
+  const sidebarItemArchiveType = archiveType === "tag" ? "tag" : "category";
   const schemaPageUrl = resolveCanonicalUrl({
     pathname: currentPage > 1 ? toArchiveHref({ archiveType, slug: activeArchiveSlug, page: currentPage }) : canonicalPath,
   });
@@ -319,11 +332,13 @@ export async function renderBlogListingPage({ categorySlug = "", tagSlug = "", p
                 {sidebarItems.map((item) => {
                   const itemSlug = normalizeText(item?.slug).toLowerCase();
                   const active =
-                    archiveType === "tag" ? activeTagSlug === itemSlug : activeCategorySlug === itemSlug;
+                    sidebarItemArchiveType === "tag"
+                      ? activeTagSlug === itemSlug
+                      : activeCategorySlug === itemSlug;
                   return (
                     <Link
                       key={item.slug}
-                      href={toArchiveHref({ archiveType, slug: itemSlug, page: 1 })}
+                      href={toArchiveHref({ archiveType: sidebarItemArchiveType, slug: itemSlug, page: 1 })}
                       className={`flex items-center justify-between rounded-lg px-3 py-2 transition ${
                         active ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"
                       }`}

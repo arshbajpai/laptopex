@@ -48,7 +48,7 @@ export default async function ProductDataSetGridSection({
   let products = [...dataSetProducts];
   if (response && products.length < safeLimit) {
     const fallbackResponse = await fetchFromApi(
-      `/api/products?limit=${Math.min(safeLimit * 3, 50)}&sort=newest`,
+      `/api/products?limit=${Math.min(safeLimit * 3, 50)}&sort=newest&fields=card`,
     );
     const fallbackProducts = Array.isArray(fallbackResponse?.products)
       ? fallbackResponse.products
@@ -140,7 +140,8 @@ export default async function ProductDataSetGridSection({
               const hasHoverImage = Boolean(secondaryImage && secondaryImage !== primaryImage);
               const primaryImageUnoptimized = !canUseNextImageOptimization(primaryImage);
               const secondaryImageUnoptimized = !canUseNextImageOptimization(secondaryImage);
-              const resolvedWarrantyLabel = getProductWarrantyLabel(product, "3 Year Warranty");
+              const resolvedWarrantyLabel =
+                product.warrantyLabel || getProductWarrantyLabel(product, "3 Year Warranty");
 
               return (
                 <article

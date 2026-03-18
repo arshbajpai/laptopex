@@ -4,6 +4,7 @@ import Category from "@/models/Category";
 import Product from "@/models/Product";
 import Attribute from "@/models/Attribute";
 import { toTagSlug } from "@/utils/tagUtils";
+import { getProductWarrantyLabel } from "@/utils/productWarranty";
 
 const DEFAULT_LIMIT = 12;
 const MAX_LIMIT = 50;
@@ -174,9 +175,24 @@ function normalizeFacetItems(items) {
     .filter((item) => item.value && item.label);
 }
 
+function toProductCardPayload(product) {
+  return {
+    _id: product?._id,
+    title: product?.title || "",
+    slug: product?.slug || "",
+    basePrice: product?.basePrice,
+    comparePrice: product?.comparePrice,
+    images: Array.isArray(product?.images) ? product.images.slice(0, 2) : [],
+    warrantyLabel: getProductWarrantyLabel(product, "3 Year Warranty"),
+  };
+}
+
 export async function GET(request) {
   try {
     const searchParams = request.nextUrl.searchParams;
+    const fieldsMode = String(searchParams.get("fields") || "")
+      .trim()
+      .toLowerCase();
 
     const pageResult = parsePositiveInt(searchParams.get("page"), 1, "page");
     if (pageResult.error) {
@@ -450,10 +466,30 @@ export async function GET(request) {
       }
     }
 
-    const [products, totalCount] = await Promise.all([
-      Product.find(filter).sort(sortResult.value).skip(skip).limit(limit).lean(),
-      Product.countDocuments(filter),
-    ]);
+    const isCardFields = fieldsMode === "card";
+    const productsQuery = isCardFields
+      ? Product.find(filter)
+          .select(
+            "title slug basePrice comparePrice images warranty attributes.warranty productAttributes filterAttributeIndex",
+          )
+          .sort(sortResult.value)
+          .skip(skip)
+          .limit(limit)
+          .lean()
+      : Product.find(filter).sort(sortResult.value).skip(skip).limit(limit).lean();
+
+    const [products, totalCount] = await Promise.all([productsQuery, Product.countDocuments(filter)]);
+
+    if (isCardFields) {
+      const totalPages = totalCount === 0 ? 0 : Math.ceil(totalCount / limit);
+      return NextResponse.json({
+        success: true,
+        products: products.map((item) => toProductCardPayload(item)),
+        totalCount,
+        totalPages,
+        currentPage: page,
+      });
+    }
 
     const facetFilter = {
       ...filter,

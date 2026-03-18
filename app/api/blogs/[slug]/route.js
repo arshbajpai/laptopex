@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import Blog from "@/models/Blog";
+import {
+  replaceLegacyImageUrlsInText,
+  replaceLocalhostUrlsInText,
+  resolveImageAssetUrl,
+} from "@/utils/assetUrl";
 
 function getPublicVisibilityFilter() {
   const now = new Date();
@@ -8,6 +13,35 @@ function getPublicVisibilityFilter() {
     isDeleted: false,
     isActive: true,
     $or: [{ publishedAt: null }, { publishedAt: { $lte: now } }],
+  };
+}
+
+function normalizeSeo(seo) {
+  if (!seo || typeof seo !== "object") {
+    return seo;
+  }
+
+  const canonical =
+    typeof seo.canonical === "string" ? replaceLocalhostUrlsInText(seo.canonical) : seo.canonical;
+  return {
+    ...seo,
+    canonical,
+  };
+}
+
+function normalizePublicBlog(blog) {
+  if (!blog || typeof blog !== "object") {
+    return blog;
+  }
+
+  return {
+    ...blog,
+    featuredImage: resolveImageAssetUrl(blog.featuredImage),
+    excerpt:
+      typeof blog.excerpt === "string" ? replaceLocalhostUrlsInText(blog.excerpt) : blog.excerpt,
+    content:
+      typeof blog.content === "string" ? replaceLegacyImageUrlsInText(blog.content) : blog.content,
+    seo: normalizeSeo(blog.seo),
   };
 }
 
@@ -64,8 +98,8 @@ export async function GET(_request, { params }) {
 
     return NextResponse.json({
       success: true,
-      blog,
-      relatedBlogs,
+      blog: normalizePublicBlog(blog),
+      relatedBlogs: relatedBlogs.map((item) => normalizePublicBlog(item)),
     });
   } catch {
     return NextResponse.json(

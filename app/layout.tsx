@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { cache } from "react";
-import localFont from "next/font/local";
+import { Lato } from "next/font/google";
 import "./globals.css";
 import "@fortawesome/fontawesome-svg-core/styles.css";
 import { config } from "@fortawesome/fontawesome-svg-core";
@@ -8,6 +8,7 @@ import LeadCapturePopup from "@/components/public/popup/LeadCapturePopup";
 import FloatingLeadActions from "@/components/public/layout/FloatingLeadActions";
 import WhatsAppLeadClient from "@/components/public/whatsapp/WhatsAppLeadClient";
 import PublicTrackingClientShell from "@/components/public/layout/PublicTrackingClientShell";
+import DeferredClientMount from "@/components/public/layout/DeferredClientMount";
 import { PublicAdminEditProvider } from "@/components/public/admin/PublicAdminEditProvider";
 import connectToDatabase from "@/lib/mongodb";
 import SeoSettings from "@/models/SeoSettings";
@@ -20,26 +21,12 @@ import {
 } from "@/utils/seoIntegrations";
 import { getGlobalSeoDefaults } from "@/utils/globalSeo";
 
-const lato = localFont({
-  src: [
-    {
-      path: "./fonts/lato/Lato-Regular.ttf",
-      weight: "400",
-      style: "normal",
-    },
-    {
-      path: "./fonts/lato/Lato-Bold.ttf",
-      weight: "700",
-      style: "normal",
-    },
-    {
-      path: "./fonts/lato/Lato-Black.ttf",
-      weight: "900",
-      style: "normal",
-    },
-  ],
+const lato = Lato({
+  subsets: ["latin"],
+  weight: ["400", "700", "900"],
   variable: "--font-lato",
   display: "swap",
+  preload: false,
 });
 
 config.autoAddCss = false;
@@ -189,15 +176,19 @@ export default async function RootLayout({
       <body className={`${lato.variable} antialiased`}>
         <PublicAdminEditProvider>
           {children}
-          <PublicTrackingClientShell queueTrackingEnabled={queueTrackingEnabled} />
+          <DeferredClientMount delayMs={1600}>
+            <PublicTrackingClientShell queueTrackingEnabled={queueTrackingEnabled} />
+          </DeferredClientMount>
           {trackingBootstrapScript ? (
             <script
               id="laptopex-seo-tracking-bootstrap"
               dangerouslySetInnerHTML={{ __html: trackingBootstrapScript }}
             />
           ) : null}
-          <WhatsAppLeadClient />
-          <FloatingLeadActions />
+          <DeferredClientMount delayMs={1200}>
+            <WhatsAppLeadClient />
+            <FloatingLeadActions />
+          </DeferredClientMount>
           <LeadCapturePopup />
         </PublicAdminEditProvider>
       </body>

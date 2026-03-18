@@ -3,6 +3,7 @@ import connectToDatabase from "@/lib/mongodb";
 import Product from "@/models/Product";
 import ProductDataSet from "@/models/ProductDataSet";
 import { getSiteBaseUrl } from "@/utils/siteBaseUrl";
+import { getProductWarrantyLabel } from "@/utils/productWarranty";
 
 function parseLimit(value) {
   if (!value) {
@@ -34,6 +35,19 @@ function buildErrorResponse(error, fallbackMessage) {
   }
 
   return NextResponse.json({ success: false, message: fallbackMessage }, { status: 500 });
+}
+
+function toProductCardPayload(product, dataSetPriority) {
+  return {
+    _id: product?._id,
+    title: product?.title || "",
+    slug: product?.slug || "",
+    basePrice: product?.basePrice,
+    comparePrice: product?.comparePrice,
+    images: Array.isArray(product?.images) ? product.images.slice(0, 2) : [],
+    warrantyLabel: getProductWarrantyLabel(product, "3 Year Warranty"),
+    dataSetPriority,
+  };
 }
 
 export async function GET(request, context) {
@@ -86,7 +100,7 @@ export async function GET(request, context) {
       isDeleted: false,
     })
       .select(
-        "title slug shortDescription basePrice comparePrice stockStatus images brand attributes productAttributes filterAttributeIndex featured bestSeller",
+        "title slug basePrice comparePrice images warranty attributes.warranty productAttributes filterAttributeIndex",
       )
       .lean();
 
@@ -97,10 +111,7 @@ export async function GET(request, context) {
         if (!product) {
           return null;
         }
-        return {
-          ...product,
-          dataSetPriority: entry.priority,
-        };
+        return toProductCardPayload(product, entry.priority);
       })
       .filter(Boolean);
 

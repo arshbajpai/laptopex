@@ -34,6 +34,16 @@ function decodePathnameSafely(value) {
   return result;
 }
 
+function normalizeKnownMojibake(value) {
+  const input = String(value || "");
+  if (!input) {
+    return "";
+  }
+
+  // Some proxies/clients can surface the rupee sign as cp1252 mojibake.
+  return input.replace(/â‚¹/g, "₹");
+}
+
 function toPathname(value) {
   const input = normalizeText(value);
   if (!input) {
@@ -60,6 +70,7 @@ function toPathname(value) {
   candidate = candidate.split("#")[0] || "";
   candidate = candidate.split("?")[0] || "";
   candidate = decodePathnameSafely(candidate);
+  candidate = normalizeKnownMojibake(candidate);
   candidate = candidate.replace(/\/{2,}/g, "/");
 
   if (!candidate.startsWith("/")) {

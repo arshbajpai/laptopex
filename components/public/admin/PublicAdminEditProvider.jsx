@@ -17,8 +17,30 @@ export function PublicAdminEditProvider({ children }) {
 
   useEffect(() => {
     let ignore = false;
+    let timeoutId = null;
 
-    (async () => {
+    function runAfterLoad(callback) {
+      if (typeof window === "undefined") {
+        return () => {};
+      }
+
+      if (document.readyState === "complete") {
+        callback();
+        return () => {};
+      }
+
+      const handleLoad = () => {
+        window.removeEventListener("load", handleLoad);
+        callback();
+      };
+
+      window.addEventListener("load", handleLoad, { once: true });
+      return () => {
+        window.removeEventListener("load", handleLoad);
+      };
+    }
+
+    async function resolveAdminAccess() {
       try {
         const response = await fetch("/api/admin/profile", {
           method: "GET",
@@ -53,10 +75,20 @@ export function PublicAdminEditProvider({ children }) {
           });
         }
       }
-    })();
+    }
+
+    const cleanupLoad = runAfterLoad(() => {
+      timeoutId = window.setTimeout(() => {
+        resolveAdminAccess();
+      }, 900);
+    });
 
     return () => {
       ignore = true;
+      cleanupLoad();
+      if (timeoutId) {
+        window.clearTimeout(timeoutId);
+      }
     };
   }, []);
 
