@@ -122,8 +122,8 @@ export default async function ContactPage() {
                   <p>
                     <span className="font-semibold text-slate-900">Email</span>
                     <br />
-                    <a href="mailto:hello@www.laptopex.com" className="hover:text-[#0B3C5D]">
-                      hello@www.laptopex.com
+                    <a href="mailto:hello@laptopex.com" className="hover:text-[#0B3C5D]">
+                      hello@laptopex.com
                     </a>
                   </p>
                 </div>

@@ -9,6 +9,7 @@ import {
   DEFAULT_POPULAR_SEARCHES,
   DEFAULT_TRENDING_SEARCHES,
 } from "@/config/search-defaults";
+import { replaceLocalhostUrlsInText, resolveImageAssetUrl } from "@/utils/assetUrl";
 
 export const dynamic = "force-dynamic";
 
@@ -201,6 +202,19 @@ function normalizeGuideItem(item) {
     title: item.title,
     href: item.href,
     excerpt: item.excerpt,
+  };
+}
+
+function normalizeBlogResult(blog) {
+  if (!blog || typeof blog !== "object") {
+    return blog;
+  }
+
+  return {
+    ...blog,
+    featuredImage: resolveImageAssetUrl(blog.featuredImage),
+    excerpt:
+      typeof blog.excerpt === "string" ? replaceLocalhostUrlsInText(blog.excerpt) : blog.excerpt,
   };
 }
 
@@ -442,7 +456,8 @@ export async function GET(request) {
         .sort({ publishedAt: -1, createdAt: -1 })
         .limit(SECONDARY_LIMIT)
         .select("_id title slug excerpt featuredImage publishedAt tags")
-        .lean();
+        .lean()
+        .then((rows) => rows.map((row) => normalizeBlogResult(row)));
 
       const [pages, cityPages] = await Promise.all([
         Page.find({ isDeleted: false })

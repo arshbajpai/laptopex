@@ -3,7 +3,7 @@ import Settings from "@/models/Settings";
 import LeadAssignment from "@/models/LeadAssignment";
 import WhatsAppDistributionConfig from "@/models/WhatsAppDistributionConfig";
 
-export const DEFAULT_WHATSAPP_PHONE = "919999999999";
+export const DEFAULT_WHATSAPP_PHONE = "917983990134";
 export const WHATSAPP_DISTRIBUTION_METHOD = "weighted_round_robin";
 
 function normalizeText(value) {

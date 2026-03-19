@@ -45,7 +45,7 @@ const INITIAL_FORM = {
   logoUrl: "",
   faviconUrl: "",
   cartHref: "/checkout",
-  accountHref: "/my-account",
+  accountHref: "/customer-dashboard",
   menu: [],
 };
 
@@ -81,7 +81,7 @@ export default function AdminHeaderModulePage() {
         logoUrl: settings.logoUrl || "",
         faviconUrl: settings.faviconUrl || "",
         cartHref: settings.cartHref || "/checkout",
-        accountHref: settings.accountHref || "/my-account",
+        accountHref: settings.accountHref || "/customer-dashboard",
         menu: toEditableMenu(settings.menu),
       });
     } catch {
@@ -436,7 +436,7 @@ export default function AdminHeaderModulePage() {
                   setForm((previous) => ({ ...previous, accountHref: event.target.value }))
                 }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-                placeholder="/my-account"
+                placeholder="/customer-dashboard"
               />
             </div>
           </div>

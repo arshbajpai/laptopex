@@ -38,7 +38,7 @@ export default async function ThankYouPage() {
     getFormConfigurationByKey("thank-you-page"),
   ]);
   const supportPhone = normalizeDigits(footerPayload?.settings?.supportPhone);
-  const fallbackPhone = "919999999999";
+  const fallbackPhone = "917983990134";
   const whatsappPhone = supportPhone || fallbackPhone;
   const heading = normalizeText(thankYouConfig?.content?.heading) || "Thank You!";
   const description =

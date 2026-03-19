@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 const DEFAULT_FORM = {
   method: "weighted_round_robin",
   enabled: true,
-  defaultPhone: "919999999999",
+  defaultPhone: "917983990134",
 };
 
 function normalizeText(value) {
@@ -158,7 +158,7 @@ export default function AdminWhatsAppDistributionPage() {
       setForm({
         method: nextConfig?.method || "weighted_round_robin",
         enabled: nextConfig?.enabled !== false,
-        defaultPhone: nextConfig?.defaultPhone || "919999999999",
+        defaultPhone: nextConfig?.defaultPhone || "917983990134",
       });
       setAssignableUsers(nextUsers);
       setSelectedUserIds(nextSelectedIds);
@@ -297,7 +297,7 @@ export default function AdminWhatsAppDistributionPage() {
                       defaultPhone: event.target.value,
                     }))
                   }
-                  placeholder="919999999999"
+                  placeholder="917983990134"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
                 />
               </div>

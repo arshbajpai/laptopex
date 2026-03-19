@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { ensureRfidCookie } from "@/utils/rfidClient";
 import { getVisitorTrackingContext } from "@/utils/visitorTrackingClient";
 
-const DEFAULT_WHATSAPP_PHONE = "919999999999";
+const DEFAULT_WHATSAPP_PHONE = "917983990134";
 const RFID_MESSAGE_GAP = "\n\n\n\n\n";
 
 function shouldSkipPath(pathname) {

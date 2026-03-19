@@ -627,7 +627,7 @@ function parseCity2Specific(html, cityName) {
       chatHref:
         chatHrefRaw && chatHrefRaw !== "[whatsapp_link]"
           ? chatHrefRaw
-          : "https://wa.me/919999999999?text=Hi%20LaptopEx",
+          : "https://wa.me/917983990134?text=Hi%20LaptopEx",
       chatLabel: chatLabel || "Let's Chat",
       imageUrl: heroImageUrl || FALLBACK_CITY2_HERO_IMAGE,
       imageAlt: heroImageAlt || "Laptop Offer",

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { Lato } from "next/font/google";
 import "./globals.css";
-import "@fortawesome/fontawesome-svg-core/styles.css";
+import "./fontawesome-lite.css";
 import { config } from "@fortawesome/fontawesome-svg-core";
 import LeadCapturePopup from "@/components/public/popup/LeadCapturePopup";
 import FloatingLeadActions from "@/components/public/layout/FloatingLeadActions";

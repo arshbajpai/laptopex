@@ -22,7 +22,7 @@ async function sendCustomerAccountEmail({ email, name, password }) {
     `Email: ${email}`,
     `Password: ${password}`,
     "",
-    `Login URL: ${siteUrl}/my-account`,
+    `Login URL: ${siteUrl}/customer-dashboard`,
     "",
     "Please change your password after login.",
   ].join("\n");

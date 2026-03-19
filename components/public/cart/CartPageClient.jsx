@@ -26,12 +26,12 @@ import {
 import {
   dispatchCustomerAuthRequired,
   fetchCurrentCustomer,
-  getCustomerAuthSuccessEventName,
   getCustomerAuthUpdatedEventName,
 } from "@/utils/customerAuthClient";
 import { ensureRfidCookie } from "@/utils/rfidClient";
 import { getVisitorTrackingContext } from "@/utils/visitorTrackingClient";
 import { executeRecaptcha } from "@/utils/recaptchaClient";
+import DeliveryPromiseCard from "@/components/public/DeliveryPromiseCard";
 
 function formatCurrency(value) {
   const amount = Number(value) || 0;
@@ -107,8 +107,9 @@ export default function CartPageClient() {
   const [customer, setCustomer] = useState(EMPTY_CUSTOMER);
   const [checkoutSettings, setCheckoutSettings] = useState(DEFAULT_CHECKOUT_SETTINGS);
   const [settingsLoading, setSettingsLoading] = useState(true);
-  const [paymentMethod, setPaymentMethod] = useState("phonepe");
+  const [paymentMethod, setPaymentMethod] = useState("");
   const [createAccount, setCreateAccount] = useState(false);
+  const [checkoutMode, setCheckoutMode] = useState("guest");
   const [placingOrder, setPlacingOrder] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -119,8 +120,6 @@ export default function CartPageClient() {
 
   const manualPincodeVersionRef = useRef(0);
   const lastManualPincodeRef = useRef("");
-  const pendingCheckoutAfterLoginRef = useRef(false);
-  const submitOrderRef = useRef(() => {});
 
   useEffect(() => {
     function syncFromStorage() {
@@ -277,7 +276,9 @@ export default function CartPageClient() {
       if (cancelled) {
         return;
       }
-      setAuthUser(session.authenticated ? session.user : null);
+      const authenticatedUser = session.authenticated ? session.user : null;
+      setAuthUser(authenticatedUser);
+      setCheckoutMode(authenticatedUser ? "login" : "guest");
       setAuthReady(true);
     }
 
@@ -285,31 +286,21 @@ export default function CartPageClient() {
       const detail = event?.detail || {};
       if (detail.authenticated) {
         setAuthUser(detail.user || null);
+        setCheckoutMode("login");
         setAuthReady(true);
         return;
       }
       setAuthUser(null);
+      setCheckoutMode("guest");
       setAuthReady(true);
-    }
-
-    function onAuthSuccess() {
-      if (!pendingCheckoutAfterLoginRef.current) {
-        return;
-      }
-      pendingCheckoutAfterLoginRef.current = false;
-      window.setTimeout(() => {
-        submitOrderRef.current();
-      }, 60);
     }
 
     syncAuth();
     window.addEventListener(getCustomerAuthUpdatedEventName(), onAuthUpdated);
-    window.addEventListener(getCustomerAuthSuccessEventName(), onAuthSuccess);
 
     return () => {
       cancelled = true;
       window.removeEventListener(getCustomerAuthUpdatedEventName(), onAuthUpdated);
-      window.removeEventListener(getCustomerAuthSuccessEventName(), onAuthSuccess);
     };
   }, []);
 
@@ -326,6 +317,63 @@ export default function CartPageClient() {
     }));
   }, [authUser]);
 
+  useEffect(() => {
+    if (!authUser) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function syncCheckoutProfile() {
+      try {
+        const response = await fetch("/api/account/checkout-profile", {
+          method: "GET",
+          cache: "no-store",
+        });
+        const data = await response.json().catch(() => ({}));
+        if (cancelled || !response.ok || !data?.profile) {
+          return;
+        }
+
+        const profile = data.profile || {};
+        setCustomer((previous) => {
+          const nextPincode = normalizePincode(previous.pincode)
+            ? previous.pincode
+            : profile.pincode || previous.pincode;
+          return {
+            ...previous,
+            name: previous.name.trim() ? previous.name : profile.name || previous.name,
+            email: previous.email.trim() ? previous.email : profile.email || previous.email,
+            phone: previous.phone.trim() ? previous.phone : profile.phone || previous.phone,
+            address: previous.address.trim() ? previous.address : profile.address || previous.address,
+            city: previous.city.trim() ? previous.city : profile.city || previous.city,
+            pincode: nextPincode,
+          };
+        });
+
+        const profilePincode = normalizePincode(profile.pincode);
+        if (profilePincode && profile.city) {
+          const saved = saveLocationToCookies({
+            city: profile.city,
+            pincode: profilePincode,
+            locationSource: LOCATION_SOURCE.manual,
+          });
+          if (!cancelled && saved) {
+            setLocationSource(saved.locationSource || LOCATION_SOURCE.manual);
+          }
+        }
+      } catch {
+        // Best effort only.
+      }
+    }
+
+    syncCheckoutProfile();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser]);
+
   const subtotal = useMemo(
     () => items.reduce((total, item) => total + (Number(item.price) || 0) * item.quantity, 0),
     [items],
@@ -333,7 +381,6 @@ export default function CartPageClient() {
 
   const normalizedPincode = useMemo(() => normalizePincode(customer.pincode), [customer.pincode]);
   const hasValidPincode = Boolean(normalizedPincode);
-
   const availablePaymentMethods = useMemo(
     () =>
       getAvailablePaymentMethods({
@@ -351,30 +398,34 @@ export default function CartPageClient() {
     if (availablePaymentMethods.includes(paymentMethod)) {
       return paymentMethod;
     }
+    const offlinePreferredMethod = availablePaymentMethods.find(
+      (method) => method === "pay_after_delivery" || method === "cod",
+    );
+    if (offlinePreferredMethod) {
+      return offlinePreferredMethod;
+    }
     if (availablePaymentMethods.length > 0) {
       return availablePaymentMethods[0];
     }
     return "";
   }, [availablePaymentMethods, hasValidPincode, paymentMethod]);
 
+  const orderedPaymentMethods = useMemo(() => {
+    const weight = {
+      pay_after_delivery: 1,
+      cod: 2,
+      phonepe: 3,
+    };
+    return [...availablePaymentMethods].sort(
+      (left, right) => (weight[left] || 99) - (weight[right] || 99),
+    );
+  }, [availablePaymentMethods]);
+
   useEffect(() => {
     if (selectedPaymentMethod !== paymentMethod) {
       setPaymentMethod(selectedPaymentMethod);
     }
   }, [paymentMethod, selectedPaymentMethod]);
-
-  const payableNowPreview = useMemo(() => {
-    if (!hasValidPincode) {
-      return 0;
-    }
-    if (selectedPaymentMethod === "phonepe") {
-      return subtotal;
-    }
-    if (selectedPaymentMethod === "cod") {
-      return Number(checkoutSettings.codConfirmationFee) || 0;
-    }
-    return 0;
-  }, [checkoutSettings.codConfirmationFee, hasValidPincode, selectedPaymentMethod, subtotal]);
 
   function setField(key, value) {
     setCustomer((previous) => ({ ...previous, [key]: value }));
@@ -480,11 +531,8 @@ export default function CartPageClient() {
   }
 
   function buildPlaceOrderButtonText() {
-    if (!authReady) {
-      return "Loading...";
-    }
-    if (!authUser) {
-      return "Login to Continue";
+    if (checkoutMode === "login" && !authUser) {
+      return "Login / Create Account";
     }
     if (!hasValidPincode) {
       return "Enter Pincode to Continue";
@@ -589,13 +637,7 @@ export default function CartPageClient() {
   }
 
   function placeOrder() {
-    if (!authReady) {
-      setError("Please wait...");
-      return;
-    }
-
-    if (!authUser) {
-      pendingCheckoutAfterLoginRef.current = true;
+    if (checkoutMode === "login" && !authUser) {
       setError("Please login to continue checkout.");
       dispatchCustomerAuthRequired({
         mode: "login",
@@ -606,24 +648,72 @@ export default function CartPageClient() {
 
     submitOrder();
   }
-  submitOrderRef.current = submitOrder;
 
   function renderPaymentMethodNotice() {
-    if (selectedPaymentMethod === "cod") {
-      return checkoutSettings.codMessage;
-    }
     if (selectedPaymentMethod === "pay_after_delivery") {
-      return checkoutSettings.payAfterDeliveryMessage;
+      return (
+        <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3 shadow-sm sm:p-4">
+          <div>
+            <p className="text-sm font-bold text-amber-900">Pay After Delivery – 100% Risk-Free Purchase</p>
+            <p className="mt-1 text-xs text-amber-900">
+                No advance payment required. <strong>Pay only after complete satisfaction.</strong>
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-900">How It Works</p>
+            <ul className="space-y-2 text-xs leading-5 text-amber-900">
+              <li className="flex items-start gap-2">
+                <span aria-hidden="true">1.</span>
+                <span>✔ Place your order online</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span aria-hidden="true">2.</span>
+                <span>✔ Our technical expert visits your location</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span aria-hidden="true">3.</span>
+                <span>✔ Check the laptop properly</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span aria-hidden="true">4.</span>
+                <span>
+                  <strong>Pay only if you are fully satisfied</strong>
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          <ul className="list-disc space-y-1 pl-5 text-xs text-amber-900">
+            <li>No Advance Payment</li>
+            <li>20 Days Return & Replacement</li>
+            <li>Trusted by 1 Lakh+ Customers All Over India</li>
+          </ul>
+
+          <p className="rounded-lg bg-amber-900 px-3 py-2 text-xs font-semibold text-white">
+            Your satisfaction comes first - Pay only when you are happy.
+          </p>
+        </div>
+      );
     }
-    return "You will be redirected to PhonePe secure payment page to complete this order.";
+
+    if (selectedPaymentMethod === "cod") {
+      return null;
+    }
+
+    return (
+      <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+        You will be redirected to PhonePe secure payment page to complete this order.
+      </p>
+    );
   }
 
   return (
     <main className="mx-auto max-w-[1200px] px-4 pb-12 pt-24 md:pt-28">
       <div className="mb-6">
-        <h1 className="text-3xl font-bold text-slate-900">Single Page Checkout</h1>
+        <h1 className="text-3xl font-bold text-slate-900">Secure Checkout – Order with Confidence</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Review your selected laptops, choose payment method and place order.
+          Trusted by 1 lakh plus customers | Easy Returns | Warranty Included
         </p>
       </div>
 
@@ -649,8 +739,8 @@ export default function CartPageClient() {
           </Link>
         </section>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-          <section className="space-y-4">
+        <div className="grid gap-6 lg:items-start lg:grid-cols-[1.5fr_1fr]">
+          <section className="space-y-4 lg:sticky lg:top-[104px] lg:self-start">
             {items.map((item, index) => {
               const variation = buildVariationLabel(item.selectedVariation);
               return (
@@ -725,25 +815,11 @@ export default function CartPageClient() {
                   <span>Shipping</span>
                   <span className="font-semibold text-emerald-700">Free</span>
                 </div>
-                {selectedPaymentMethod === "cod" && Number(checkoutSettings.codConfirmationFee) > 0 ? (
-                  <div className="flex items-center justify-between">
-                    <span>COD Confirmation Fee</span>
-                    <span className="font-semibold text-amber-700">
-                      {formatCurrency(checkoutSettings.codConfirmationFee)}
-                    </span>
-                  </div>
-                ) : null}
                 <div className="border-t border-slate-200 pt-2 text-base">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-slate-900">Order Total</span>
                     <span className="font-bold text-slate-900">{formatCurrency(subtotal)}</span>
                   </div>
-                </div>
-                <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
-                  <span className="font-medium text-slate-700">Payable Now</span>
-                  <span className="font-bold text-[#0B3C5D]">
-                    {formatCurrency(payableNowPreview)}
-                  </span>
                 </div>
               </div>
             </section>
@@ -754,65 +830,82 @@ export default function CartPageClient() {
                 {!authUser && authReady ? (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
                     <p className="text-xs text-amber-900">
-                      Login required for secure checkout.
+                      Choose checkout mode: Login for saved details, or continue as guest.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        dispatchCustomerAuthRequired({
-                          mode: "login",
-                          intent: "checkout-place-order",
-                        })
-                      }
-                      className="mt-2 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
-                    >
-                      Login / Create Account
-                    </button>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCheckoutMode("login");
+                          dispatchCustomerAuthRequired({
+                            mode: "login",
+                            intent: "checkout-place-order",
+                          });
+                        }}
+                        className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
+                          checkoutMode === "login"
+                            ? "border-amber-400 bg-amber-100 text-amber-900"
+                            : "border-amber-300 bg-white text-amber-900 hover:bg-amber-100"
+                        }`}
+                      >
+                        Login / Create Account
+                      </button>
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">OR</span>
+                      <button
+                        type="button"
+                        onClick={() => setCheckoutMode("guest")}
+                        className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
+                          checkoutMode === "guest"
+                            ? "border-slate-400 bg-slate-200 text-slate-900"
+                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                        }`}
+                      >
+                        Guest Checkout
+                      </button>
+                    </div>
                   </div>
+                ) : null}
+
+                {authUser ? (
+                  <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                    Logged in as {authUser.email || authUser.phone || authUser.name || "Customer"}.
+                    Saved details are prefilled where available.
+                  </p>
                 ) : null}
 
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-700">
-                    Step 1: Enter Delivery Pincode
+                    Step 1: Share Location or Enter Pincode
                   </p>
-                  <input
-                    type="text"
-                    value={customer.pincode}
-                    onChange={(event) => handlePincodeInputChange(event.target.value)}
-                    placeholder="Pincode"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
-                  />
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <input
+                      type="text"
+                      value={customer.pincode}
+                      onChange={(event) => handlePincodeInputChange(event.target.value)}
+                      placeholder="Pincode"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 sm:flex-1"
+                    />
+                    <span className="self-center text-[11px] font-semibold uppercase tracking-wide text-slate-500">OR</span>
+                    <button
+                      type="button"
+                      onClick={requestExactGpsLocation}
+                      disabled={locationPromptState === "requesting"}
+                      className="rounded-md border border-amber-300 bg-white px-3 py-2.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60 sm:whitespace-nowrap"
+                    >
+                      {locationPromptState === "requesting" ? "Checking..." : "Share Your Location"}
+                    </button>
+                  </div>
                   {!hasValidPincode ? (
                     <p className="mt-2 text-xs text-slate-500">
-                      Payment options will appear after valid 6 digit pincode.
+                      You can share location or enter valid 6 digit pincode to load payment options.
                     </p>
                   ) : null}
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    {locationPromptState === "denied"
+                      ? "Exact location denied, continuing with pincode and network location."
+                      : "Location share is optional. Pincode entry also works."}
+                  </p>
                 </div>
-
-                {locationSource !== LOCATION_SOURCE.gps ? (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-                    <p className="text-xs text-amber-900">
-                      Share your location to know delivery timing and availability.
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={requestExactGpsLocation}
-                        disabled={locationPromptState === "requesting"}
-                        className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        {locationPromptState === "requesting"
-                          ? "Checking..."
-                          : "Share Your Location"}
-                      </button>
-                      <p className="text-[11px] text-amber-800">
-                        {locationPromptState === "denied"
-                          ? "Using network IP location right now."
-                          : "We use network IP by default and exact location only if you share it."}
-                      </p>
-                    </div>
-                  </div>
-                ) : null}
 
                 <input
                   type="text"
@@ -852,6 +945,8 @@ export default function CartPageClient() {
                   />
                 </div>
 
+                {hasValidPincode ? <DeliveryPromiseCard pincode={customer.pincode} /> : null}
+
                 <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <p className="text-sm font-semibold text-slate-900">Step 2: Choose Payment Method</p>
                   {settingsLoading ? (
@@ -865,7 +960,7 @@ export default function CartPageClient() {
                   {hasValidPincode ? (
                     <>
                       <div className="space-y-2">
-                        {availablePaymentMethods.map((method) => (
+                        {orderedPaymentMethods.map((method) => (
                           <label
                             key={method}
                             className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
@@ -881,13 +976,16 @@ export default function CartPageClient() {
                               onChange={() => setPaymentMethod(method)}
                             />
                             <span className="font-medium">{getPaymentMethodLabel(method)}</span>
+                            {method === "pay_after_delivery" ? (
+                              <span className="rounded-full border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-900">
+                                Recommended
+                              </span>
+                            ) : null}
                           </label>
                         ))}
                       </div>
                       {selectedPaymentMethod ? (
-                        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                          {renderPaymentMethodNotice()}
-                        </p>
+                        renderPaymentMethodNotice()
                       ) : (
                         <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
                           No payment method available for current details.
@@ -897,7 +995,7 @@ export default function CartPageClient() {
                   ) : null}
                 </div>
 
-                {!authUser ? (
+                {!authUser && checkoutMode === "guest" ? (
                   <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
                     <input
                       type="checkbox"
@@ -914,7 +1012,7 @@ export default function CartPageClient() {
                 <button
                   type="button"
                   onClick={placeOrder}
-                  disabled={placingOrder || !hasValidPincode || !authReady}
+                  disabled={placingOrder || !hasValidPincode}
                   className="w-full rounded-lg bg-[#ead585] px-4 py-2.5 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f] disabled:opacity-60"
                 >
                   {placingOrder ? "Processing..." : buildPlaceOrderButtonText()}

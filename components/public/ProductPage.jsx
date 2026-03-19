@@ -1322,8 +1322,8 @@ export default function ProductPage({
   }, [product]);
 
   return (
-    <main className="mx-auto max-w-[1200px] px-3 pb-14 pt-[74px] sm:px-4 md:pt-[78px]">
-      <nav aria-label="Breadcrumb" className="mb-5 md:mb-6">
+    <main className="product-page-typography mx-auto max-w-[1200px] px-3 pb-14 pt-[74px] sm:px-4 md:pt-[78px]">
+      <nav aria-label="Breadcrumb" className="product-page-breadcrumb mb-5 md:mb-6">
         <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#6B7280] md:text-xs">
           <li>
             <Link href="/" className="font-medium text-[#6B7280] hover:text-[#0B3C5D] hover:underline">
@@ -1460,13 +1460,17 @@ export default function ProductPage({
             ) : null}
 
             <div className="flex flex-wrap items-end gap-3">
-              <p className="text-2xl font-extrabold text-[#0B3C5D] sm:text-3xl">{formatCurrency(currentPrice)}</p>
+              <p className="product-price-amount text-[36px] leading-none font-extrabold text-[#0B3C5D] sm:text-4xl">
+                {formatCurrency(currentPrice)}
+              </p>
               {currentComparePrice > currentPrice ? (
-                <p className="text-base text-slate-400 line-through sm:text-lg">{formatCurrency(currentComparePrice)}</p>
+                <p className="product-price-compare text-lg text-slate-400 line-through sm:text-xl">
+                  {formatCurrency(currentComparePrice)}
+                </p>
               ) : null}
             </div>
             {resolvedPriceSeoDescription ? (
-              <p className="text-sm leading-6 text-slate-600 whitespace-pre-line">
+              <p className="text-[15px] leading-7 text-slate-600 whitespace-pre-line md:text-sm md:leading-6">
                 {resolvedPriceSeoDescription}
               </p>
             ) : null}
@@ -1548,7 +1552,7 @@ export default function ProductPage({
                       </dl>
                     ) : null}
                     {resolvedAboutProductData.paragraphs.length > 0 ? (
-                      <div className="mt-3 space-y-2 text-sm leading-6 text-slate-700">
+                      <div className="mt-3 space-y-2 text-[15px] leading-7 text-slate-700 md:text-sm md:leading-6">
                         {resolvedAboutProductData.paragraphs.map((line, index) => (
                           <p key={`about-line-${index}`}>{line}</p>
                         ))}
@@ -1587,7 +1591,9 @@ export default function ProductPage({
                           onChange={() => setSelectedVariationIndex(index)}
                         />
                         <p className="text-sm font-semibold text-slate-900">{variation.label}</p>
-                        <p className="mt-1 text-sm font-bold text-[#0B3C5D]">{formatCurrency(variation.price)}</p>
+                        <p className="product-variation-price mt-1 text-sm font-bold text-[#0B3C5D]">
+                          {formatCurrency(variation.price)}
+                        </p>
                         <p className={`mt-1 text-xs font-semibold ${optionStock.className}`}>{optionStock.label}</p>
                       </label>
                     );
@@ -1681,7 +1687,7 @@ export default function ProductPage({
                       width={168}
                       height={168}
                       unoptimized
-                      className="h-[136px] w-[136px] object-contain sm:h-[156px] sm:w-[156px]"
+                      className="h-[196px] w-[196px] max-w-full object-contain sm:h-[210px] sm:w-[210px]"
                     />
                   </div>
                 ) : null}
@@ -1708,12 +1714,12 @@ export default function ProductPage({
           {resolvedDetailedDescriptionData.introTitle || resolvedDetailedDescriptionData.introDescription ? (
             <article className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
               {resolvedDetailedDescriptionData.introTitle ? (
-                <h3 className="text-base font-semibold text-slate-900 sm:text-lg">
+                <h3 className="text-[18px] font-semibold leading-7 text-slate-900 sm:text-lg sm:leading-7">
                   {resolvedDetailedDescriptionData.introTitle}
                 </h3>
               ) : null}
               {resolvedDetailedDescriptionData.introDescription ? (
-                <p className="mt-3 text-sm leading-7 text-slate-700">
+                <p className="mt-3 text-[16px] leading-8 text-slate-700 sm:text-[15px] sm:leading-7">
                   {resolvedDetailedDescriptionData.introDescription}
                 </p>
               ) : null}
@@ -1738,12 +1744,12 @@ export default function ProductPage({
                           className="rounded-lg border border-slate-200 bg-white p-3"
                         >
                           {field.title ? (
-                            <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            <h4 className="text-[13px] font-semibold uppercase tracking-wide leading-5 text-slate-500 sm:text-xs">
                               {field.title}
                             </h4>
                           ) : null}
                           {field.value ? (
-                            <p className={`text-sm leading-6 text-slate-700 ${field.title ? "mt-1" : ""}`}>
+                            <p className={`text-[16px] leading-8 text-slate-700 sm:text-sm sm:leading-6 ${field.title ? "mt-1" : ""}`}>
                               {field.value}
                             </p>
                           ) : null}
@@ -1853,7 +1859,7 @@ export default function ProductPage({
                   )}
                 </div>
                 <h3 className="mt-3 line-clamp-2 text-sm font-semibold text-slate-900">{item.title}</h3>
-                <p className="mt-2 text-sm font-bold text-[#0B3C5D]">
+                <p className="product-related-price mt-2 text-sm font-bold text-[#0B3C5D]">
                   {formatCurrency(item.basePrice)}
                 </p>
               </Link>
@@ -1864,5 +1870,3 @@ export default function ProductPage({
     </main>
   );
 }
-
-

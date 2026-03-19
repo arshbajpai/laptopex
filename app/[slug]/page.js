@@ -169,7 +169,7 @@ export async function generateStaticParams() {
       Page.find({
         isDeleted: false,
       })
-        .select("slug")
+        .select("slug pageType")
         .lean(),
       Blog.find({
         isDeleted: false,
@@ -199,7 +199,9 @@ export async function generateStaticParams() {
 
     (Array.isArray(categoryRows) ? categoryRows : []).forEach((item) => addSlug(item?.slug));
     (Array.isArray(cityRows) ? cityRows : []).forEach((item) => addSlug(item?.slug));
-    (Array.isArray(pageRows) ? pageRows : []).forEach((item) => addSlug(item?.slug));
+    (Array.isArray(pageRows) ? pageRows : [])
+      .filter((item) => item?.pageType !== "home")
+      .forEach((item) => addSlug(item?.slug));
     (Array.isArray(blogRows) ? blogRows : []).forEach((item) => addSlug(item?.slug));
     (Array.isArray(blogRows) ? blogRows : []).forEach((item) => addSlug(item?.categorySlug));
     (Array.isArray(blogRows) ? blogRows : []).forEach((item) => {

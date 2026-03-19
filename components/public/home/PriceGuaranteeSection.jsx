@@ -15,7 +15,7 @@ export default function PriceGuaranteeSection() {
             </p>
             <div className="flex flex-wrap justify-center gap-[10px] md:justify-start">
               <a
-                href="https://wa.me/919999999999?text=Hi%20LaptopEx"
+                href="https://wa.me/917983990134?text=Hi%20LaptopEx"
                 data-laptopex-whatsapp-link="1"
                 className="inline-flex h-10 items-center justify-center rounded-md bg-[#006c3d] px-[18px] text-[15px] font-bold text-white transition hover:brightness-110"
                 target="_blank"

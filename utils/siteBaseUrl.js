@@ -1,4 +1,4 @@
-const DEFAULT_SITE_BASE_URL = "https://dev.laptopex.com";
+const DEFAULT_SITE_BASE_URL = "https://www.laptopex.com";
 
 function normalizeBaseUrl(value) {
   return typeof value === "string" ? value.trim().replace(/\/+$/, "") : "";

@@ -7,8 +7,37 @@ import { isAdminRole, toRoleMetadata } from "@/config/user-access";
 import { generateToken } from "@/utils/auth";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
+import {
+  isTrackingIpExcluded,
+  normalizeIpAddress,
+  upsertExcludedTrackingIp,
+} from "@/utils/trackingIpExclusions";
 
 const ADMIN_SESSION_TIMEOUT_SECONDS = 60 * 60 * 8;
+const AUTO_EXCLUDE_NOTE = "Auto excluded on admin login";
+
+async function ensureAdminIpExclusion({ ipAddress, user, roleMeta }) {
+  const normalizedIp = normalizeIpAddress(ipAddress);
+  if (!normalizedIp) {
+    return;
+  }
+
+  const alreadyExcluded = await isTrackingIpExcluded(normalizedIp);
+  if (alreadyExcluded) {
+    return;
+  }
+
+  await upsertExcludedTrackingIp({
+    ipAddress: normalizedIp,
+    note: AUTO_EXCLUDE_NOTE,
+    admin: {
+      id: user?._id?.toString?.() || "",
+      name: user?.name || "",
+      email: user?.email || "",
+      role: roleMeta?.roleName || user?.role || "",
+    },
+  });
+}
 
 export async function POST(request) {
   try {
@@ -80,6 +109,16 @@ export async function POST(request) {
       { _id: user._id },
       { $set: { lastLoginAt: new Date() } },
     );
+
+    try {
+      await ensureAdminIpExclusion({
+        ipAddress: ip,
+        user,
+        roleMeta,
+      });
+    } catch (error) {
+      console.error("[admin-login] Failed to auto exclude admin IP:", error);
+    }
 
     const response = NextResponse.json({
       success: true,

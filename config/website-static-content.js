@@ -59,7 +59,7 @@ export const FOOTER_COLUMNS = [
       { label: "HP Second Hand Laptop", href: "/hp-second-hand-laptop" },
       { label: "Store", href: "/store" },
       { label: "Blogs", href: "/blogs" },
-      { label: "My Account", href: "/my-account" },
+      { label: "My Account", href: "/customer-dashboard" },
       { label: "Corporate", href: "/corporates" },
       { label: "Reviews", href: "/reviews" },
       { label: "Support", href: "/support" },

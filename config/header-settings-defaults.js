@@ -10,5 +10,5 @@ export const DEFAULT_HEADER_SETTINGS = {
   faviconUrl: DEFAULT_HEADER_FAVICON_URL,
   menu: HEADER_MENU,
   cartHref: "/checkout",
-  accountHref: "/my-account",
+  accountHref: "/customer-dashboard",
 };

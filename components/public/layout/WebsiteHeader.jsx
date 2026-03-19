@@ -502,18 +502,18 @@ export default function WebsiteHeader() {
               {customerUser && accountDropdownOpen ? (
                 <div className="absolute right-0 top-[calc(100%+10px)] z-50 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_20px_40px_rgba(15,23,42,0.18)]">
                   <Link
-                    href="/my-orders"
+                    href="/customer-dashboard?tab=orders"
                     onClick={() => setAccountDropdownOpen(false)}
                     className="block px-4 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50"
                   >
                     My Orders
                   </Link>
                   <Link
-                    href="/my-account"
+                    href={headerSettings.accountHref || DEFAULT_HEADER_SETTINGS.accountHref}
                     onClick={() => setAccountDropdownOpen(false)}
                     className="block px-4 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50"
                   >
-                    My Account
+                    Dashboard
                   </Link>
                   <Link
                     href="/warranty"
@@ -523,7 +523,7 @@ export default function WebsiteHeader() {
                     Warranty
                   </Link>
                   <Link
-                    href="/support"
+                    href="/customer-dashboard?tab=support"
                     onClick={() => setAccountDropdownOpen(false)}
                     className="block px-4 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50"
                   >
@@ -654,14 +654,14 @@ export default function WebsiteHeader() {
             {customerUser ? (
               <div className="flex flex-wrap items-center gap-2">
                 <Link
-                  href="/my-orders"
+                  href="/customer-dashboard?tab=orders"
                   onClick={closeMobileMenu}
                   className="rounded-full border border-slate-700 px-3 py-1 text-xs font-semibold text-slate-100 transition hover:bg-slate-900"
                 >
                   My Orders
                 </Link>
                 <Link
-                  href="/my-account"
+                  href={headerSettings.accountHref || DEFAULT_HEADER_SETTINGS.accountHref}
                   onClick={closeMobileMenu}
                   className="rounded-full border border-slate-700 px-3 py-1 text-xs font-semibold text-slate-100 transition hover:bg-slate-900"
                 >

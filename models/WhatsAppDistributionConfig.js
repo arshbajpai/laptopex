@@ -18,7 +18,7 @@ const whatsAppDistributionConfigSchema = new mongoose.Schema(
       default: "weighted_round_robin",
       index: true,
     },
-    defaultPhone: { type: String, trim: true, default: "919999999999" },
+    defaultPhone: { type: String, trim: true, default: "917983990134" },
     enabled: { type: Boolean, default: true },
     participants: { type: [participantSchema], default: [] },
     queue: { type: [String], default: [] },

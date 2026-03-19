@@ -123,7 +123,7 @@ const settingsSchema = new mongoose.Schema(
     headerMenu: { type: [headerMenuItemSchema], default: [] },
     headerFavicon: { type: String, trim: true, default: "" },
     headerCartHref: { type: String, trim: true, default: "/store" },
-    headerAccountHref: { type: String, trim: true, default: "/my-account" },
+    headerAccountHref: { type: String, trim: true, default: "/customer-dashboard" },
     footerLogoUrl: { type: String, default: "" },
     footerBackgroundImage: { type: String, default: "" },
     footerOfficeBlocks: { type: [footerOfficeBlockSchema], default: [] },

@@ -19,7 +19,7 @@ export default function CityHeroBannerSection({
   imageAlt = "Laptop Offer",
   callbackHref = "#callback",
   callbackLabel = "Get a Call Back",
-  chatHref = "https://wa.me/919999999999?text=Hi%20LaptopEx",
+  chatHref = "https://wa.me/917983990134?text=Hi%20LaptopEx",
   chatLabel = "Let's Chat",
   inlineEdit = null,
 }) {

@@ -19,7 +19,7 @@ function getSiteUrl() {
 }
 
 function getLoginUrl() {
-  return `${getSiteUrl()}/my-account`;
+  return `${getSiteUrl()}/customer-dashboard`;
 }
 
 function buildAuthFieldContext({ name, email }) {

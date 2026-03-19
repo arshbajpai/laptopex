@@ -1,8 +1,16 @@
 import { NextRequest } from "next/server";
 import { buildSiteUrl, getSiteBaseUrl } from "@/utils/siteBaseUrl";
 
+function normalizeBaseUrl(value) {
+  return typeof value === "string" ? value.trim().replace(/\/+$/, "") : "";
+}
+
 export function getApiBaseUrl() {
-  return getSiteBaseUrl();
+  const internalBaseUrl = normalizeBaseUrl(
+    process.env.INTERNAL_API_BASE_URL || process.env.API_BASE_URL,
+  );
+
+  return internalBaseUrl || getSiteBaseUrl();
 }
 
 function isGetRequest(options = {}) {
@@ -175,7 +183,8 @@ export async function fetchFromApi(path, options = {}) {
     const response = await fetch(requestUrl, requestOptions);
 
     if (!response.ok) {
-      return null;
+      const fallbackPayload = await tryLocalApiFallback(endpoint, options);
+      return fallbackPayload;
     }
 
     return response.json();

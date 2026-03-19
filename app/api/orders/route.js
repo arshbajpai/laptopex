@@ -622,14 +622,11 @@ export async function POST(request) {
 
     const tax = 0;
     const totalAmount = roundCurrency(subtotal + tax);
-    const codConfirmationFee =
-      paymentMethod === "cod" ? roundCurrency(checkoutSettings.codConfirmationFee) : 0;
+    const codConfirmationFee = 0;
     const payableNow =
       paymentMethod === "phonepe"
         ? totalAmount
-        : paymentMethod === "cod"
-          ? codConfirmationFee
-          : 0;
+        : 0;
 
     const order = await createOrderWithUniqueNumber({
       products: orderItems,

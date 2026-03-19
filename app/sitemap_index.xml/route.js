@@ -54,11 +54,11 @@ export async function GET() {
       Blog.find({ isDeleted: false, isActive: true })
         .select("slug publishedAt updatedAt tagSlugs")
         .lean(),
-      CityPage.find({ isDeleted: false })
+      CityPage.find({ isDeleted: false, status: "public" })
         .select("slug updatedAt")
         .lean(),
-      Page.find({ isDeleted: false })
-        .select("slug updatedAt")
+      Page.find({ isDeleted: false, pageType: { $ne: "home" } })
+        .select("slug updatedAt pageType")
         .lean(),
     ]);
 
