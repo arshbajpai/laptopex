@@ -31,7 +31,7 @@ export function toPublicCustomer(userDoc) {
     id: userDoc._id?.toString?.() || "",
     name: normalizeUserName(userDoc.name),
     email: normalizeUserEmail(userDoc.email),
-    phone: normalizeUserPhone(userDoc.phone),
+    phone: normalizeUserPhone(userDoc.phone || userDoc.mobileNumber),
     profilePicture: String(userDoc.profilePicture || "").trim(),
     loginType: String(userDoc.loginType || "password"),
     emailVerified: Boolean(userDoc.emailVerifiedAt),
@@ -103,7 +103,9 @@ export async function getCustomerFromRequest(request) {
 
   await connectToDatabase();
   const user = await User.findById(decoded.id)
-    .select("_id name email phone profilePicture loginType emailVerifiedAt lastLoginAt role status isActive")
+    .select(
+      "_id name email phone mobileNumber profilePicture loginType emailVerifiedAt lastLoginAt role status isActive",
+    )
     .lean();
 
   if (!user || !isBuyerRole(user.role) || user.status === "inactive" || user.isActive === false) {

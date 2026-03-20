@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   DEFAULT_HEADER_SETTINGS,
   DEFAULT_HEADER_FAVICON_URL,
@@ -135,7 +136,22 @@ function firstName(value) {
   return text.split(/\s+/)[0] || "User";
 }
 
+function normalizeIndianMobileDigits(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  if (!digits) {
+    return "";
+  }
+  if (digits.length === 10) {
+    return digits;
+  }
+  if (digits.length === 12 && digits.startsWith("91")) {
+    return digits.slice(2);
+  }
+  return "";
+}
+
 export default function WebsiteHeader() {
+  const router = useRouter();
   const [visible, setVisible] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState({});
@@ -706,8 +722,18 @@ export default function WebsiteHeader() {
         onModeChange={(nextMode) => setAuthModalMode(nextMode)}
         onAuthenticated={({ user }) => {
           setCustomerUser(user || null);
+          const normalizedIntent = String(authIntent || "").trim().toLowerCase();
+          const shouldStayOnCurrentPage =
+            normalizedIntent === "checkout-place-order" ||
+            normalizedIntent === "reset-password";
+          const hasMobile = normalizeIndianMobileDigits(user?.phone).length === 10;
+
           setAuthModalOpen(false);
           setAuthIntent("");
+
+          if (!shouldStayOnCurrentPage) {
+            router.push(hasMobile ? "/customer-dashboard" : "/customer-dashboard?complete=1");
+          }
         }}
       />
     </>

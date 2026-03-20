@@ -8,7 +8,8 @@ const DEFAULT_ROLE_OPTIONS = [
   { roleId: "super_admin", roleName: "Super Admin" },
   { roleId: "sales", roleName: "Sales" },
   { roleId: "manager", roleName: "Manager" },
-  { roleId: "marketing_manager", roleName: "Marketing Manager" },
+  { roleId: "marketing_manager", roleName: "Marketing" },
+  { roleId: "operation", roleName: "Operation" },
 ];
 
 const DEFAULT_LIST_STATE = {
@@ -58,8 +59,11 @@ function roleBadgeClass(roleId) {
   if (roleId === "manager") {
     return "border-indigo-200 bg-indigo-100 text-indigo-700";
   }
-  if (roleId === "marketing_manager") {
+  if (roleId === "marketing_manager" || roleId === "marketing") {
     return "border-amber-200 bg-amber-100 text-amber-700";
+  }
+  if (roleId === "operation") {
+    return "border-cyan-200 bg-cyan-100 text-cyan-700";
   }
   return "border-slate-200 bg-slate-100 text-slate-700";
 }
@@ -94,6 +98,9 @@ export default function AdminUsersPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [clientLoading, setClientLoading] = useState(true);
+  const [clientError, setClientError] = useState("");
+  const [clientUsers, setClientUsers] = useState([]);
 
   const [searchInput, setSearchInput] = useState("");
   const [filters, setFilters] = useState({
@@ -190,6 +197,36 @@ export default function AdminUsersPage() {
   useEffect(() => {
     loadUsers();
   }, [loadUsers]);
+
+  const loadClientUsers = useCallback(async () => {
+    setClientLoading(true);
+    setClientError("");
+
+    try {
+      const response = await fetch("/api/admin/users?userType=client&page=1&limit=20", {
+        method: "GET",
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || !data?.success) {
+        setClientError(getErrorMessage(data, "Failed to load client users."));
+        setClientUsers([]);
+        return;
+      }
+
+      setClientUsers(Array.isArray(data.users) ? data.users : []);
+    } catch {
+      setClientError("Failed to load client users.");
+      setClientUsers([]);
+    } finally {
+      setClientLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadClientUsers();
+  }, [loadClientUsers]);
 
   function closeCreateModal() {
     setCreateModalOpen(false);
@@ -431,7 +468,7 @@ export default function AdminUsersPage() {
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">User Management</h1>
           <p className="text-sm text-slate-600">
-            Manage admin users, roles, status and passwords.
+            Manage admin users, and review separate frontend client accounts.
           </p>
         </div>
         {isSuperAdmin ? (
@@ -662,6 +699,82 @@ export default function AdminUsersPage() {
           >
             Next
           </button>
+        </div>
+      </div>
+
+      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">Client Users (Frontend)</h2>
+          <p className="text-sm text-slate-600">
+            Frontend customers are tracked here as clients and remain separate from admin users.
+          </p>
+        </div>
+
+        {clientError ? (
+          <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            {clientError}
+          </p>
+        ) : null}
+
+        <div className="overflow-x-auto rounded-xl border border-slate-200">
+          <table className="min-w-full divide-y divide-slate-200 text-sm">
+            <thead className="bg-slate-50">
+              <tr>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  User ID
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Name
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Email
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Mobile
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Status
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Last Login
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  RFID Mapped
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {clientLoading ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-6 text-slate-500">
+                    Loading client users...
+                  </td>
+                </tr>
+              ) : clientUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-6 text-slate-500">
+                    No client users found.
+                  </td>
+                </tr>
+              ) : (
+                clientUsers.map((user) => (
+                  <tr key={`client-${user.id}`} className="transition hover:bg-slate-50">
+                    <td className="px-4 py-3 font-mono text-xs text-slate-700">{user.userId || "-"}</td>
+                    <td className="px-4 py-3 text-slate-900">{user.name || "-"}</td>
+                    <td className="px-4 py-3 text-slate-700">{user.email || "-"}</td>
+                    <td className="px-4 py-3 text-slate-700">{user.mobileNumber || "-"}</td>
+                    <td className="px-4 py-3">
+                      <span className={`rounded-full border px-2 py-1 text-xs font-semibold ${statusBadgeClass(user.status)}`}>
+                        {user.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-slate-700">{formatDate(user.lastLogin)}</td>
+                    <td className="px-4 py-3 text-slate-700">{Number(user.rfidCount) || 0}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 

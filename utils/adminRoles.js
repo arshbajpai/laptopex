@@ -199,8 +199,14 @@ function buildDefaultRoleDocuments() {
     { key: "manager", name: "Manager", baseRole: ROLE_IDS.manager, isSystem: true },
     {
       key: "marketing_manager",
-      name: "Marketing Manager",
-      baseRole: ROLE_IDS.marketingManager,
+      name: "Marketing",
+      baseRole: ROLE_IDS.marketing,
+      isSystem: true,
+    },
+    {
+      key: "operation",
+      name: "Operation",
+      baseRole: ROLE_IDS.operation,
       isSystem: true,
     },
   ];
@@ -218,9 +224,13 @@ export async function ensureDefaultAdminRoles() {
     return;
   }
 
-  const count = await AdminRole.countDocuments({});
-  if (count === 0) {
-    await AdminRole.insertMany(buildDefaultRoleDocuments(), { ordered: false });
+  const defaults = buildDefaultRoleDocuments();
+  if (defaults.length > 0) {
+    await Promise.all(
+      defaults.map((roleDoc) =>
+        AdminRole.updateOne({ key: roleDoc.key }, { $setOnInsert: roleDoc }, { upsert: true }),
+      ),
+    );
   }
 
   defaultsEnsured = true;

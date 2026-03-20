@@ -6,6 +6,7 @@ import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { PASSWORD_RULES_TEXT, isStrongPassword } from "@/utils/passwords";
 import {
   ADMIN_ROLE_IDS,
+  BUYER_ROLE_IDS,
   normalizeRoleId,
   normalizeUserStatus,
   toRoleMetadata,
@@ -15,6 +16,7 @@ import {
   flattenPermissionTokens,
   listActiveAdminRoleOptions,
 } from "@/utils/adminRoles";
+import CustomerRfidLink from "@/models/CustomerRfidLink";
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -52,7 +54,7 @@ function parsePositiveInt(value, fallback, fieldName) {
   return { value: parsed };
 }
 
-function toUserPayload(userDoc) {
+function toUserPayload(userDoc, extra = {}) {
   const roleMeta = toRoleMetadata(userDoc?.role);
   const accessRoleId = normalizeRoleId(userDoc?.accessRoleId) || roleMeta.roleId || roleMeta.role || "";
   const accessRoleName = normalizeText(userDoc?.accessRoleName) || roleMeta.roleName || "";
@@ -72,6 +74,8 @@ function toUserPayload(userDoc) {
     lastLogin: userDoc?.lastLoginAt ? new Date(userDoc.lastLoginAt).toISOString() : "",
     createdAt: userDoc?.createdAt ? new Date(userDoc.createdAt).toISOString() : "",
     updatedAt: userDoc?.updatedAt ? new Date(userDoc.updatedAt).toISOString() : "",
+    rfidCount: Number(extra?.rfidCount) || 0,
+    lastRfidSeenAt: extra?.lastRfidSeenAt ? new Date(extra.lastRfidSeenAt).toISOString() : "",
   };
 }
 
@@ -102,12 +106,14 @@ export async function GET(request) {
     const search = normalizeText(searchParams.get("search"));
     const roleFilter = normalizeRoleId(searchParams.get("role"));
     const statusFilter = normalizeUserStatus(searchParams.get("status"), "");
+    const userType = normalizeText(searchParams.get("userType")).toLowerCase();
+    const isClientView = userType === "client" || userType === "clients";
 
     const query = {
-      role: { $in: ADMIN_ROLE_IDS },
+      role: { $in: isClientView ? BUYER_ROLE_IDS : ADMIN_ROLE_IDS },
     };
 
-    if (roleFilter) {
+    if (!isClientView && roleFilter) {
       query.$and = [
         ...(Array.isArray(query.$and) ? query.$and : []),
         {
@@ -153,17 +159,51 @@ export async function GET(request) {
     ]);
 
     const totalPages = totalCount === 0 ? 0 : Math.ceil(totalCount / limit);
+    const roleOptions = isClientView ? [] : await listActiveAdminRoleOptions();
+    let rfidStatsByUserId = new Map();
 
-    const roleOptions = await listActiveAdminRoleOptions();
+    if (isClientView && users.length > 0) {
+      const userObjectIds = users.map((item) => item?._id).filter(Boolean);
+
+      if (userObjectIds.length > 0) {
+        const rfidStats = await CustomerRfidLink.aggregate([
+          {
+            $match: {
+              customerUserId: { $in: userObjectIds },
+            },
+          },
+          {
+            $group: {
+              _id: "$customerUserId",
+              rfidCount: { $sum: 1 },
+              lastRfidSeenAt: { $max: "$lastSeenAt" },
+            },
+          },
+        ]);
+
+        rfidStatsByUserId = new Map(
+          (Array.isArray(rfidStats) ? rfidStats : []).map((item) => [
+            String(item?._id || ""),
+            {
+              rfidCount: Number(item?.rfidCount) || 0,
+              lastRfidSeenAt: item?.lastRfidSeenAt || null,
+            },
+          ]),
+        );
+      }
+    }
 
     return NextResponse.json(
       {
         success: true,
-        users: users.map(toUserPayload),
+        users: users.map((userDoc) =>
+          toUserPayload(userDoc, rfidStatsByUserId.get(String(userDoc?._id || ""))),
+        ),
         totalCount,
         totalPages,
         currentPage: page,
         roleOptions,
+        viewType: isClientView ? "client" : "admin",
         currentAdmin: {
           id: auth.admin.id,
           role: auth.admin.role,

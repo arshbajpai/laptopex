@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import CrmLead from "@/models/CrmLead";
 import User from "@/models/User";
-import { FORM_SUBMISSION_DISTRIBUTION_ASSIGNABLE_ROLE_IDS } from "@/config/user-access";
+import { CRM_LEAD_ASSIGNABLE_ROLE_IDS } from "@/config/user-access";
 
 export const CRM_LEAD_SOURCE_OPTIONS = ["form", "whatsapp", "order", "manual"];
 export const CRM_FOLLOW_UP_TYPES = ["call", "whatsapp", "meeting", "demo", "other"];
@@ -267,7 +267,7 @@ export function formatCrmLeadPayload(doc) {
 
 export async function getCrmAssignableUsers() {
   const users = await User.find({
-    role: { $in: FORM_SUBMISSION_DISTRIBUTION_ASSIGNABLE_ROLE_IDS },
+    role: { $in: CRM_LEAD_ASSIGNABLE_ROLE_IDS },
     isActive: { $ne: false },
     $or: [{ status: "active" }, { status: { $exists: false } }, { status: null }],
   })

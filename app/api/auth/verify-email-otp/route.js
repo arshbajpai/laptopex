@@ -15,6 +15,7 @@ import {
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
+import { mapRfidToCustomerFromRequest } from "@/utils/customerRfidMapping";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -102,6 +103,16 @@ export async function POST(request) {
       email: user.email,
       name: user.name,
     });
+
+    try {
+      await mapRfidToCustomerFromRequest({
+        request,
+        user,
+        source: "email_verification_login",
+      });
+    } catch (mappingError) {
+      console.error("[auth-verify-email] RFID mapping failed:", mappingError);
+    }
 
     const token = createCustomerToken(user, { rememberMe });
     const response = NextResponse.json(

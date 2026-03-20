@@ -3,6 +3,8 @@ export const USER_ROLES = [
   "super_admin",
   "sales",
   "manager",
+  "marketing",
+  "operation",
   "marketing_manager",
   // Legacy compatibility roles
   "admin",

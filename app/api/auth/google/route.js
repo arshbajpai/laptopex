@@ -13,6 +13,7 @@ import { generateRandomPassword } from "@/utils/passwords";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
+import { mapRfidToCustomerFromRequest } from "@/utils/customerRfidMapping";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -169,6 +170,16 @@ export async function POST(request) {
         email: googleProfile.email,
         name: googleProfile.name,
       });
+    }
+
+    try {
+      await mapRfidToCustomerFromRequest({
+        request,
+        user,
+        source: "google_login",
+      });
+    } catch (mappingError) {
+      console.error("[auth-google] RFID mapping failed:", mappingError);
     }
 
     const token = createCustomerToken(user, { rememberMe });

@@ -3,6 +3,9 @@ export const ROLE_IDS = {
   superAdmin: "super_admin",
   sales: "sales",
   manager: "manager",
+  marketing: "marketing",
+  operation: "operation",
+  // Legacy role id kept for backward compatibility with existing data.
   marketingManager: "marketing_manager",
   // Legacy roles kept for backward compatibility with existing data.
   legacyAdmin: "admin",
@@ -15,7 +18,9 @@ export const ROLE_LABELS = {
   [ROLE_IDS.superAdmin]: "Super Admin",
   [ROLE_IDS.sales]: "Sales",
   [ROLE_IDS.manager]: "Manager",
-  [ROLE_IDS.marketingManager]: "Marketing Manager",
+  [ROLE_IDS.marketing]: "Marketing",
+  [ROLE_IDS.operation]: "Operation",
+  [ROLE_IDS.marketingManager]: "Marketing",
   [ROLE_IDS.legacyAdmin]: "Super Admin",
   [ROLE_IDS.legacyCustomer]: "Buyer",
   [ROLE_IDS.reseller]: "Reseller",
@@ -36,6 +41,8 @@ export const ADMIN_ROLE_IDS = [
   ROLE_IDS.superAdmin,
   ROLE_IDS.sales,
   ROLE_IDS.manager,
+  ROLE_IDS.marketing,
+  ROLE_IDS.operation,
   ROLE_IDS.marketingManager,
   ROLE_IDS.legacyAdmin,
 ];
@@ -47,12 +54,14 @@ export const CREATABLE_ADMIN_ROLE_IDS = [
   ROLE_IDS.superAdmin,
   ROLE_IDS.sales,
   ROLE_IDS.manager,
-  ROLE_IDS.marketingManager,
+  ROLE_IDS.marketing,
+  ROLE_IDS.operation,
 ];
 
 export const WHATSAPP_DISTRIBUTION_ASSIGNABLE_ROLE_IDS = [
   ROLE_IDS.sales,
   ROLE_IDS.manager,
+  ROLE_IDS.marketing,
   ROLE_IDS.marketingManager,
 ];
 
@@ -65,8 +74,13 @@ export const WHATSAPP_DISTRIBUTION_CONFIG_ROLE_IDS = [
 export const FORM_SUBMISSION_DISTRIBUTION_ASSIGNABLE_ROLE_IDS = [
   ROLE_IDS.sales,
   ROLE_IDS.manager,
+  ROLE_IDS.marketing,
   ROLE_IDS.marketingManager,
 ];
+
+export const CRM_LEAD_ASSIGNABLE_ROLE_IDS = [ROLE_IDS.sales];
+
+export const SUPPORT_ASSIGNABLE_ROLE_IDS = [ROLE_IDS.operation];
 
 export const FORM_SUBMISSION_DISTRIBUTION_CONFIG_ROLE_IDS = [
   ROLE_IDS.superAdmin,
@@ -90,6 +104,7 @@ export const VISITOR_CRM_ACCESS_ROLE_IDS = [
   ROLE_IDS.superAdmin,
   ROLE_IDS.sales,
   ROLE_IDS.manager,
+  ROLE_IDS.marketing,
   ROLE_IDS.marketingManager,
   ROLE_IDS.legacyAdmin,
 ];
@@ -103,6 +118,7 @@ export const CRM_ASSIGNMENT_MANAGER_ROLE_IDS = [
 
 export const SEO_REDIRECT_MANAGER_ROLE_IDS = [
   ROLE_IDS.superAdmin,
+  ROLE_IDS.marketing,
   ROLE_IDS.marketingManager,
   ROLE_IDS.legacyAdmin,
 ];
@@ -111,6 +127,8 @@ export const SUPPORT_DESK_ACCESS_ROLE_IDS = [
   ROLE_IDS.superAdmin,
   ROLE_IDS.sales,
   ROLE_IDS.manager,
+  ROLE_IDS.marketing,
+  ROLE_IDS.operation,
   ROLE_IDS.marketingManager,
   ROLE_IDS.legacyAdmin,
 ];

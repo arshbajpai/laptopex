@@ -12,6 +12,7 @@ import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 import { isCustomerEmailVerified } from "@/utils/customerEmailVerification";
+import { mapRfidToCustomerFromRequest } from "@/utils/customerRfidMapping";
 
 function normalizeEmail(value) {
   return String(value || "")
@@ -97,6 +98,17 @@ export async function POST(request) {
       { _id: user._id },
       { $set: { lastLoginAt: new Date() } },
     );
+    user.lastLoginAt = new Date();
+
+    try {
+      await mapRfidToCustomerFromRequest({
+        request,
+        user,
+        source: "password_login",
+      });
+    } catch (mappingError) {
+      console.error("[auth-login] RFID mapping failed:", mappingError);
+    }
 
     const token = createCustomerToken(user, { rememberMe });
     const response = NextResponse.json(

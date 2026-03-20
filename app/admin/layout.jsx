@@ -133,6 +133,7 @@ const NAV_ITEMS = [
     label: "Admin",
     children: [
       { href: "/admin/users", label: "User Management", accessKey: "admin.users" },
+      { href: "/admin/client-management", label: "Client Management", accessKey: "admin.users" },
       { href: "/admin/roles", label: "Role Management", accessKey: "admin.roles" },
       { href: "/admin/profile", label: "My Profile", accessKey: "admin.profile" },
     ],
