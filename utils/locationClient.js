@@ -68,13 +68,13 @@ function normalizeLocationPayload(value) {
   const city = normalizeCity(value?.city);
   const pincode = normalizePincode(value?.pincode);
 
-  if (!source || !city || !pincode) {
+  if (!source || !city) {
     return null;
   }
 
   return {
     city,
-    pincode,
+    pincode: pincode || "",
     locationSource: source,
   };
 }
