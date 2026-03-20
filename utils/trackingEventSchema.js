@@ -22,6 +22,7 @@ const ALLOWED_EVENT_TYPES = new Set([
   "landing_page_view",
   "exit_page_view",
   "order_created",
+  "sales_qualified",
 ]);
 
 const BOT_UA_PATTERN =

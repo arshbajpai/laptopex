@@ -1,4 +1,5 @@
 const { MongoClient } = require("mongodb");
+const { classifyTrafficContext } = require("./traffic-classification.cjs");
 
 let mongoClientPromise = null;
 let excludedIpCache = new Set();
@@ -49,27 +50,24 @@ function getMongoClient() {
 
 function normalizeAttribution(event = {}) {
   const utm = event?.utm && typeof event.utm === "object" ? event.utm : {};
-  const hasCampaign = Boolean(
-    normalizeText(utm.source) ||
-      normalizeText(utm.medium) ||
-      normalizeText(utm.campaign) ||
-      normalizeText(utm.term) ||
-      normalizeText(utm.content),
-  );
-
-  let trafficSource = "direct";
-  let sourceType = "direct";
-  if (hasCampaign) {
-    trafficSource = normalizeText(utm.source || utm.campaign || "campaign") || "campaign";
-    sourceType = "campaign";
-  } else if (normalizeText(event.referrer)) {
-    trafficSource = "referral";
-    sourceType = "referral";
-  }
+  const classification = classifyTrafficContext({
+    utm: {
+      source: normalizeText(utm.source),
+      medium: normalizeText(utm.medium),
+      campaign: normalizeText(utm.campaign),
+      term: normalizeText(utm.term),
+      content: normalizeText(utm.content),
+    },
+    referrerUrl: normalizeText(event.referrer),
+    pageUrl: normalizeText(event.pageUrl || event.metadata?.pageUrl),
+    pagePath: normalizeText(event.pagePath),
+  });
 
   return {
-    trafficSource,
-    sourceType,
+    trafficSource: normalizeText(classification.trafficSource || "direct"),
+    sourceType: normalizeText(classification.sourceType || "direct"),
+    trafficType: normalizeText(classification.trafficType || "direct"),
+    isPaid: Boolean(classification.isPaid),
     referrerUrl: normalizeText(event.referrer),
     referrerHost: (() => {
       try {
@@ -78,7 +76,7 @@ function normalizeAttribution(event = {}) {
         return "";
       }
     })(),
-    searchEngine: "",
+    searchEngine: normalizeText(classification.searchEngine),
     utmSource: normalizeText(utm.source),
     utmMedium: normalizeText(utm.medium),
     utmCampaign: normalizeText(utm.campaign),

@@ -29,7 +29,8 @@
     "sync:social-cache": "node scripts/sync-social-cache.cjs",
     "import:happy-customers:cache": "node scripts/import-happy-customers-from-cache.cjs",
     "worker:track-events": "node scripts/workers/tracking-sqs-worker.cjs",
-    "test:track-pipeline": "node scripts/test-track-pipeline.cjs"
+    "test:track-pipeline": "node scripts/test-track-pipeline.cjs",
+    "test:traffic-classification": "node scripts/test-traffic-classification.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.999.0",

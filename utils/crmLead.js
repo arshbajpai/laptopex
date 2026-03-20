@@ -81,6 +81,8 @@ function normalizeAttribution(value = {}) {
   return {
     trafficSource: normalizeText(value?.trafficSource || "direct").toLowerCase(),
     sourceType: normalizeText(value?.sourceType || "direct").toLowerCase(),
+    trafficType: normalizeText(value?.trafficType || value?.traffic_type || "direct").toLowerCase(),
+    isPaid: Boolean(value?.isPaid ?? value?.is_paid ?? false),
     referrerUrl: normalizeText(value?.referrerUrl || value?.referrer_url),
     referrerHost: normalizeText(value?.referrerHost || value?.referrer_host).toLowerCase(),
     searchEngine: normalizeText(value?.searchEngine || value?.search_engine).toLowerCase(),

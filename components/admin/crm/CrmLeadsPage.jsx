@@ -39,6 +39,35 @@ function formatDate(value) {
   return date.toLocaleString("en-IN");
 }
 
+function formatDateOnly(value) {
+  const text = normalizeText(value);
+  if (!text) {
+    return "-";
+  }
+  const date = new Date(text);
+  if (Number.isNaN(date.getTime())) {
+    return "-";
+  }
+  return date.toLocaleDateString("en-IN");
+}
+
+function formatTimeWithSeconds(value) {
+  const text = normalizeText(value);
+  if (!text) {
+    return "-";
+  }
+  const date = new Date(text);
+  if (Number.isNaN(date.getTime())) {
+    return "-";
+  }
+  return date.toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  });
+}
+
 function pillClass(value, type = "status") {
   const key = normalizeText(value).toLowerCase();
 
@@ -66,8 +95,11 @@ export default function CrmLeadsPage({
   allowManualEntry = false,
   manualLeadSource = "",
 }) {
+  const isWhatsappLeadsPage = normalizeText(defaultSource).toLowerCase() === "whatsapp";
   const resolvedManualLeadSource = normalizeText(manualLeadSource).toLowerCase();
   const isManualSourceLocked = Boolean(resolvedManualLeadSource);
+  const [activeView, setActiveView] = useState("leads");
+  const isClicksView = isWhatsappLeadsPage && activeView === "clicks";
   const [filters, setFilters] = useState({
     search: "",
     source: defaultSource,
@@ -80,7 +112,14 @@ export default function CrmLeadsPage({
     dateTo: "",
   });
   const [leads, setLeads] = useState([]);
+  const [whatsappClicks, setWhatsappClicks] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, totalCount: 0, limit: 20 });
+  const [clickPagination, setClickPagination] = useState({
+    page: 1,
+    totalPages: 1,
+    totalCount: 0,
+    limit: 20,
+  });
   const [options, setOptions] = useState({
     assignableUsers: [],
     sources: [],
@@ -193,9 +232,67 @@ export default function CrmLeadsPage({
     [defaultSource, filters],
   );
 
+  const loadWhatsappClicks = useCallback(
+    async (nextPage = 1) => {
+      setLoading(true);
+      setError("");
+      try {
+        const params = new URLSearchParams({ page: String(nextPage), limit: "20" });
+        const clickFilters = {
+          search: filters.search,
+          city: filters.city,
+          campaign: filters.campaign,
+          sales: filters.sales,
+          dateFrom: filters.dateFrom,
+          dateTo: filters.dateTo,
+        };
+        Object.entries(clickFilters).forEach(([key, value]) => {
+          if (normalizeText(value)) {
+            params.set(key, normalizeText(value));
+          }
+        });
+
+        const response = await fetch(`/api/admin/crm/whatsapp-clicks?${params.toString()}`, {
+          method: "GET",
+          cache: "no-store",
+        });
+        const payload = await response.json().catch(() => ({}));
+
+        if (!response.ok || !payload?.success) {
+          setError(normalizeText(payload?.message) || "Failed to load WhatsApp clicks.");
+          return;
+        }
+
+        const nextClicks = Array.isArray(payload?.clicks) ? payload.clicks : [];
+        setWhatsappClicks(nextClicks);
+        setClickPagination({
+          page: Number(payload?.pagination?.page) || 1,
+          totalPages: Number(payload?.pagination?.totalPages) || 1,
+          totalCount: Number(payload?.pagination?.totalCount) || 0,
+          limit: Number(payload?.pagination?.limit) || 20,
+        });
+      } catch {
+        setError("Failed to load WhatsApp clicks.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [filters],
+  );
+
   useEffect(() => {
+    if (isClicksView) {
+      loadWhatsappClicks(1);
+      return;
+    }
     loadLeads(1);
-  }, [loadLeads]);
+  }, [isClicksView, loadLeads, loadWhatsappClicks]);
+
+  useEffect(() => {
+    if (isClicksView && showManualForm) {
+      setShowManualForm(false);
+    }
+  }, [isClicksView, showManualForm]);
 
   useEffect(() => {
     const defaultStatus = normalizeText(options?.defaults?.status) || statusOptions[0]?.key || "new";
@@ -280,6 +377,9 @@ export default function CrmLeadsPage({
     }
   }
 
+  const activePagination = isClicksView ? clickPagination : pagination;
+  const activeCountLabel = isClicksView ? "clicks" : "leads";
+
   return (
     <section className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -288,15 +388,40 @@ export default function CrmLeadsPage({
           <p className="mt-1 text-sm text-slate-600">{description}</p>
         </div>
 
-        {allowManualEntry ? (
-          <button
-            type="button"
-            onClick={() => setShowManualForm((previous) => !previous)}
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
-          >
-            {showManualForm ? "Close Manual Entry" : "Add Manual Lead"}
-          </button>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {isWhatsappLeadsPage ? (
+            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+              <button
+                type="button"
+                onClick={() => setActiveView("leads")}
+                className={`rounded-md px-3 py-1.5 text-sm font-semibold transition ${
+                  !isClicksView ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                WhatsApp Leads
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveView("clicks")}
+                className={`rounded-md px-3 py-1.5 text-sm font-semibold transition ${
+                  isClicksView ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                WhatsApp Clicks
+              </button>
+            </div>
+          ) : null}
+
+          {allowManualEntry && !isClicksView ? (
+            <button
+              type="button"
+              onClick={() => setShowManualForm((previous) => !previous)}
+              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+            >
+              {showManualForm ? "Close Manual Entry" : "Add Manual Lead"}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {error ? (
@@ -307,7 +432,7 @@ export default function CrmLeadsPage({
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{message}</p>
       ) : null}
 
-      {showManualForm ? (
+      {!isClicksView && showManualForm ? (
         <form
           onSubmit={handleManualLeadSubmit}
           className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2"
@@ -437,10 +562,14 @@ export default function CrmLeadsPage({
             type="text"
             value={filters.search}
             onChange={(event) => setFilters((previous) => ({ ...previous, search: event.target.value }))}
-            placeholder="Search by name, mobile, email, RFID"
+            placeholder={
+              isClicksView
+                ? "Search by RFID, assigned user, phone, campaign"
+                : "Search by name, mobile, email, RFID"
+            }
             className="h-10 rounded-lg border border-slate-300 px-3 text-sm lg:col-span-2"
           />
-          {!defaultSource ? (
+          {!defaultSource && !isClicksView ? (
             <select
               value={filters.source}
               onChange={(event) => setFilters((previous) => ({ ...previous, source: event.target.value }))}
@@ -453,30 +582,34 @@ export default function CrmLeadsPage({
               ))}
             </select>
           ) : null}
-          <select
-            value={filters.status}
-            onChange={(event) => setFilters((previous) => ({ ...previous, status: event.target.value }))}
-            className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
-          >
-            <option value="">All Status</option>
-            {statusOptions.map((option) => (
-              <option key={option.key} value={option.key}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <select
-            value={filters.quality}
-            onChange={(event) => setFilters((previous) => ({ ...previous, quality: event.target.value }))}
-            className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
-          >
-            <option value="">All Quality</option>
-            {qualityOptions.map((option) => (
-              <option key={option.key} value={option.key}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          {!isClicksView ? (
+            <select
+              value={filters.status}
+              onChange={(event) => setFilters((previous) => ({ ...previous, status: event.target.value }))}
+              className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
+            >
+              <option value="">All Status</option>
+              {statusOptions.map((option) => (
+                <option key={option.key} value={option.key}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          {!isClicksView ? (
+            <select
+              value={filters.quality}
+              onChange={(event) => setFilters((previous) => ({ ...previous, quality: event.target.value }))}
+              className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
+            >
+              <option value="">All Quality</option>
+              {qualityOptions.map((option) => (
+                <option key={option.key} value={option.key}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          ) : null}
           <input
             type="text"
             value={filters.city}
@@ -515,7 +648,13 @@ export default function CrmLeadsPage({
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => loadLeads(1)}
+            onClick={() => {
+              if (isClicksView) {
+                loadWhatsappClicks(1);
+                return;
+              }
+              loadLeads(1);
+            }}
             className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
           >
             Apply Filters
@@ -534,7 +673,13 @@ export default function CrmLeadsPage({
                 dateFrom: "",
                 dateTo: "",
               });
-              setTimeout(() => loadLeads(1), 0);
+              setTimeout(() => {
+                if (isClicksView) {
+                  loadWhatsappClicks(1);
+                  return;
+                }
+                loadLeads(1);
+              }, 0);
             }}
             className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700"
           >
@@ -545,14 +690,81 @@ export default function CrmLeadsPage({
 
       <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="mb-3 flex items-center justify-between">
-          <p className="text-sm text-slate-600">{pagination.totalCount} leads found</p>
+          <p className="text-sm text-slate-600">{activePagination.totalCount} {activeCountLabel} found</p>
           <p className="text-xs text-slate-500">
-            Page {pagination.page} of {pagination.totalPages}
+            Page {activePagination.page} of {activePagination.totalPages}
           </p>
         </div>
 
         {loading ? (
-          <p className="text-sm text-slate-500">Loading leads...</p>
+          <p className="text-sm text-slate-500">
+            {isClicksView ? "Loading WhatsApp clicks..." : "Loading leads..."}
+          </p>
+        ) : isClicksView ? (
+          whatsappClicks.length === 0 ? (
+            <p className="text-sm text-slate-500">No WhatsApp clicks found for selected filters.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-[1400px] divide-y divide-slate-200 text-sm">
+                <thead className="bg-slate-50">
+                  <tr>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">RFID</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Date</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Time</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Assign User Name</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Location</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Campaign Name</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Paid/Unpaid</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Keyword</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Mapped</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Lead Status</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Lead Quality</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Customer Number</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {whatsappClicks.map((click) => (
+                    <tr key={click.id}>
+                      <td className="px-3 py-2 text-xs font-semibold text-slate-700">{click.rfid || "-"}</td>
+                      <td className="px-3 py-2 text-xs text-slate-700">{formatDateOnly(click.clickedAt)}</td>
+                      <td className="px-3 py-2 text-xs text-slate-700">{formatTimeWithSeconds(click.clickedAt)}</td>
+                      <td className="px-3 py-2 text-xs text-slate-700">{click.assignedUserName || "Unassigned"}</td>
+                      <td className="px-3 py-2 text-xs text-slate-700">{click.location || "-"}</td>
+                      <td className="px-3 py-2 text-xs text-slate-700">{click.campaignName || "-"}</td>
+                      <td className="px-3 py-2 text-xs">
+                        <span
+                          className={`inline-flex rounded-full px-2 py-0.5 font-semibold ${
+                            normalizeText(click.paidUnpaid).toLowerCase() === "paid"
+                              ? "bg-indigo-100 text-indigo-700"
+                              : "bg-slate-100 text-slate-700"
+                          }`}
+                        >
+                          {normalizeText(click.paidUnpaid).toLowerCase() === "paid" ? "Paid" : "Unpaid"}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-xs text-slate-700">{click.keyword || "-"}</td>
+                      <td className="px-3 py-2 text-xs">
+                        <span
+                          className={`inline-flex rounded-full px-2 py-0.5 font-semibold ${
+                            click.mapped ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-700"
+                          }`}
+                        >
+                          {click.mapped ? "Yes" : "No"}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-xs text-slate-700">
+                        {statusLabelMap.get(click.leadStatus) || click.leadStatus || "-"}
+                      </td>
+                      <td className="px-3 py-2 text-xs text-slate-700">
+                        {qualityLabelMap.get(click.leadQuality) || click.leadQuality || "-"}
+                      </td>
+                      <td className="px-3 py-2 text-xs text-slate-700">{click.customerNumber || "-"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
         ) : leads.length === 0 ? (
           <p className="text-sm text-slate-500">No leads found for selected filters.</p>
         ) : (
@@ -616,7 +828,9 @@ export default function CrmLeadsPage({
                           </option>
                         ))}
                       </select>
-                      <p className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${pillClass(lead.leadStatus)}`}>
+                      <p
+                        className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${pillClass(lead.leadStatus)}`}
+                      >
                         {statusLabelMap.get(lead.leadStatus) || lead.leadStatus || "-"}
                       </p>
                     </td>
@@ -643,7 +857,9 @@ export default function CrmLeadsPage({
                           </option>
                         ))}
                       </select>
-                      <p className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${pillClass(lead.leadQuality, "quality")}`}>
+                      <p
+                        className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${pillClass(lead.leadQuality, "quality")}`}
+                      >
                         {qualityLabelMap.get(lead.leadQuality) || lead.leadQuality || "-"}
                       </p>
                     </td>
@@ -675,16 +891,28 @@ export default function CrmLeadsPage({
         <div className="mt-4 flex items-center justify-between">
           <button
             type="button"
-            onClick={() => loadLeads(Math.max(1, pagination.page - 1))}
-            disabled={pagination.page <= 1 || loading}
+            onClick={() => {
+              if (isClicksView) {
+                loadWhatsappClicks(Math.max(1, activePagination.page - 1));
+                return;
+              }
+              loadLeads(Math.max(1, activePagination.page - 1));
+            }}
+            disabled={activePagination.page <= 1 || loading}
             className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-60"
           >
             Previous
           </button>
           <button
             type="button"
-            onClick={() => loadLeads(Math.min(pagination.totalPages, pagination.page + 1))}
-            disabled={pagination.page >= pagination.totalPages || loading}
+            onClick={() => {
+              if (isClicksView) {
+                loadWhatsappClicks(Math.min(activePagination.totalPages, activePagination.page + 1));
+                return;
+              }
+              loadLeads(Math.min(activePagination.totalPages, activePagination.page + 1));
+            }}
+            disabled={activePagination.page >= activePagination.totalPages || loading}
             className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-60"
           >
             Next

@@ -52,6 +52,7 @@ function buildEventLabel(event) {
   if (type === "form_submit") return "Form Submit";
   if (type === "add_to_cart") return "Add to Cart";
   if (type === "order_created") return "Order Created";
+  if (type === "sales_qualified") return "Sales Qualified";
   if (type === "search_query") return "Search Query";
   if (type === "blog_read") return "Blog Read";
   if (type === "page_exit") return "Page Exit";

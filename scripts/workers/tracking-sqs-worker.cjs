@@ -8,6 +8,7 @@ const {
   isMongoCompatEnabled,
   writeTrackingEventsToMongoCompat,
 } = require("./tracking-mongo-compat.cjs");
+const { classifyTrafficContext } = require("./traffic-classification.cjs");
 
 const REQUIRED_ENV = ["TRACKING_SQS_QUEUE_URL", "TRACKING_DATABASE_URL"];
 const ALLOWED_EVENT_TYPES = new Set([
@@ -32,6 +33,7 @@ const ALLOWED_EVENT_TYPES = new Set([
   "exit_page_view",
   "session_start",
   "order_created",
+  "sales_qualified",
 ]);
 
 const queueUrl = String(process.env.TRACKING_SQS_QUEUE_URL || "").trim();
@@ -62,6 +64,7 @@ function normalizeEvent(raw = {}) {
   const eventType = normalizeText(raw.eventType || raw.event_type).toLowerCase();
   const sessionId = normalizeText(raw.sessionId || raw.session_id).slice(0, 120);
   const pagePath = normalizeText(raw.pagePath || raw.page_path || "/");
+  const pageUrl = normalizeText(raw.pageUrl || raw.page_url || "");
   const timestamp = normalizeText(raw.timestamp);
 
   if (!eventId || !eventType || !sessionId || !pagePath) {
@@ -78,39 +81,49 @@ function normalizeEvent(raw = {}) {
     raw.metadata && typeof raw.metadata === "object" && !Array.isArray(raw.metadata)
       ? raw.metadata
       : {};
+  const normalizedPagePath = pagePath.startsWith("/") ? pagePath : `/${pagePath.replace(/^\/+/, "")}`;
+  const normalizedReferrer = normalizeText(raw.referrer || raw.referrerUrl || raw.referrer_url)
+    .slice(0, 1000);
+  const normalizedUtm = {
+    source: normalizeText(utm.source || utm.utm_source || raw.utmSource || raw.utm_source)
+      .toLowerCase()
+      .slice(0, 120),
+    medium: normalizeText(utm.medium || utm.utm_medium || raw.utmMedium || raw.utm_medium)
+      .toLowerCase()
+      .slice(0, 120),
+    campaign: normalizeText(utm.campaign || utm.utm_campaign || raw.utmCampaign || raw.utm_campaign)
+      .toLowerCase()
+      .slice(0, 160),
+    term: normalizeText(utm.term || utm.utm_term || raw.utmTerm || raw.utm_term)
+      .toLowerCase()
+      .slice(0, 160),
+    content: normalizeText(utm.content || utm.utm_content || raw.utmContent || raw.utm_content)
+      .toLowerCase()
+      .slice(0, 160),
+  };
+  const classification = classifyTrafficContext({
+    utm: normalizedUtm,
+    referrerUrl: normalizedReferrer,
+    pageUrl,
+    pagePath: normalizedPagePath,
+  });
 
   return {
     eventId,
     eventType,
     sessionId,
     userId: normalizeText(raw.userId || raw.user_id).slice(0, 120) || null,
-    pagePath: pagePath.startsWith("/") ? pagePath : `/${pagePath.replace(/^\/+/, "")}`,
-    referrer: normalizeText(raw.referrer).slice(0, 1000) || null,
-    utm: {
-      source: normalizeText(utm.source || utm.utm_source || raw.utmSource || raw.utm_source)
-        .toLowerCase()
-        .slice(0, 120),
-      medium: normalizeText(utm.medium || utm.utm_medium || raw.utmMedium || raw.utm_medium)
-        .toLowerCase()
-        .slice(0, 120),
-      campaign: normalizeText(
-        utm.campaign || utm.utm_campaign || raw.utmCampaign || raw.utm_campaign,
-      )
-        .toLowerCase()
-        .slice(0, 160),
-      term: normalizeText(utm.term || utm.utm_term || raw.utmTerm || raw.utm_term)
-        .toLowerCase()
-        .slice(0, 160),
-      content: normalizeText(utm.content || utm.utm_content || raw.utmContent || raw.utm_content)
-        .toLowerCase()
-        .slice(0, 160),
-    },
-    utmSource: normalizeText(utm.source || utm.utm_source).toLowerCase().slice(0, 120) || null,
-    utmMedium: normalizeText(utm.medium || utm.utm_medium).toLowerCase().slice(0, 120) || null,
-    utmCampaign:
-      normalizeText(utm.campaign || utm.utm_campaign).toLowerCase().slice(0, 160) || null,
-    utmTerm: normalizeText(utm.term || utm.utm_term).toLowerCase().slice(0, 160) || null,
-    utmContent: normalizeText(utm.content || utm.utm_content).toLowerCase().slice(0, 160) || null,
+    pagePath: normalizedPagePath,
+    pageUrl: pageUrl || null,
+    referrer: normalizedReferrer || null,
+    utm: normalizedUtm,
+    utmSource: normalizedUtm.source || null,
+    utmMedium: normalizedUtm.medium || null,
+    utmCampaign: normalizedUtm.campaign || null,
+    utmTerm: normalizedUtm.term || null,
+    utmContent: normalizedUtm.content || null,
+    trafficType: classification.trafficType || "direct",
+    isPaid: Boolean(classification.isPaid),
     metadata,
     createdAt: safeCreatedAt,
   };
@@ -147,9 +160,9 @@ function buildInsertQuery(events = []) {
   const placeholders = [];
 
   events.forEach((event, index) => {
-    const base = index * 13;
+    const base = index * 15;
     placeholders.push(
-      `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}, $${base + 10}, $${base + 11}, $${base + 12}::jsonb, $${base + 13})`,
+      `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}, $${base + 10}, $${base + 11}, $${base + 12}::jsonb, $${base + 13}, $${base + 14}, $${base + 15})`,
     );
     values.push(
       event.eventId,
@@ -165,6 +178,8 @@ function buildInsertQuery(events = []) {
       event.utmContent,
       JSON.stringify(event.metadata || {}),
       event.createdAt.toISOString(),
+      event.trafficType || "direct",
+      Boolean(event.isPaid),
     );
   });
 
@@ -183,12 +198,26 @@ function buildInsertQuery(events = []) {
         utm_term,
         utm_content,
         metadata,
-        created_at
+        created_at,
+        traffic_type,
+        is_paid
       ) VALUES ${placeholders.join(", ")}
       ON CONFLICT (event_id) DO NOTHING
     `,
     values,
   };
+}
+
+async function ensureTrackingSchema(pool) {
+  await pool.query(`
+    ALTER TABLE events
+      ADD COLUMN IF NOT EXISTS traffic_type VARCHAR(32),
+      ADD COLUMN IF NOT EXISTS is_paid BOOLEAN;
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_events_traffic_type_created_at
+      ON events (traffic_type, created_at DESC);
+  `);
 }
 
 function calculateBackoffSeconds(receiveCount) {
@@ -229,6 +258,7 @@ async function run() {
     connectionString: process.env.TRACKING_DATABASE_URL,
     max: Math.max(2, Number(process.env.TRACKING_DB_POOL_SIZE || 8)),
   });
+  await ensureTrackingSchema(pool);
 
   console.log("[tracking-worker] started");
 

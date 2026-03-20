@@ -4,6 +4,8 @@ const visitorAttributionSchema = new mongoose.Schema(
   {
     trafficSource: { type: String, trim: true, default: "direct" },
     sourceType: { type: String, trim: true, default: "direct" },
+    trafficType: { type: String, trim: true, default: "direct" },
+    isPaid: { type: Boolean, default: false },
     referrerUrl: { type: String, trim: true, default: "" },
     referrerHost: { type: String, trim: true, default: "" },
     searchEngine: { type: String, trim: true, default: "" },

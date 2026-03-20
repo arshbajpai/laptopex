@@ -26,6 +26,7 @@ const ALLOWED_EVENT_TYPES = new Set([
   "whatsapp_click",
   "form_submit",
   "order_created",
+  "sales_qualified",
   "search_query",
   "blog_read",
   "city_page_view",
