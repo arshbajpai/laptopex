@@ -16,6 +16,12 @@ const TRAFFIC_GROUP_OPTIONS = [
   { value: "unpaid", label: "Unpaid" },
 ];
 
+const LEAD_SEGMENT_OPTIONS = [
+  { value: "total", label: "Total Leads", countKey: "totalLeads", rateKey: "leadConversionRate" },
+  { value: "form", label: "Form Leads", countKey: "formLeads", rateKey: "formConversionRate" },
+  { value: "whatsapp", label: "WhatsApp Leads", countKey: "whatsappLeads", rateKey: "whatsappConversionRate" },
+];
+
 function normalizeText(value) {
   return String(value || "").trim();
 }
@@ -53,6 +59,10 @@ function ensureFilterOptions(options = [], selected = "") {
   return [...set].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
 }
 
+function getLeadSegmentConfig(value = "total") {
+  return LEAD_SEGMENT_OPTIONS.find((item) => item.value === value) || LEAD_SEGMENT_OPTIONS[0];
+}
+
 function SectionTrafficGroupControl({ value = "all", onChange = () => {} }) {
   return (
     <div className="mb-2 flex items-center justify-end">
@@ -74,6 +84,25 @@ function SectionTrafficGroupControl({ value = "all", onChange = () => {} }) {
   );
 }
 
+function LeadSegmentTabs({ value = "total", onChange = () => {} }) {
+  return (
+    <div className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white p-1">
+      {LEAD_SEGMENT_OPTIONS.map((item) => (
+        <button
+          key={`lead-segment-${item.value}`}
+          type="button"
+          onClick={() => onChange(item.value)}
+          className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+            value === item.value ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function SummaryCard({ label, value, hint = "" }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -81,6 +110,46 @@ function SummaryCard({ label, value, hint = "" }) {
       <p className="mt-2 text-3xl font-bold text-slate-900">{value}</p>
       {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
     </div>
+  );
+}
+
+function DistributionCard({
+  title,
+  value = "total",
+  onChange = () => {},
+  rows = [],
+  emptyMessage = "No data available.",
+}) {
+  const maxValue = rows.reduce((max, row) => Math.max(max, Number(row?.value) || 0), 0);
+
+  return (
+    <section className="h-[360px] rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+        <LeadSegmentTabs value={value} onChange={onChange} />
+      </div>
+      {rows.length === 0 ? (
+        <p className="mt-3 text-sm text-slate-500">{emptyMessage}</p>
+      ) : (
+        <div className="mt-4 max-h-[280px] space-y-3 overflow-y-auto pr-1">
+          {rows.map((row) => {
+            const count = Math.max(0, Number(row?.value) || 0);
+            const width = maxValue > 0 ? Math.max(6, Math.round((count / maxValue) * 100)) : 6;
+            return (
+              <div key={`${title}-${row?.key || row?.label}`}>
+                <div className="mb-1 flex items-center justify-between text-xs text-slate-600">
+                  <span>{row?.label}</span>
+                  <span className="font-semibold text-slate-900">{count}</span>
+                </div>
+                <div className="h-2 rounded-full bg-slate-100">
+                  <div className="h-2 rounded-full bg-slate-900" style={{ width: `${width}%` }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -302,16 +371,19 @@ function FunnelChart({
   const stages = [
     { key: "visitors", label: "Visitors" },
     { key: "productView", label: "Product View" },
+    { key: "whatsappClick", label: "WhatsApp Click" },
     {
-      key: "whatsappClick",
-      label: "WhatsApp Click/Mapped",
+      key: "leadEntry",
+      label: "Form Submit / WhatsApp Mapped",
       split: true,
       mappedKey: "whatsappMapped",
-      unmappedKey: "whatsappUnmapped",
+      unmappedKey: "formSubmit",
+      mappedColorClassName: "bg-blue-600",
+      unmappedColorClassName: "bg-slate-900",
     },
     { key: "lead", label: "Lead" },
-    { key: "hotLead", label: "Hot Lead" },
-    { key: "salesQualified", legacyKey: "order", label: "Sales Qualified" },
+    { key: "qualified", label: "Qualified" },
+    { key: "converted", label: "Converted" },
   ];
 
   const getStageValue = (stage) => Number(funnel?.[stage.key] ?? funnel?.[stage.legacyKey]) || 0;
@@ -351,7 +423,7 @@ function FunnelChart({
                   <div className="flex h-6 overflow-hidden rounded" style={{ width: `${totalWidth}%` }}>
                     {unmapped > 0 ? (
                       <div
-                        className="flex h-6 items-center justify-center bg-slate-900 px-1 text-xs font-semibold text-white"
+                        className={`flex h-6 items-center justify-center px-1 text-xs font-semibold text-white ${stage.unmappedColorClassName || "bg-slate-900"}`}
                         style={{ width: `${unmappedWidth}%`, minWidth: "24px" }}
                       >
                         {unmapped}
@@ -359,7 +431,7 @@ function FunnelChart({
                     ) : null}
                     {mapped > 0 ? (
                       <div
-                        className="flex h-6 items-center justify-center bg-blue-600 px-1 text-xs font-semibold text-white"
+                        className={`flex h-6 items-center justify-center px-1 text-xs font-semibold text-white ${stage.mappedColorClassName || "bg-blue-600"}`}
                         style={{ width: `${mappedWidth}%`, minWidth: "24px" }}
                       >
                         {mapped}
@@ -416,6 +488,9 @@ export default function AdminVisitorCrmPage() {
   const [sessionTimeline, setSessionTimeline] = useState(null);
   const [timelineLoading, setTimelineLoading] = useState(false);
   const [timelineError, setTimelineError] = useState("");
+  const [leadLens, setLeadLens] = useState("total");
+  const [qualityLens, setQualityLens] = useState("total");
+  const [statusLens, setStatusLens] = useState("total");
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams({
@@ -545,6 +620,7 @@ export default function AdminVisitorCrmPage() {
   }, [range, filters.trafficGroup, filters.source, filters.campaign, filters.keyword, filters.location, filters.device]);
 
   const summary = analytics?.summary || {};
+  const advancedMetrics = analytics?.advancedMetrics || {};
   const liveUsers = analytics?.liveUsers || {};
   const sessionExplorer = analytics?.sessionExplorer || {};
   const currentRows = Array.isArray(sessionExplorer?.rows) ? sessionExplorer.rows : [];
@@ -571,36 +647,32 @@ export default function AdminVisitorCrmPage() {
     () => ensureFilterOptions(filterOptions?.device, filters.device),
     [filterOptions?.device, filters.device],
   );
-  const leadStatusAttributionColumns = useMemo(() => {
-    const statusColumns = (analytics?.leadStatusAttribution?.statuses || []).map((item) => ({
-      key: item.key,
-      label: item.label,
-    }));
-    return [
-      { key: "source", label: "Source" },
-      { key: "visitors", label: "Visitors" },
-      { key: "leads", label: "Leads" },
-      ...statusColumns,
-    ];
-  }, [analytics?.leadStatusAttribution?.statuses]);
+  const leadSegmentConfig = useMemo(() => getLeadSegmentConfig(leadLens), [leadLens]);
+  const qualityRows = useMemo(
+    () => (Array.isArray(analytics?.qualityDistribution?.[qualityLens]) ? analytics.qualityDistribution[qualityLens] : []),
+    [analytics?.qualityDistribution, qualityLens],
+  );
+  const statusRows = useMemo(
+    () => (Array.isArray(analytics?.statusDistribution?.[statusLens]) ? analytics.statusDistribution[statusLens] : []),
+    [analytics?.statusDistribution, statusLens],
+  );
   const locationAnalyticsRows = useMemo(
     () => (Array.isArray(analytics?.locationAnalytics?.rows) ? analytics.locationAnalytics.rows : []),
     [analytics?.locationAnalytics?.rows],
   );
-  const topLocationByLeadsRows = useMemo(() => {
-    if (Array.isArray(analytics?.charts?.locationPerformance) && analytics.charts.locationPerformance.length > 0) {
-      return analytics.charts.locationPerformance.map((item) => ({
-        label: item.location,
-        value: Number(item.leads) || 0,
-      }));
-    }
-    return [...locationAnalyticsRows]
-      .sort((a, b) => (Number(b?.leads) || 0) - (Number(a?.leads) || 0))
-      .map((item) => ({
-        label: item.location,
-        value: Number(item.leads) || 0,
-      }));
-  }, [analytics?.charts?.locationPerformance, locationAnalyticsRows]);
+  const topLocationByLeadsRows = useMemo(
+    () =>
+      [...locationAnalyticsRows]
+        .sort(
+          (a, b) =>
+            (Number(b?.[leadSegmentConfig.countKey]) || 0) - (Number(a?.[leadSegmentConfig.countKey]) || 0),
+        )
+        .map((item) => ({
+          label: item.location,
+          value: Number(item?.[leadSegmentConfig.countKey]) || 0,
+        })),
+    [leadSegmentConfig.countKey, locationAnalyticsRows],
+  );
   const topLocationByVisitorsRows = useMemo(
     () =>
       [...locationAnalyticsRows]
@@ -611,6 +683,32 @@ export default function AdminVisitorCrmPage() {
         })),
     [locationAnalyticsRows],
   );
+  const campaignPerformanceRows = useMemo(
+    () =>
+      (analytics?.campaignAnalytics?.rows || [])
+        .map((item) => ({
+          label: item.campaign,
+          value: Number(item?.[leadSegmentConfig.countKey]) || 0,
+        }))
+        .sort((a, b) => b.value - a.value),
+    [analytics?.campaignAnalytics?.rows, leadSegmentConfig.countKey],
+  );
+  const keywordPerformanceRows = useMemo(
+    () =>
+      (analytics?.keywordAnalytics?.rows || [])
+        .map((item) => ({
+          label: item.keyword,
+          value: Number(item?.[leadSegmentConfig.countKey]) || 0,
+        }))
+        .sort((a, b) => b.value - a.value),
+    [analytics?.keywordAnalytics?.rows, leadSegmentConfig.countKey],
+  );
+  const actionSegmentationRows = useMemo(
+    () => (Array.isArray(analytics?.actionSegmentation?.rows) ? analytics.actionSegmentation.rows : []),
+    [analytics?.actionSegmentation?.rows],
+  );
+  const leadRateLabel = leadLens === "whatsapp" ? "WhatsApp Conv %" : leadLens === "form" ? "Form Conv %" : "Lead Conv %";
+  const leadRateKey = leadLens === "whatsapp" ? "whatsappConversionRate" : leadLens === "form" ? "formConversionRate" : "leadConversionRate";
   const topLocationByWhatsappRows = useMemo(
     () =>
       [...locationAnalyticsRows]
@@ -619,12 +717,12 @@ export default function AdminVisitorCrmPage() {
           if (clickDiff !== 0) {
             return clickDiff;
           }
-          return (Number(b?.whatsappMapped) || 0) - (Number(a?.whatsappMapped) || 0);
+          return (Number(b?.whatsappLeads) || 0) - (Number(a?.whatsappLeads) || 0);
         })
         .map((item) => ({
           label: item.location,
           total: Number(item.whatsappClicks) || 0,
-          mapped: Number(item.whatsappMapped) || 0,
+          mapped: Number(item.whatsappLeads) || 0,
         })),
     [locationAnalyticsRows],
   );
@@ -781,25 +879,45 @@ export default function AdminVisitorCrmPage() {
       ) : (
         <>
           <div className="grid gap-4 lg:grid-cols-12">
-            <div className="grid gap-4 sm:grid-cols-2 lg:col-span-7 xl:col-span-8 xl:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 lg:col-span-8 xl:grid-cols-4">
               <SummaryCard label="Visitors" value={summary.visitors || 0} />
               <SummaryCard label="Sessions" value={summary.sessions || 0} />
-              <SummaryCard label="Live Users (15m)" value={summary.liveUsers || 0} />
-              <SummaryCard label="Leads" value={summary.leads || 0} />
+              <SummaryCard label="Total Leads" value={summary.totalLeads ?? summary.leads ?? 0} />
+              <SummaryCard label="Form Leads" value={summary.formLeads || 0} />
+              <SummaryCard label="WhatsApp Leads" value={summary.whatsappLeads || 0} />
               <SummaryCard label="WhatsApp Clicks" value={summary.whatsappClicks || 0} />
-              <SummaryCard label="WhatsApp Mapped" value={summary.whatsappMapped || 0} />
               <SummaryCard label="WhatsApp Unmapped" value={summary.whatsappUnmapped || 0} />
               <SummaryCard label="No Action Visitors" value={summary.noActionVisitors || 0} />
+              <SummaryCard label="Conversion Rate" value={formatPercent(summary.conversionRate || 0)} hint="Total Leads / Visitors" />
             </div>
-            <div className="lg:col-span-5 xl:col-span-4">
+            <div className="lg:col-span-4">
               <PaidVsUnpaidTrafficCard data={paidVsUnpaidTraffic} />
             </div>
           </div>
+
           <div className="grid gap-4 lg:grid-cols-3">
             <SummaryCard
-              label="Live Sessions"
-              value={liveUsers.sessions || 0}
-              hint={`Active in last ${liveUsers.windowMinutes || 15} mins`}
+              label="Lead Conversion Rate"
+              value={formatPercent(advancedMetrics.leadConversionRate || 0)}
+              hint="Unique Total Leads / Visitors"
+            />
+            <SummaryCard
+              label="WhatsApp Conversion Rate"
+              value={formatPercent(advancedMetrics.whatsappConversionRate || 0)}
+              hint="WhatsApp Leads / WhatsApp Clicks"
+            />
+            <SummaryCard
+              label="Form Conversion Rate"
+              value={formatPercent(advancedMetrics.formConversionRate || 0)}
+              hint="Form Leads / Visitors"
+            />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-3">
+            <SummaryCard
+              label="Live Users (15m)"
+              value={summary.liveUsers || 0}
+              hint={`Unique RFID active in last ${liveUsers.windowMinutes || 15} mins`}
             />
             <MiniBarChart
               title="Live Users by Source"
@@ -816,80 +934,75 @@ export default function AdminVisitorCrmPage() {
               }))}
             />
           </div>
+
+          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">Lead Attribution Lens</h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  Switch analytics between unified leads, form leads and WhatsApp mapped leads.
+                </p>
+              </div>
+              <LeadSegmentTabs value={leadLens} onChange={setLeadLens} />
+            </div>
+          </section>
+
           <DataTable
-            title="Live Users (RFID / Source / Location)"
-            columns={[
-              { key: "rfid", label: "RFID" },
-              { key: "source", label: "Source" },
-              { key: "location", label: "Location" },
-              { key: "device", label: "Device" },
-              {
-                key: "lastSeenAt",
-                label: "Last Seen",
-                render: (row) => formatDate(row?.lastSeenAt),
-              },
-            ]}
-            rows={liveUsers?.rows || []}
-          />
-          <DataTable
-            title="Traffic Attribution Analytics"
+            title={`Traffic Attribution Analytics (${leadSegmentConfig.label})`}
             columns={[
               { key: "source", label: "Source" },
               { key: "keyword", label: "Keyword" },
               { key: "visitors", label: "Visitors" },
-              { key: "whatsappClick", label: "WhatsApp Click" },
-              { key: "whatsappMapped", label: "WhatsApp Mapped" },
-              { key: "formSubmit", label: "Form Submit" },
-              { key: "leads", label: "Leads" },
-              { key: "hotLeads", label: "Hot Leads" },
+              { key: "whatsappClicks", label: "WhatsApp Clicks" },
+              { key: leadSegmentConfig.countKey, label: leadSegmentConfig.label },
+              {
+                key: leadRateKey,
+                label: leadRateLabel,
+                render: (row) => formatPercent(row?.[leadRateKey]),
+              },
+              { key: "qualified", label: "Qualified" },
+              { key: "converted", label: "Converted" },
             ]}
             rows={analytics?.trafficAttribution?.rows || []}
           />
+
           <div className="grid gap-4 lg:grid-cols-2">
             <DataTable
-              title="Campaign Analytics"
+              title={`Campaign Analytics (${leadSegmentConfig.label})`}
               columns={[
                 { key: "campaign", label: "Campaign" },
                 { key: "visitors", label: "Visitors" },
                 { key: "productViews", label: "Product Views" },
                 { key: "whatsappClicks", label: "WhatsApp Clicks" },
-                { key: "whatsappMapped", label: "WhatsApp Mapped" },
-                { key: "formSubmissions", label: "Form Submissions" },
-                { key: "leads", label: "Leads" },
-                { key: "hotLeads", label: "Hot Leads" },
-                { key: "conversionRate", label: "Conversion %", render: (row) => formatPercent(row?.conversionRate) },
+                { key: leadSegmentConfig.countKey, label: leadSegmentConfig.label },
+                { key: "qualified", label: "Qualified" },
+                { key: "converted", label: "Converted" },
+                { key: leadRateKey, label: leadRateLabel, render: (row) => formatPercent(row?.[leadRateKey]) },
               ]}
               rows={analytics?.campaignAnalytics?.rows || []}
             />
             <MiniBarChart
-              title="Campaign Performance (Leads)"
-              rows={(analytics?.charts?.campaignPerformance || []).map((item) => ({
-                label: item.campaign,
-                value: item.leads,
-              }))}
+              title={`Campaign Performance (${leadSegmentConfig.label})`}
+              rows={campaignPerformanceRows}
             />
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
             <DataTable
-              title="Keyword Analytics"
+              title={`Keyword Analytics (${leadSegmentConfig.label})`}
               columns={[
                 { key: "keyword", label: "Keyword" },
                 { key: "visitors", label: "Visitors" },
                 { key: "whatsappClicks", label: "WhatsApp Clicks" },
-                { key: "whatsappMapped", label: "WhatsApp Mapped" },
-                { key: "formSubmissions", label: "Form Submissions" },
-                { key: "leads", label: "Leads" },
-                { key: "hotLeads", label: "Hot Leads" },
-                { key: "conversionRate", label: "Conversion %", render: (row) => formatPercent(row?.conversionRate) },
+                { key: leadSegmentConfig.countKey, label: leadSegmentConfig.label },
+                { key: "qualified", label: "Qualified" },
+                { key: "converted", label: "Converted" },
+                { key: leadRateKey, label: leadRateLabel, render: (row) => formatPercent(row?.[leadRateKey]) },
               ]}
               rows={analytics?.keywordAnalytics?.rows || []}
             />
             <MiniBarChart
-              title="Keyword Performance (Leads)"
-              rows={(analytics?.charts?.keywordPerformance || []).map((item) => ({
-                label: item.keyword,
-                value: item.leads,
-              }))}
+              title={`Keyword Performance (${leadSegmentConfig.label})`}
+              rows={keywordPerformanceRows}
             />
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
@@ -898,16 +1011,16 @@ export default function AdminVisitorCrmPage() {
               columns={[
                 { key: "location", label: "Location" },
                 { key: "visitors", label: "Visitors" },
+                { key: "totalLeads", label: "Total Leads" },
+                { key: "formLeads", label: "Form Leads" },
+                { key: "whatsappLeads", label: "WhatsApp Leads" },
                 { key: "whatsappClicks", label: "WhatsApp Clicks" },
-                { key: "whatsappMapped", label: "WhatsApp Mapped" },
-                { key: "leads", label: "Leads" },
-                { key: "hotLeads", label: "Hot Leads" },
                 { key: "conversionRate", label: "Conversion %", render: (row) => formatPercent(row?.conversionRate) },
               ]}
               rows={analytics?.locationAnalytics?.rows || []}
             />
             <MiniBarChart
-              title="Top Locations by Leads"
+              title={`Top Locations by ${leadSegmentConfig.label}`}
               rows={topLocationByLeadsRows}
               containerClassName="h-[440px]"
               contentClassName="max-h-[370px]"
@@ -927,38 +1040,34 @@ export default function AdminVisitorCrmPage() {
               contentClassName="max-h-[230px]"
             />
           </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <DistributionCard
+              title="Lead Quality Distribution"
+              value={qualityLens}
+              onChange={setQualityLens}
+              rows={qualityRows}
+            />
+            <DistributionCard
+              title="Lead Status Distribution"
+              value={statusLens}
+              onChange={setStatusLens}
+              rows={statusRows}
+            />
+          </div>
+
           <div className="grid gap-4 lg:grid-cols-2">
             <DataTable
-              title="Visitors With No Conversion"
+              title="Action Segmentation"
               columns={[
                 { key: "source", label: "Source" },
                 { key: "keyword", label: "Keyword" },
                 { key: "visitors", label: "Visitors" },
-                { key: "noActionVisitors", label: "No Action Visitors" },
+                { key: "withAction", label: "With Action" },
+                { key: "noAction", label: "No Action" },
+                { key: "whatsappUnmapped", label: "WhatsApp Unmapped" },
               ]}
-              rows={analytics?.noConversionVisitors?.rows || []}
-            />
-            <MiniBarChart
-              title="Action vs No Action"
-              rows={(analytics?.charts?.actionDistribution || []).map((item) => ({
-                label: item.label,
-                value: item.value,
-              }))}
-            />
-          </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <DataTable
-              title="Lead Attribution Analytics (Quality)"
-              columns={[
-                { key: "source", label: "Source" },
-                { key: "visitors", label: "Visitors" },
-                { key: "leads", label: "Leads" },
-                { key: "hot", label: "Hot" },
-                { key: "warm", label: "Warm" },
-                { key: "cold", label: "Cold" },
-                { key: "spam", label: "Spam" },
-              ]}
-              rows={analytics?.leadAttribution?.rows || []}
+              rows={actionSegmentationRows}
             />
             <FunnelChart
               funnel={analytics?.conversionFunnel || {}}
@@ -966,22 +1075,7 @@ export default function AdminVisitorCrmPage() {
               contentClassName="max-h-[370px]"
             />
           </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <DataTable
-              title="Lead Attribution Analytics (Status)"
-              columns={leadStatusAttributionColumns}
-              rows={analytics?.leadStatusAttribution?.rows || []}
-            />
-            <MiniBarChart
-              title="Lead Status Distribution"
-              rows={(analytics?.charts?.leadStatusDistribution || []).map((item) => ({
-                label: item.label,
-                value: item.value,
-              }))}
-              containerClassName="h-[440px]"
-              contentClassName="max-h-[370px]"
-            />
-          </div>
+
           <div className="grid gap-4 lg:grid-cols-3">
             <MiniBarChart
               title="Traffic Source Distribution"
@@ -991,25 +1085,44 @@ export default function AdminVisitorCrmPage() {
               }))}
             />
             <MiniBarChart
-              title="Lead Quality Distribution"
-              rows={(analytics?.charts?.leadQualityDistribution || []).map((item) => ({
+              title="Action vs No Action"
+              rows={(analytics?.charts?.actionDistribution || []).map((item) => ({
                 label: item.label,
                 value: item.value,
               }))}
             />
             <MiniBarChart
-              title="Campaign Conversion %"
-              rows={(analytics?.charts?.campaignPerformance || []).map((item) => ({
-                label: item.campaign,
-                value: item.conversionRate,
-              }))}
+              title="Lead Mix"
+              rows={[
+                { label: "Total Leads", value: summary.totalLeads ?? summary.leads ?? 0 },
+                { label: "Form Leads", value: summary.formLeads || 0 },
+                { label: "WhatsApp Leads", value: summary.whatsappLeads || 0 },
+              ]}
             />
           </div>
+
+          <DataTable
+            title="Live Users (RFID / Source / Location)"
+            columns={[
+              { key: "rfid", label: "RFID" },
+              { key: "source", label: "Source" },
+              { key: "location", label: "Location" },
+              { key: "device", label: "Device" },
+              { key: "leads", label: "Total Leads" },
+              {
+                key: "lastSeenAt",
+                label: "Last Seen",
+                render: (row) => formatDate(row?.lastSeenAt),
+              },
+            ]}
+            rows={liveUsers?.rows || []}
+          />
+
           <div className="grid gap-4 lg:grid-cols-3">
             <section className="h-[520px] rounded-xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-slate-900">Session Explorer</h3>
-                <p className="text-xs text-slate-500">Click any session to open journey timeline.</p>
+                <p className="text-xs text-slate-500">RFID-level session trail with unified lead visibility.</p>
               </div>
               {currentRows.length === 0 ? (
                 <p className="mt-3 text-sm text-slate-500">No sessions found.</p>
@@ -1023,7 +1136,9 @@ export default function AdminVisitorCrmPage() {
                         <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Keyword</th>
                         <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Pages</th>
                         <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Actions</th>
-                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Leads</th>
+                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Total Leads</th>
+                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Form</th>
+                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">WhatsApp</th>
                         <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Last Seen</th>
                         <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Journey</th>
                       </tr>
@@ -1037,6 +1152,8 @@ export default function AdminVisitorCrmPage() {
                           <td className="px-3 py-2">{row.pagesViewed}</td>
                           <td className="px-3 py-2">{row.actions}</td>
                           <td className="px-3 py-2">{row.leads}</td>
+                          <td className="px-3 py-2">{row.formLeads}</td>
+                          <td className="px-3 py-2">{row.whatsappLeads}</td>
                           <td className="px-3 py-2 text-xs text-slate-600">{formatDate(row.lastSeenAt)}</td>
                           <td className="px-3 py-2">
                             <div className="flex items-center gap-2">

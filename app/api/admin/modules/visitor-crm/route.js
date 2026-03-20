@@ -300,6 +300,25 @@ function formatLeadStatusLabel(status) {
   if (!normalized) {
     return "Unknown";
   }
+  if (normalized === "new") {
+    return "New Lead";
+  }
+  return normalized
+    .split("_")
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function normalizeLeadQuality(value) {
+  return toLower(value) || "fresh";
+}
+
+function formatLeadQualityLabel(quality) {
+  const normalized = normalizeLeadQuality(quality);
+  if (!normalized) {
+    return "Fresh";
+  }
   return normalized
     .split("_")
     .filter(Boolean)
@@ -327,6 +346,22 @@ function getLeadStatusSortWeight(status) {
 function sortLeadStatusKeys(values = []) {
   return [...values].sort((a, b) => {
     const weightDiff = getLeadStatusSortWeight(a) - getLeadStatusSortWeight(b);
+    if (weightDiff !== 0) {
+      return weightDiff;
+    }
+    return String(a).localeCompare(String(b), "en", { sensitivity: "base" });
+  });
+}
+
+function getLeadQualitySortWeight(quality) {
+  const order = ["fresh", "hot", "warm", "cold", "spam", "unknown"];
+  const index = order.indexOf(normalizeLeadQuality(quality));
+  return index >= 0 ? index : Number.MAX_SAFE_INTEGER;
+}
+
+function sortLeadQualityKeys(values = []) {
+  return [...values].sort((a, b) => {
+    const weightDiff = getLeadQualitySortWeight(a) - getLeadQualitySortWeight(b);
     if (weightDiff !== 0) {
       return weightDiff;
     }
@@ -444,6 +479,34 @@ function incrementMapCounter(map, key, field) {
   map.set(key, row);
 }
 
+function incrementValueMap(map, key, amount = 1) {
+  const safeKey = normalizeText(key) || "unknown";
+  map.set(safeKey, (Number(map.get(safeKey)) || 0) + amount);
+}
+
+function buildLeadSnapshot(lead, fallback = {}) {
+  const fallbackQuality = normalizeLeadQuality(fallback?.quality || "fresh");
+  const fallbackStatus = normalizeLeadStatus(fallback?.status || "new");
+  const timestampValue = lead?.updatedAt || lead?.createdAt || fallback?.timestamp || 0;
+  const createdAtMs = new Date(timestampValue).getTime();
+
+  return {
+    quality: normalizeLeadQuality(lead?.leadQuality || fallbackQuality),
+    status: normalizeLeadStatus(lead?.leadStatus || fallbackStatus),
+    createdAtMs: Number.isFinite(createdAtMs) ? createdAtMs : 0,
+  };
+}
+
+function pickLatestSnapshot(currentSnapshot, nextSnapshot) {
+  if (!currentSnapshot) {
+    return nextSnapshot;
+  }
+  if ((Number(nextSnapshot?.createdAtMs) || 0) >= (Number(currentSnapshot?.createdAtMs) || 0)) {
+    return nextSnapshot;
+  }
+  return currentSnapshot;
+}
+
 function toSortedValues(values = []) {
   return [...values]
     .filter((value) => normalizeText(value))
@@ -466,18 +529,21 @@ function initVisitorSummary(session = {}) {
     pagesViewed: Math.max(0, Number(session?.metrics?.pageViews) || 0),
     actions: new Set(),
     hasProductView: false,
-    hasVideoCallClick: false,
     hasWhatsappClick: false,
     hasFormSubmit: false,
-    hasAddToCart: false,
-    hasSalesQualified: false,
-    hasOrder: false,
+    hasFormLeadRecord: false,
+    hasWhatsappMappedRecord: false,
+    hasUnifiedLead: false,
+    hasQualified: false,
+    hasConverted: false,
+    hasAction: false,
+    hasWhatsappUnmapped: false,
     leadCount: 0,
-    hotLeadCount: 0,
-    warmLeadCount: 0,
-    coldLeadCount: 0,
-    spamLeadCount: 0,
-    statusCounts: {},
+    formLeadCount: 0,
+    whatsappLeadCount: 0,
+    latestUnifiedLead: null,
+    latestFormLead: null,
+    latestWhatsappLead: null,
   };
 }
 
@@ -566,7 +632,9 @@ export async function GET(request) {
       } else {
         const existing = visitorMap.get(visitorKey);
         existing.pagesViewed += Math.max(0, Number(session?.metrics?.pageViews) || 0);
-        existing.sessionIds.add(sessionId);
+        if (sessionId) {
+          existing.sessionIds.add(sessionId);
+        }
         visitorMap.set(visitorKey, existing);
       }
 
@@ -608,26 +676,16 @@ export async function GET(request) {
     const leads = await CrmLead.find(leadMatch)
       .select({
         rfid: 1,
+        source: 1,
         leadQuality: 1,
         leadStatus: 1,
         conversion: 1,
+        createdAt: 1,
+        updatedAt: 1,
       })
       .lean();
-    const mappedWhatsappRfids = new Set(
-      (
-        rfidList.length > 0
-          ? await CrmLead.distinct("rfid", {
-              source: "whatsapp",
-              rfid: { $in: rfidList },
-            })
-          : []
-      )
-        .map((rfid) => normalizeText(rfid).toUpperCase())
-        .filter(Boolean),
-    );
-    const leadStatusDistributionMap = new Map();
 
-    const actionEvents = new Set([
+    const trackedActionEvents = new Set([
       "whatsapp_click",
       "video_call_click",
       "form_submit",
@@ -636,7 +694,14 @@ export async function GET(request) {
       "sales_qualified",
       "buy_click",
     ]);
-    const pageEvents = new Set(["page_view", "product_view", "category_view", "city_page_view", "cart_view", "checkout_view"]);
+    const pageEvents = new Set([
+      "page_view",
+      "product_view",
+      "category_view",
+      "city_page_view",
+      "cart_view",
+      "checkout_view",
+    ]);
 
     const sessionMetricsMap = new Map();
     for (const event of events) {
@@ -647,13 +712,10 @@ export async function GET(request) {
       if (!visitorKey || !visitorMap.has(visitorKey)) {
         continue;
       }
-      const visitor = visitorMap.get(visitorKey);
 
+      const visitor = visitorMap.get(visitorKey);
       if (normalizedEventType === "product_view") {
         visitor.hasProductView = true;
-      }
-      if (normalizedEventType === "video_call_click") {
-        visitor.hasVideoCallClick = true;
       }
       if (normalizedEventType === "whatsapp_click") {
         visitor.hasWhatsappClick = true;
@@ -661,14 +723,14 @@ export async function GET(request) {
       if (normalizedEventType === "form_submit") {
         visitor.hasFormSubmit = true;
       }
-      if (normalizedEventType === "add_to_cart") {
-        visitor.hasAddToCart = true;
+      if (normalizedEventType === "sales_qualified") {
+        visitor.hasQualified = true;
       }
-      if (normalizedEventType === "order_created" || normalizedEventType === "sales_qualified") {
-        visitor.hasSalesQualified = true;
-        visitor.hasOrder = true;
+      if (normalizedEventType === "order_created") {
+        visitor.hasQualified = true;
+        visitor.hasConverted = true;
       }
-      if (actionEvents.has(normalizedEventType)) {
+      if (trackedActionEvents.has(normalizedEventType)) {
         visitor.actions.add(normalizedEventType);
       }
       visitorMap.set(visitorKey, visitor);
@@ -686,7 +748,7 @@ export async function GET(request) {
       if (pageEvents.has(normalizedEventType) && normalizeText(event?.pagePath)) {
         bucket.pages.add(normalizeText(event.pagePath));
       }
-      if (actionEvents.has(normalizedEventType)) {
+      if (trackedActionEvents.has(normalizedEventType)) {
         bucket.actions.add(normalizedEventType);
       }
       sessionMetricsMap.set(sessionId, bucket);
@@ -698,35 +760,40 @@ export async function GET(request) {
       if (!visitorKey || !visitorMap.has(visitorKey)) {
         continue;
       }
+
+      const leadSource = toLower(lead?.source);
+      if (leadSource !== "form" && leadSource !== "whatsapp") {
+        continue;
+      }
+
       const visitor = visitorMap.get(visitorKey);
-      visitor.leadCount += 1;
+      const leadSnapshot = buildLeadSnapshot(lead, { quality: "fresh", status: "new" });
 
-      const quality = toLower(lead?.leadQuality) || "warm";
-      if (quality === "hot") {
-        visitor.hotLeadCount += 1;
-      } else if (quality === "cold") {
-        visitor.coldLeadCount += 1;
-      } else if (quality === "spam") {
-        visitor.spamLeadCount += 1;
-      } else {
-        visitor.warmLeadCount += 1;
+      if (leadSource === "form") {
+        visitor.hasFormLeadRecord = true;
+        visitor.latestFormLead = pickLatestSnapshot(visitor.latestFormLead, leadSnapshot);
       }
-      const leadStatus = normalizeLeadStatus(lead?.leadStatus);
-      visitor.statusCounts[leadStatus] = (Number(visitor.statusCounts?.[leadStatus]) || 0) + 1;
-      leadStatusDistributionMap.set(
-        leadStatus,
-        (Number(leadStatusDistributionMap.get(leadStatus)) || 0) + 1,
-      );
+      if (leadSource === "whatsapp") {
+        visitor.hasWhatsappMappedRecord = true;
+        visitor.latestWhatsappLead = pickLatestSnapshot(visitor.latestWhatsappLead, leadSnapshot);
+      }
 
-      const salesQualified = Boolean(
+      visitor.latestUnifiedLead = pickLatestSnapshot(visitor.latestUnifiedLead, leadSnapshot);
+
+      const isConverted = Boolean(
         lead?.conversion?.isConverted ||
-          isSalesQualifiedLeadStatus(lead?.leadStatus) ||
-          normalizeText(lead?.conversion?.orderNumber),
+          normalizeText(lead?.conversion?.orderNumber) ||
+          toLower(lead?.conversion?.conversionType) === "order",
       );
-      if (salesQualified) {
-        visitor.hasSalesQualified = true;
-        visitor.hasOrder = true;
+      const isQualified = Boolean(isConverted || isSalesQualifiedLeadStatus(lead?.leadStatus));
+
+      if (isQualified) {
+        visitor.hasQualified = true;
       }
+      if (isConverted) {
+        visitor.hasConverted = true;
+      }
+
       visitorMap.set(visitorKey, visitor);
     }
 
@@ -737,12 +804,8 @@ export async function GET(request) {
     const campaignMap = new Map();
     const keywordMap = new Map();
     const locationMap = new Map();
-    const noConversionMap = new Map();
-    const leadAttributionMap = new Map();
-    const leadStatusAttributionMap = new Map();
+    const actionSegmentationMap = new Map();
     const sourceDistributionMap = new Map();
-    const leadQualityDistribution = { hot: 0, warm: 0, cold: 0, spam: 0 };
-    const leadStatusKeySet = new Set();
     const filterOptionSets = {
       source: new Set(),
       campaign: new Set(),
@@ -750,29 +813,56 @@ export async function GET(request) {
       location: new Set(),
       device: new Set(),
     };
+    const qualityDistributionMaps = {
+      total: new Map(),
+      form: new Map(),
+      whatsapp: new Map(),
+    };
+    const statusDistributionMaps = {
+      total: new Map(),
+      form: new Map(),
+      whatsapp: new Map(),
+    };
 
     for (const visitor of visitors) {
+      visitor.hasFormLead = visitor.hasFormSubmit || visitor.hasFormLeadRecord;
+      visitor.hasWhatsappMapped = visitor.hasWhatsappMappedRecord;
+      visitor.hasUnifiedLead = visitor.hasFormLead || visitor.hasWhatsappMapped;
+      visitor.formLeadCount = visitor.hasFormLead ? 1 : 0;
+      visitor.whatsappLeadCount = visitor.hasWhatsappMapped ? 1 : 0;
+      visitor.leadCount = visitor.hasUnifiedLead ? 1 : 0;
+      visitor.hasQualified = Boolean(visitor.hasQualified || visitor.hasConverted);
+      visitor.hasWhatsappUnmapped = Boolean(visitor.hasWhatsappClick && !visitor.hasWhatsappMapped);
+      visitor.hasAction = Boolean(visitor.hasFormLead || visitor.hasWhatsappClick || visitor.hasWhatsappMapped);
+
+      const totalLeadSnapshot =
+        visitor.latestUnifiedLead ||
+        (visitor.hasUnifiedLead ? buildLeadSnapshot(null, { quality: "fresh", status: "new" }) : null);
+      const formLeadSnapshot =
+        visitor.latestFormLead ||
+        (visitor.hasFormLead ? buildLeadSnapshot(null, { quality: "fresh", status: "new" }) : null);
+      const whatsappLeadSnapshot =
+        visitor.latestWhatsappLead ||
+        (visitor.hasWhatsappMapped ? buildLeadSnapshot(null, { quality: "fresh", status: "new" }) : null);
+
+      if (totalLeadSnapshot) {
+        incrementValueMap(qualityDistributionMaps.total, totalLeadSnapshot.quality);
+        incrementValueMap(statusDistributionMaps.total, totalLeadSnapshot.status);
+      }
+      if (formLeadSnapshot) {
+        incrementValueMap(qualityDistributionMaps.form, formLeadSnapshot.quality);
+        incrementValueMap(statusDistributionMaps.form, formLeadSnapshot.status);
+      }
+      if (whatsappLeadSnapshot) {
+        incrementValueMap(qualityDistributionMaps.whatsapp, whatsappLeadSnapshot.quality);
+        incrementValueMap(statusDistributionMaps.whatsapp, whatsappLeadSnapshot.status);
+      }
+
       const source = visitor.source || "direct";
       const campaign = visitor.campaign || "-";
       const keyword = visitor.keyword || "-";
       const location = visitor.location || "Unknown";
       const device = visitor.device || "unknown";
-      const actionCount = visitor.actions.size;
-      const hasMeaningfulAction =
-        visitor.hasVideoCallClick ||
-        visitor.hasWhatsappClick ||
-        visitor.hasFormSubmit ||
-        visitor.hasAddToCart ||
-        visitor.hasSalesQualified;
-      const leadCount = visitor.leadCount;
-      const hotLeadCount = visitor.hotLeadCount;
-      const hasWhatsappMapped =
-        Boolean(visitor.hasWhatsappClick) &&
-        mappedWhatsappRfids.has(normalizeText(visitor.rfid).toUpperCase());
-      const hasWhatsappUnmapped = Boolean(visitor.hasWhatsappClick) && !hasWhatsappMapped;
-      Object.keys(visitor.statusCounts || {}).forEach((statusKey) => {
-        leadStatusKeySet.add(normalizeLeadStatus(statusKey));
-      });
 
       incrementMapCounter(sourceDistributionMap, source, "visitors");
       filterOptionSets.source.add(source);
@@ -795,20 +885,22 @@ export async function GET(request) {
           source,
           keyword,
           visitors: 0,
-          whatsappClick: 0,
-          whatsappMapped: 0,
-          formSubmit: 0,
-          leads: 0,
-          hotLeads: 0,
+          whatsappClicks: 0,
+          totalLeads: 0,
+          formLeads: 0,
+          whatsappLeads: 0,
+          qualified: 0,
+          converted: 0,
         });
       }
       const trafficRow = trafficAttributionMap.get(trafficKey);
       trafficRow.visitors += 1;
-      trafficRow.whatsappClick += visitor.hasWhatsappClick ? 1 : 0;
-      trafficRow.whatsappMapped += hasWhatsappMapped ? 1 : 0;
-      trafficRow.formSubmit += visitor.hasFormSubmit ? 1 : 0;
-      trafficRow.leads += leadCount;
-      trafficRow.hotLeads += hotLeadCount;
+      trafficRow.whatsappClicks += visitor.hasWhatsappClick ? 1 : 0;
+      trafficRow.totalLeads += visitor.leadCount;
+      trafficRow.formLeads += visitor.formLeadCount;
+      trafficRow.whatsappLeads += visitor.whatsappLeadCount;
+      trafficRow.qualified += visitor.hasQualified ? 1 : 0;
+      trafficRow.converted += visitor.hasConverted ? 1 : 0;
       trafficAttributionMap.set(trafficKey, trafficRow);
 
       if (!campaignMap.has(campaign)) {
@@ -817,21 +909,22 @@ export async function GET(request) {
           visitors: 0,
           productViews: 0,
           whatsappClicks: 0,
-          whatsappMapped: 0,
-          formSubmissions: 0,
-          leads: 0,
-          hotLeads: 0,
-          conversionRate: 0,
+          totalLeads: 0,
+          formLeads: 0,
+          whatsappLeads: 0,
+          qualified: 0,
+          converted: 0,
         });
       }
       const campaignRow = campaignMap.get(campaign);
       campaignRow.visitors += 1;
       campaignRow.productViews += visitor.hasProductView ? 1 : 0;
       campaignRow.whatsappClicks += visitor.hasWhatsappClick ? 1 : 0;
-      campaignRow.whatsappMapped += hasWhatsappMapped ? 1 : 0;
-      campaignRow.formSubmissions += visitor.hasFormSubmit ? 1 : 0;
-      campaignRow.leads += leadCount;
-      campaignRow.hotLeads += hotLeadCount;
+      campaignRow.totalLeads += visitor.leadCount;
+      campaignRow.formLeads += visitor.formLeadCount;
+      campaignRow.whatsappLeads += visitor.whatsappLeadCount;
+      campaignRow.qualified += visitor.hasQualified ? 1 : 0;
+      campaignRow.converted += visitor.hasConverted ? 1 : 0;
       campaignMap.set(campaign, campaignRow);
 
       if (!keywordMap.has(keyword)) {
@@ -839,20 +932,21 @@ export async function GET(request) {
           keyword,
           visitors: 0,
           whatsappClicks: 0,
-          whatsappMapped: 0,
-          formSubmissions: 0,
-          leads: 0,
-          hotLeads: 0,
-          conversionRate: 0,
+          totalLeads: 0,
+          formLeads: 0,
+          whatsappLeads: 0,
+          qualified: 0,
+          converted: 0,
         });
       }
       const keywordRow = keywordMap.get(keyword);
       keywordRow.visitors += 1;
       keywordRow.whatsappClicks += visitor.hasWhatsappClick ? 1 : 0;
-      keywordRow.whatsappMapped += hasWhatsappMapped ? 1 : 0;
-      keywordRow.formSubmissions += visitor.hasFormSubmit ? 1 : 0;
-      keywordRow.leads += leadCount;
-      keywordRow.hotLeads += hotLeadCount;
+      keywordRow.totalLeads += visitor.leadCount;
+      keywordRow.formLeads += visitor.formLeadCount;
+      keywordRow.whatsappLeads += visitor.whatsappLeadCount;
+      keywordRow.qualified += visitor.hasQualified ? 1 : 0;
+      keywordRow.converted += visitor.hasConverted ? 1 : 0;
       keywordMap.set(keyword, keywordRow);
 
       if (!locationMap.has(location)) {
@@ -860,148 +954,149 @@ export async function GET(request) {
           location,
           visitors: 0,
           whatsappClicks: 0,
-          whatsappMapped: 0,
-          leads: 0,
-          hotLeads: 0,
-          conversionRate: 0,
+          totalLeads: 0,
+          formLeads: 0,
+          whatsappLeads: 0,
+          qualified: 0,
+          converted: 0,
         });
       }
       const locationRow = locationMap.get(location);
       locationRow.visitors += 1;
       locationRow.whatsappClicks += visitor.hasWhatsappClick ? 1 : 0;
-      locationRow.whatsappMapped += hasWhatsappMapped ? 1 : 0;
-      locationRow.leads += leadCount;
-      locationRow.hotLeads += hotLeadCount;
+      locationRow.totalLeads += visitor.leadCount;
+      locationRow.formLeads += visitor.formLeadCount;
+      locationRow.whatsappLeads += visitor.whatsappLeadCount;
+      locationRow.qualified += visitor.hasQualified ? 1 : 0;
+      locationRow.converted += visitor.hasConverted ? 1 : 0;
       locationMap.set(location, locationRow);
 
-      const noConversionKey = `${source}||${keyword}`;
-      if (!noConversionMap.has(noConversionKey)) {
-        noConversionMap.set(noConversionKey, {
+      const actionKey = `${source}||${keyword}`;
+      if (!actionSegmentationMap.has(actionKey)) {
+        actionSegmentationMap.set(actionKey, {
           source,
           keyword,
           visitors: 0,
-          noActionVisitors: 0,
+          withAction: 0,
+          noAction: 0,
+          whatsappUnmapped: 0,
         });
       }
-      const noConversionRow = noConversionMap.get(noConversionKey);
-      noConversionRow.visitors += 1;
-      noConversionRow.noActionVisitors += hasMeaningfulAction ? 0 : 1;
-      noConversionMap.set(noConversionKey, noConversionRow);
-
-      if (!leadAttributionMap.has(source)) {
-        leadAttributionMap.set(source, {
-          source,
-          visitors: 0,
-          leads: 0,
-          hot: 0,
-          warm: 0,
-          cold: 0,
-          spam: 0,
-        });
-      }
-      const sourceLeadRow = leadAttributionMap.get(source);
-      sourceLeadRow.visitors += 1;
-      sourceLeadRow.leads += leadCount;
-      sourceLeadRow.hot += visitor.hotLeadCount;
-      sourceLeadRow.warm += visitor.warmLeadCount;
-      sourceLeadRow.cold += visitor.coldLeadCount;
-      sourceLeadRow.spam += visitor.spamLeadCount;
-      leadAttributionMap.set(source, sourceLeadRow);
-
-      if (!leadStatusAttributionMap.has(source)) {
-        leadStatusAttributionMap.set(source, {
-          source,
-          visitors: 0,
-          leads: 0,
-          statusCounts: {},
-        });
-      }
-      const sourceStatusLeadRow = leadStatusAttributionMap.get(source);
-      sourceStatusLeadRow.visitors += 1;
-      sourceStatusLeadRow.leads += leadCount;
-      Object.entries(visitor.statusCounts || {}).forEach(([statusKey, count]) => {
-        const safeStatusKey = normalizeLeadStatus(statusKey);
-        const safeCount = Math.max(0, Number(count) || 0);
-        if (!safeStatusKey || safeCount <= 0) {
-          return;
-        }
-        sourceStatusLeadRow.statusCounts[safeStatusKey] =
-          (Number(sourceStatusLeadRow.statusCounts?.[safeStatusKey]) || 0) + safeCount;
-      });
-      leadStatusAttributionMap.set(source, sourceStatusLeadRow);
-
-      leadQualityDistribution.hot += visitor.hotLeadCount;
-      leadQualityDistribution.warm += visitor.warmLeadCount;
-      leadQualityDistribution.cold += visitor.coldLeadCount;
-      leadQualityDistribution.spam += visitor.spamLeadCount;
-      visitor.actionCount = actionCount;
-      visitor.hasMeaningfulAction = hasMeaningfulAction;
-      visitor.hasWhatsappMapped = hasWhatsappMapped;
-      visitor.hasWhatsappUnmapped = hasWhatsappUnmapped;
+      const actionRow = actionSegmentationMap.get(actionKey);
+      actionRow.visitors += 1;
+      actionRow.withAction += visitor.hasAction ? 1 : 0;
+      actionRow.noAction += visitor.hasAction ? 0 : 1;
+      actionRow.whatsappUnmapped += visitor.hasWhatsappUnmapped ? 1 : 0;
+      actionSegmentationMap.set(actionKey, actionRow);
     }
 
-    const trafficAttributionRows = [...trafficAttributionMap.values()].sort(
-      (a, b) => b.visitors - a.visitors,
-    );
+    const totalLeadCount = visitors.filter((item) => item.hasUnifiedLead).length;
+    const formLeadCount = visitors.filter((item) => item.hasFormLead).length;
+    const whatsappMappedCount = visitors.filter((item) => item.hasWhatsappMapped).length;
+    const whatsappClicksCount = visitors.filter((item) => item.hasWhatsappClick).length;
+    const whatsappUnmappedCount = visitors.filter((item) => item.hasWhatsappUnmapped).length;
+    const qualifiedCount = visitors.filter((item) => item.hasQualified).length;
+    const convertedCount = visitors.filter((item) => item.hasConverted).length;
+    const withAction = visitors.filter((item) => item.hasAction).length;
+    const noAction = Math.max(0, totalVisitors - withAction);
+
+    const trafficAttributionRows = [...trafficAttributionMap.values()]
+      .map((row) => ({
+        ...row,
+        leadConversionRate: toPercentage(row.totalLeads, row.visitors),
+        formConversionRate: toPercentage(row.formLeads, row.visitors),
+        whatsappConversionRate: toPercentage(row.whatsappLeads, row.whatsappClicks),
+      }))
+      .sort((a, b) => b.totalLeads - a.totalLeads || b.visitors - a.visitors);
     const campaignRows = [...campaignMap.values()]
       .map((row) => ({
         ...row,
-        conversionRate: toPercentage(row.leads, row.visitors),
+        leadConversionRate: toPercentage(row.totalLeads, row.visitors),
+        formConversionRate: toPercentage(row.formLeads, row.visitors),
+        whatsappConversionRate: toPercentage(row.whatsappLeads, row.whatsappClicks),
       }))
-      .sort((a, b) => b.leads - a.leads);
+      .sort((a, b) => b.totalLeads - a.totalLeads || b.visitors - a.visitors);
     const keywordRows = [...keywordMap.values()]
       .map((row) => ({
         ...row,
-        conversionRate: toPercentage(row.leads, row.visitors),
+        leadConversionRate: toPercentage(row.totalLeads, row.visitors),
+        formConversionRate: toPercentage(row.formLeads, row.visitors),
+        whatsappConversionRate: toPercentage(row.whatsappLeads, row.whatsappClicks),
       }))
-      .sort((a, b) => b.leads - a.leads);
+      .sort((a, b) => b.totalLeads - a.totalLeads || b.visitors - a.visitors);
     const locationRows = [...locationMap.values()]
       .map((row) => ({
         ...row,
-        conversionRate: toPercentage(row.leads, row.visitors),
+        conversionRate: toPercentage(row.totalLeads, row.visitors),
+        formConversionRate: toPercentage(row.formLeads, row.visitors),
+        whatsappConversionRate: toPercentage(row.whatsappLeads, row.whatsappClicks),
       }))
-      .sort((a, b) => b.leads - a.leads);
-    const noConversionRows = [...noConversionMap.values()].sort(
-      (a, b) => b.noActionVisitors - a.noActionVisitors,
+      .sort((a, b) => b.totalLeads - a.totalLeads || b.visitors - a.visitors);
+    const actionSegmentationRows = [...actionSegmentationMap.values()].sort(
+      (a, b) => b.noAction - a.noAction || b.whatsappUnmapped - a.whatsappUnmapped,
     );
-    const leadAttributionRows = [...leadAttributionMap.values()].sort((a, b) => b.leads - a.leads);
-    const leadStatusKeys = sortLeadStatusKeys(leadStatusKeySet.size > 0 ? [...leadStatusKeySet] : ["new"]);
-    const leadStatusAttributionRows = [...leadStatusAttributionMap.values()]
-      .map((row) => {
-        const nextRow = {
-          source: row.source,
-          visitors: row.visitors,
-          leads: row.leads,
-        };
-        leadStatusKeys.forEach((statusKey) => {
-          nextRow[statusKey] = Number(row?.statusCounts?.[statusKey]) || 0;
-        });
-        return nextRow;
-      })
-      .sort((a, b) => b.leads - a.leads);
-    const leadStatusDistribution = leadStatusKeys.map((statusKey) => ({
-      label: formatLeadStatusLabel(statusKey),
-      value: Number(leadStatusDistributionMap.get(statusKey)) || 0,
-    }));
-    const paidVsUnpaidTraffic = aggregatePaidUnpaidTraffic(visitors);
-    const whatsappClicksCount = visitors.filter((item) => item.hasWhatsappClick).length;
-    const whatsappMappedCount = visitors.filter((item) => item.hasWhatsappMapped).length;
-    const whatsappUnmappedCount = Math.max(0, whatsappClicksCount - whatsappMappedCount);
 
+    const qualityKeys = sortLeadQualityKeys([
+      ...new Set([
+        ...qualityDistributionMaps.total.keys(),
+        ...qualityDistributionMaps.form.keys(),
+        ...qualityDistributionMaps.whatsapp.keys(),
+      ]),
+    ]);
+    const statusKeys = sortLeadStatusKeys([
+      ...new Set([
+        ...statusDistributionMaps.total.keys(),
+        ...statusDistributionMaps.form.keys(),
+        ...statusDistributionMaps.whatsapp.keys(),
+      ]),
+    ]);
+
+    const qualityDistribution = {
+      total: qualityKeys.map((key) => ({
+        key,
+        label: formatLeadQualityLabel(key),
+        value: Number(qualityDistributionMaps.total.get(key)) || 0,
+      })),
+      form: qualityKeys.map((key) => ({
+        key,
+        label: formatLeadQualityLabel(key),
+        value: Number(qualityDistributionMaps.form.get(key)) || 0,
+      })),
+      whatsapp: qualityKeys.map((key) => ({
+        key,
+        label: formatLeadQualityLabel(key),
+        value: Number(qualityDistributionMaps.whatsapp.get(key)) || 0,
+      })),
+    };
+    const statusDistribution = {
+      total: statusKeys.map((key) => ({
+        key,
+        label: formatLeadStatusLabel(key),
+        value: Number(statusDistributionMaps.total.get(key)) || 0,
+      })),
+      form: statusKeys.map((key) => ({
+        key,
+        label: formatLeadStatusLabel(key),
+        value: Number(statusDistributionMaps.form.get(key)) || 0,
+      })),
+      whatsapp: statusKeys.map((key) => ({
+        key,
+        label: formatLeadStatusLabel(key),
+        value: Number(statusDistributionMaps.whatsapp.get(key)) || 0,
+      })),
+    };
+
+    const paidVsUnpaidTraffic = aggregatePaidUnpaidTraffic(visitors);
     const funnel = {
       visitors: totalVisitors,
       productView: visitors.filter((item) => item.hasProductView).length,
       whatsappClick: whatsappClicksCount,
+      formSubmit: formLeadCount,
       whatsappMapped: whatsappMappedCount,
-      whatsappUnmapped: whatsappUnmappedCount,
-      lead: visitors.filter((item) => item.leadCount > 0).length,
-      hotLead: visitors.filter((item) => item.hotLeadCount > 0).length,
-      salesQualified: visitors.filter((item) => item.hasSalesQualified).length,
-      order: visitors.filter((item) => item.hasSalesQualified).length,
+      lead: totalLeadCount,
+      qualified: qualifiedCount,
+      converted: convertedCount,
     };
-
-    const withAction = visitors.filter((item) => item.hasMeaningfulAction).length;
-    const noAction = Math.max(0, totalVisitors - withAction);
 
     const liveThresholdMs = Date.now() - LIVE_WINDOW_MS;
 
@@ -1029,6 +1124,8 @@ export async function GET(request) {
         pagesViewed: sessionMetrics ? sessionMetrics.pages.size : Math.max(0, Number(session?.metrics?.pageViews) || 0),
         actions: sessionMetrics ? sessionMetrics.actions.size : 0,
         leads: visitor.leadCount,
+        formLeads: visitor.formLeadCount,
+        whatsappLeads: visitor.whatsappLeadCount,
         lastSeenAt: lastSeenAtIso,
         isLive: Boolean(lastSeenAtMs && lastSeenAtMs >= liveThresholdMs),
       };
@@ -1104,12 +1201,25 @@ export async function GET(request) {
           visitors: totalVisitors,
           sessions: totalSessions,
           liveUsers: liveVisitorCount,
-          leads: leadAttributionRows.reduce((sum, row) => sum + (Number(row?.leads) || 0), 0),
-          hotLeads: leadAttributionRows.reduce((sum, row) => sum + (Number(row?.hot) || 0), 0),
+          leads: totalLeadCount,
+          totalLeads: totalLeadCount,
+          formLeads: formLeadCount,
+          whatsappLeads: whatsappMappedCount,
           whatsappClicks: whatsappClicksCount,
           whatsappMapped: whatsappMappedCount,
           whatsappUnmapped: whatsappUnmappedCount,
           noActionVisitors: noAction,
+          conversionRate: toPercentage(totalLeadCount, totalVisitors),
+        },
+        advancedMetrics: {
+          leadConversionRate: toPercentage(totalLeadCount, totalVisitors),
+          whatsappConversionRate: toPercentage(whatsappMappedCount, whatsappClicksCount),
+          formConversionRate: toPercentage(formLeadCount, totalVisitors),
+        },
+        leadSegments: {
+          total: { key: "total", label: "Total Leads", count: totalLeadCount },
+          form: { key: "form", label: "Form Leads", count: formLeadCount },
+          whatsapp: { key: "whatsapp", label: "WhatsApp Leads", count: whatsappMappedCount },
         },
         paidVsUnpaidTraffic,
         liveUsers: {
@@ -1132,46 +1242,59 @@ export async function GET(request) {
         locationAnalytics: {
           rows: locationRows,
         },
-        noConversionVisitors: {
-          rows: noConversionRows,
+        actionSegmentation: {
+          rows: actionSegmentationRows,
           withAction,
           noAction,
         },
+        noConversionVisitors: {
+          rows: actionSegmentationRows,
+          withAction,
+          noAction,
+        },
+        qualityDistribution,
+        statusDistribution,
         leadAttribution: {
-          rows: leadAttributionRows,
+          rows: trafficAttributionRows,
         },
         leadStatusAttribution: {
-          statuses: leadStatusKeys.map((statusKey) => ({
+          statuses: statusKeys.map((statusKey) => ({
             key: statusKey,
             label: formatLeadStatusLabel(statusKey),
           })),
-          rows: leadStatusAttributionRows,
+          rows: [],
         },
         conversionFunnel: funnel,
         charts: {
           trafficSourceDistribution,
           campaignPerformance: campaignRows.map((item) => ({
             campaign: item.campaign,
-            leads: item.leads,
-            conversionRate: item.conversionRate,
+            totalLeads: item.totalLeads,
+            formLeads: item.formLeads,
+            whatsappLeads: item.whatsappLeads,
+            leadConversionRate: item.leadConversionRate,
+            formConversionRate: item.formConversionRate,
+            whatsappConversionRate: item.whatsappConversionRate,
           })),
           keywordPerformance: keywordRows.map((item) => ({
             keyword: item.keyword,
-            leads: item.leads,
-            conversionRate: item.conversionRate,
+            totalLeads: item.totalLeads,
+            formLeads: item.formLeads,
+            whatsappLeads: item.whatsappLeads,
+            leadConversionRate: item.leadConversionRate,
+            formConversionRate: item.formConversionRate,
+            whatsappConversionRate: item.whatsappConversionRate,
           })),
           locationPerformance: locationRows.map((item) => ({
             location: item.location,
-            leads: item.leads,
+            totalLeads: item.totalLeads,
+            formLeads: item.formLeads,
+            whatsappLeads: item.whatsappLeads,
+            conversionRate: item.conversionRate,
           })),
           conversionFunnel: funnel,
-          leadQualityDistribution: [
-            { label: "Hot", value: leadQualityDistribution.hot },
-            { label: "Warm", value: leadQualityDistribution.warm },
-            { label: "Cold", value: leadQualityDistribution.cold },
-            { label: "Spam", value: leadQualityDistribution.spam },
-          ],
-          leadStatusDistribution,
+          leadQualityDistribution: qualityDistribution,
+          leadStatusDistribution: statusDistribution,
           actionDistribution: [
             { label: "With Action", value: withAction },
             { label: "No Action", value: noAction },

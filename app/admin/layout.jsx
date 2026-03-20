@@ -139,6 +139,10 @@ const NAV_ITEMS = [
   },
 ];
 
+const ROUTE_ACCESS_OVERRIDES = [
+  { prefix: "/admin/crm/leads/", accessKey: "crm.all_leads" },
+];
+
 function isLinkActive(pathname, href) {
   if (href === "/admin") {
     return pathname === "/admin";
@@ -210,8 +214,22 @@ export default function AdminLayout({ children }) {
     if (isLoginPage) {
       return "";
     }
+
+    const overrideMatch = ROUTE_ACCESS_OVERRIDES.find((route) => pathname.startsWith(route.prefix));
+    if (overrideMatch) {
+      return overrideMatch.accessKey;
+    }
+
     const matchedRoute = flatNavRoutes
-      .filter((route) => pathname === route.href || pathname.startsWith(`${route.href}/`))
+      .filter((route) => {
+        if (pathname === route.href) {
+          return true;
+        }
+        if (route.href === "/admin") {
+          return false;
+        }
+        return pathname.startsWith(`${route.href}/`);
+      })
       .sort((left, right) => right.href.length - left.href.length)[0];
     return matchedRoute?.accessKey || "";
   }, [flatNavRoutes, isLoginPage, pathname]);
