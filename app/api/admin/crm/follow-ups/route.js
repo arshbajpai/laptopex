@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import CrmLead from "@/models/CrmLead";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
-import { canAccessCrm } from "@/config/user-access";
+import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
 import {
   normalizeText,
   parsePositiveInt,
@@ -30,6 +30,35 @@ function handleDatabaseError(error, fallbackMessage) {
   return NextResponse.json({ success: false, message: fallbackMessage }, { status: 500 });
 }
 
+function shouldRestrictToOwnAssignments(admin = {}) {
+  return !admin?.isSuperAdmin && !canManageCrmAssignments(admin?.role);
+}
+
+function buildOwnLeadMatch(admin = {}) {
+  const adminId = normalizeText(admin?.id);
+  const adminName = normalizeText(admin?.name);
+  const objectId = toObjectId(adminId);
+  const conditions = [];
+
+  if (objectId) {
+    conditions.push({ assignedUserId: objectId });
+  }
+  if (adminId) {
+    conditions.push({ assignedUserId: adminId });
+  }
+  if (adminName) {
+    conditions.push({ assignedUserName: new RegExp(`^${adminName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") });
+  }
+
+  if (conditions.length === 0) {
+    return { assignedUserId: null };
+  }
+  if (conditions.length === 1) {
+    return conditions[0];
+  }
+  return { $or: conditions };
+}
+
 export async function GET(request) {
   const auth = await authorizeAdminRequest(request);
   if (auth.error) {
@@ -48,7 +77,9 @@ export async function GET(request) {
 
     const searchParams = request.nextUrl.searchParams;
     const view = normalizeText(searchParams.get("view")).toLowerCase() || "today";
-    const assignedUserId = toObjectId(searchParams.get("assignedUserId"));
+    const assignedUserId = shouldRestrictToOwnAssignments(auth?.admin)
+      ? null
+      : toObjectId(searchParams.get("assignedUserId"));
     const page = parsePositiveInt(searchParams.get("page"), 1, 1, 100000);
     const limit = parsePositiveInt(searchParams.get("limit"), 25, 1, 100);
     const skip = (page - 1) * limit;
@@ -58,7 +89,9 @@ export async function GET(request) {
     const endToday = toEndOfDay(now);
 
     const leadMatch = {};
-    if (assignedUserId) {
+    if (shouldRestrictToOwnAssignments(auth?.admin)) {
+      Object.assign(leadMatch, buildOwnLeadMatch(auth.admin));
+    } else if (assignedUserId) {
       leadMatch.assignedUserId = assignedUserId;
     }
 

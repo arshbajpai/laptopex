@@ -5,7 +5,7 @@ import CrmLead from "@/models/CrmLead";
 import LeadAssignment from "@/models/LeadAssignment";
 import WhatsAppDistributionConfig from "@/models/WhatsAppDistributionConfig";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
-import { canAccessCrm } from "@/config/user-access";
+import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
 import { normalizePhone } from "@/utils/whatsappDistribution";
 import {
   escapeRegex,
@@ -70,6 +70,10 @@ function handleDatabaseError(error, fallbackMessage) {
   return NextResponse.json({ success: false, message: fallbackMessage }, { status: 500 });
 }
 
+function shouldRestrictToOwnAssignments(admin = {}) {
+  return !admin?.isSuperAdmin && !canManageCrmAssignments(admin?.role);
+}
+
 function buildLocationText(location = {}) {
   const parts = [
     normalizeText(location?.city),
@@ -80,7 +84,36 @@ function buildLocationText(location = {}) {
   return parts.join(", ");
 }
 
-function buildClicksQuery(searchParams) {
+function buildOwnClickAssignmentMatch(admin = {}) {
+  const adminId = normalizeText(admin?.id);
+  const adminName = normalizeText(admin?.name);
+  const phoneSet = new Set(
+    [admin?.mobileNumber, admin?.whatsappNumber, admin?.phone]
+      .map((value) => toPhone(value))
+      .filter(Boolean),
+  );
+  const conditions = [];
+
+  if (adminId) {
+    conditions.push({ "metadata.assignedUserId": adminId });
+  }
+  if (adminName) {
+    conditions.push({ "metadata.assignedUserName": new RegExp(`^${escapeRegex(adminName)}$`, "i") });
+  }
+  phoneSet.forEach((phone) => {
+    conditions.push({ "metadata.assignedPhone": phone });
+  });
+
+  if (conditions.length === 0) {
+    return { "metadata.assignedUserId": "__no_admin_scope__" };
+  }
+  if (conditions.length === 1) {
+    return conditions[0];
+  }
+  return { $or: conditions };
+}
+
+function buildClicksQuery(searchParams, ownAssignmentScope = null) {
   const city = normalizeText(searchParams.get("city"));
   const campaign = normalizeText(searchParams.get("campaign"));
   const sales = normalizeText(searchParams.get("sales"));
@@ -136,6 +169,9 @@ function buildClicksQuery(searchParams) {
       ],
     });
   }
+  if (ownAssignmentScope) {
+    andConditions.push(ownAssignmentScope);
+  }
 
   const query = { eventType: "whatsapp_click" };
   if (andConditions.length > 0) {
@@ -164,7 +200,10 @@ export async function GET(request) {
     const page = parsePositiveInt(searchParams.get("page"), 1, 1, 100000);
     const limit = parsePositiveInt(searchParams.get("limit"), 20, 1, 100);
     const skip = (page - 1) * limit;
-    const query = buildClicksQuery(searchParams);
+    const query = buildClicksQuery(
+      searchParams,
+      shouldRestrictToOwnAssignments(auth?.admin) ? buildOwnClickAssignmentMatch(auth.admin) : null,
+    );
 
     const [events, totalCount, distributionConfig] = await Promise.all([
       VisitorEvent.find(query)

@@ -12,9 +12,63 @@ import {
   normalizeIpAddress,
   upsertExcludedTrackingIp,
 } from "@/utils/trackingIpExclusions";
+import { findAdminRoleByKey, flattenPermissionTokens } from "@/utils/adminRoles";
+import { normalizeRoleId } from "@/config/user-access";
 
 const ADMIN_SESSION_TIMEOUT_SECONDS = 60 * 60 * 8;
 const AUTO_EXCLUDE_NOTE = "Auto excluded on admin login";
+const ADMIN_ROUTE_BY_PERMISSION = [
+  { key: "dashboard.overview", href: "/admin" },
+  { key: "crm.dashboard", href: "/admin/crm/dashboard" },
+  { key: "crm.all_leads", href: "/admin/crm/all-leads" },
+  { key: "catalogue.products", href: "/admin/products" },
+  { key: "catalogue.categories", href: "/admin/categories" },
+  { key: "inventory.dashboard", href: "/admin/inventory" },
+  { key: "commerce.orders", href: "/admin/orders" },
+  { key: "commerce.reviews", href: "/admin/reviews" },
+  { key: "seo.settings", href: "/admin/seo" },
+  { key: "blog.blogs", href: "/admin/blogs" },
+  { key: "support.tickets", href: "/admin/modules/support" },
+  { key: "admin.profile", href: "/admin/profile" },
+];
+
+function normalizePermissionTokens(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .map((item) => String(item || "").trim())
+    .filter(Boolean);
+}
+
+function permissionsEqual(left, right) {
+  const leftSorted = [...new Set(normalizePermissionTokens(left))].sort();
+  const rightSorted = [...new Set(normalizePermissionTokens(right))].sort();
+  if (leftSorted.length !== rightSorted.length) {
+    return false;
+  }
+  for (let index = 0; index < leftSorted.length; index += 1) {
+    if (leftSorted[index] !== rightSorted[index]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function resolveLoginRedirectPath({ isSuperAdmin = false, permissions = [] } = {}) {
+  if (isSuperAdmin) {
+    return "/admin";
+  }
+
+  const tokens = new Set(normalizePermissionTokens(permissions));
+  for (const item of ADMIN_ROUTE_BY_PERMISSION) {
+    if (tokens.has(`${item.key}:edit`) || tokens.has(`${item.key}:view`)) {
+      return item.href;
+    }
+  }
+
+  return "/admin";
+}
 
 async function ensureAdminIpExclusion({ ipAddress, user, roleMeta }) {
   const normalizedIp = normalizeIpAddress(ipAddress);
@@ -93,11 +147,33 @@ export async function POST(request) {
       );
     }
 
-    const roleMeta = toRoleMetadata(user.role);
+    const storedPermissions = normalizePermissionTokens(user.permissions);
+    const roleLookupKeys = [
+      normalizeRoleId(user.accessRoleId),
+      normalizeRoleId(user.role),
+      normalizeRoleId(user.roleId),
+    ].filter(Boolean);
+    let resolvedRole = null;
+    for (const roleKey of roleLookupKeys) {
+      // eslint-disable-next-line no-await-in-loop
+      const matched = await findAdminRoleByKey(roleKey);
+      if (matched) {
+        resolvedRole = matched;
+        break;
+      }
+    }
+
+    const resolvedBaseRole = normalizeRoleId(resolvedRole?.baseRole) || normalizeRoleId(user.role);
+    const resolvedPermissions = resolvedRole
+      ? flattenPermissionTokens(resolvedRole.permissions)
+      : storedPermissions;
+    const resolvedAccessRoleId = normalizeRoleId(resolvedRole?.key || user.accessRoleId || "");
+    const resolvedAccessRoleName = String(resolvedRole?.name || user.accessRoleName || "").trim();
+    const roleMeta = toRoleMetadata(resolvedBaseRole);
     const token = generateToken(
       {
         id: user._id.toString(),
-        role: user.role,
+        role: resolvedBaseRole || user.role,
         roleId: roleMeta.roleId,
         roleName: roleMeta.roleName,
         status: user.status || "active",
@@ -105,10 +181,21 @@ export async function POST(request) {
       { expiresIn: "8h" },
     );
 
-    await User.updateOne(
-      { _id: user._id },
-      { $set: { lastLoginAt: new Date() } },
-    );
+    const updatePayload = {
+      lastLoginAt: new Date(),
+    };
+    if (resolvedRole) {
+      updatePayload.role = resolvedBaseRole || user.role;
+      updatePayload.roleId = roleMeta.roleId;
+      updatePayload.roleName = roleMeta.roleName;
+      updatePayload.accessRoleId = resolvedAccessRoleId;
+      updatePayload.accessRoleName = resolvedAccessRoleName;
+      if (!permissionsEqual(user.permissions, resolvedPermissions)) {
+        updatePayload.permissions = resolvedPermissions;
+      }
+    }
+
+    await User.updateOne({ _id: user._id }, { $set: updatePayload });
 
     try {
       await ensureAdminIpExclusion({
@@ -123,6 +210,10 @@ export async function POST(request) {
     const response = NextResponse.json({
       success: true,
       message: "Login successful.",
+      redirectTo: resolveLoginRedirectPath({
+        isSuperAdmin: roleMeta.role === "super_admin",
+        permissions: resolvedPermissions,
+      }),
     });
 
     response.headers.append(

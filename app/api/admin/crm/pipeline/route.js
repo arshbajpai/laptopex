@@ -2,13 +2,15 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import CrmLead from "@/models/CrmLead";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
-import { canAccessCrm } from "@/config/user-access";
+import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
 import { getCrmConfig, isAllowedStatus } from "@/utils/crmConfig";
 import {
+  escapeRegex,
   normalizeLeadStatus,
   normalizeSource,
   normalizeText,
   parsePositiveInt,
+  toObjectId,
   toTimelineItem,
 } from "@/utils/adminCrm";
 
@@ -29,6 +31,45 @@ function handleDatabaseError(error, fallbackMessage) {
   }
 
   return NextResponse.json({ success: false, message: fallbackMessage }, { status: 500 });
+}
+
+function shouldRestrictToOwnAssignments(admin = {}) {
+  return !admin?.isSuperAdmin && !canManageCrmAssignments(admin?.role);
+}
+
+function buildOwnAssignmentMatch(admin = {}) {
+  const adminId = normalizeText(admin?.id);
+  const adminName = normalizeText(admin?.name);
+  const objectId = toObjectId(adminId);
+  const conditions = [];
+
+  if (objectId) {
+    conditions.push({ assignedUserId: objectId });
+  }
+  if (adminId) {
+    conditions.push({ assignedUserId: adminId });
+  }
+  if (adminName) {
+    conditions.push({ assignedUserName: new RegExp(`^${escapeRegex(adminName)}$`, "i") });
+  }
+
+  if (conditions.length === 0) {
+    return { assignedUserId: null };
+  }
+  if (conditions.length === 1) {
+    return conditions[0];
+  }
+  return { $or: conditions };
+}
+
+function isLeadAssignedToAdmin(lead, admin = {}) {
+  const leadAssignedId = String(lead?.assignedUserId || "");
+  const adminId = normalizeText(admin?.id);
+  const adminName = normalizeText(admin?.name).toLowerCase();
+  const assignedName = normalizeText(lead?.assignedUserName).toLowerCase();
+  return Boolean(
+    (leadAssignedId && adminId && leadAssignedId === adminId) || (assignedName && adminName && assignedName === adminName),
+  );
 }
 
 export async function GET(request) {
@@ -61,6 +102,9 @@ export async function GET(request) {
     };
     if (source) {
       query.source = source;
+    }
+    if (shouldRestrictToOwnAssignments(auth?.admin)) {
+      query.$and = [buildOwnAssignmentMatch(auth.admin)];
     }
 
     const leads = await CrmLead.find(query)
@@ -159,6 +203,12 @@ export async function PATCH(request) {
     const lead = await CrmLead.findById(leadId);
     if (!lead) {
       return NextResponse.json({ success: false, message: "Lead not found." }, { status: 404 });
+    }
+    if (shouldRestrictToOwnAssignments(auth?.admin) && !isLeadAssignedToAdmin(lead, auth.admin)) {
+      return NextResponse.json(
+        { success: false, message: "You can update only your assigned leads." },
+        { status: 403 },
+      );
     }
 
     const previousStatus = normalizeText(lead.leadStatus) || crmConfig?.defaults?.status || "new";

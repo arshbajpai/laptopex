@@ -3,11 +3,12 @@ import connectToDatabase from "@/lib/mongodb";
 import CrmLead from "@/models/CrmLead";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { createCrmLeadEntry } from "@/utils/crmLead";
-import { canAccessCrm } from "@/config/user-access";
+import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
 import { getCrmConfig, isAllowedQuality, isAllowedStatus } from "@/utils/crmConfig";
 import {
   CRM_LEAD_SOURCE_OPTIONS,
   buildLeadQuery,
+  escapeRegex,
   formatCrmLeadPayload,
   getCrmAssignableUsers,
   normalizeEmail,
@@ -17,6 +18,7 @@ import {
   normalizeRfid,
   normalizeText,
   parsePositiveInt,
+  toObjectId,
   toTimelineItem,
 } from "@/utils/adminCrm";
 
@@ -63,6 +65,35 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
+function shouldRestrictToOwnAssignments(admin = {}) {
+  return !admin?.isSuperAdmin && !canManageCrmAssignments(admin?.role);
+}
+
+function buildOwnAssignmentMatch(admin = {}) {
+  const adminId = normalizeText(admin?.id);
+  const adminName = normalizeText(admin?.name);
+  const objectId = toObjectId(adminId);
+  const conditions = [];
+
+  if (objectId) {
+    conditions.push({ assignedUserId: objectId });
+  }
+  if (adminId) {
+    conditions.push({ assignedUserId: adminId });
+  }
+  if (adminName) {
+    conditions.push({ assignedUserName: new RegExp(`^${escapeRegex(adminName)}$`, "i") });
+  }
+
+  if (conditions.length === 0) {
+    return { assignedUserId: null };
+  }
+  if (conditions.length === 1) {
+    return conditions[0];
+  }
+  return { $or: conditions };
+}
+
 export async function GET(request) {
   const auth = await authorizeAdminRequest(request);
   if (auth.error) {
@@ -84,6 +115,18 @@ export async function GET(request) {
     const limit = parsePositiveInt(searchParams.get("limit"), 20, 1, 100);
     const skip = (page - 1) * limit;
     const query = buildLeadQuery(searchParams);
+    if (shouldRestrictToOwnAssignments(auth?.admin)) {
+      const ownAssignmentMatch = buildOwnAssignmentMatch(auth.admin);
+      if (query?.$and && Array.isArray(query.$and)) {
+        query.$and.push(ownAssignmentMatch);
+      } else if (Object.keys(query || {}).length > 0) {
+        const existingQuery = { ...query };
+        Object.keys(query).forEach((key) => delete query[key]);
+        query.$and = [existingQuery, ownAssignmentMatch];
+      } else {
+        Object.assign(query, ownAssignmentMatch);
+      }
+    }
 
     const [leads, totalCount, assignableUsers, crmConfig] = await Promise.all([
       CrmLead.find(query)
@@ -185,11 +228,13 @@ export async function POST(request) {
     await connectToDatabase();
     const [assignableUsers, crmConfig] = await Promise.all([getCrmAssignableUsers(), getCrmConfig()]);
 
-    const selectedAssignee =
-      assignableUsers.find((item) => item.id === assignedUserIdInput) ||
-      assignableUsers.find((item) => item.id === auth.admin.id) ||
-      assignableUsers[0] ||
-      null;
+    const canReassign = canManageCrmAssignments(auth?.admin?.role) || auth?.admin?.isSuperAdmin;
+    const selectedAssignee = canReassign
+      ? assignableUsers.find((item) => item.id === assignedUserIdInput) ||
+        assignableUsers.find((item) => item.id === auth.admin.id) ||
+        assignableUsers[0] ||
+        null
+      : assignableUsers.find((item) => item.id === auth.admin.id) || assignableUsers[0] || null;
 
     const resolvedLeadStatus =
       isAllowedStatus(leadStatus, crmConfig) ? leadStatus : crmConfig?.defaults?.status || "new";

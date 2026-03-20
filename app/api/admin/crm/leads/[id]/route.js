@@ -44,6 +44,21 @@ function handleDatabaseError(error, fallbackMessage) {
   return NextResponse.json({ success: false, message: fallbackMessage }, { status: 500 });
 }
 
+function shouldRestrictToOwnAssignments(admin = {}) {
+  return !admin?.isSuperAdmin && !canManageCrmAssignments(admin?.role);
+}
+
+function isLeadAssignedToAdmin(lead, admin = {}) {
+  const leadAssignedId = String(lead?.assignedUserId || "");
+  const adminId = normalizeText(admin?.id);
+  const assignedName = normalizeText(lead?.assignedUserName).toLowerCase();
+  const adminName = normalizeText(admin?.name).toLowerCase();
+
+  return Boolean(
+    (leadAssignedId && adminId && leadAssignedId === adminId) || (assignedName && adminName && assignedName === adminName),
+  );
+}
+
 async function buildVisitorBehavior(lead) {
   const rfid = normalizeText(lead?.rfid);
   const sessionId = normalizeText(lead?.sessionId);
@@ -164,6 +179,12 @@ export async function GET(request, { params }) {
     if (!lead) {
       return NextResponse.json({ success: false, message: "Lead not found." }, { status: 404 });
     }
+    if (shouldRestrictToOwnAssignments(auth?.admin) && !isLeadAssignedToAdmin(lead, auth.admin)) {
+      return NextResponse.json(
+        { success: false, message: "You can view only your assigned leads." },
+        { status: 403 },
+      );
+    }
 
     const visitorBehavior = await buildVisitorBehavior(lead);
 
@@ -230,6 +251,12 @@ export async function PATCH(request, { params }) {
 
     if (!lead) {
       return NextResponse.json({ success: false, message: "Lead not found." }, { status: 404 });
+    }
+    if (shouldRestrictToOwnAssignments(auth?.admin) && !isLeadAssignedToAdmin(lead, auth.admin)) {
+      return NextResponse.json(
+        { success: false, message: "You can update only your assigned leads." },
+        { status: 403 },
+      );
     }
 
     if (leadStatusInput && !isAllowedStatus(leadStatusInput, crmConfig)) {
