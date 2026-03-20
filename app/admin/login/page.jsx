@@ -1,16 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const nextPath = useMemo(() => {
-    const value = String(searchParams?.get("next") || "").trim();
+
+  function resolveNextPath() {
+    if (typeof window === "undefined") {
+      return "";
+    }
+    const value = String(new URLSearchParams(window.location.search).get("next") || "").trim();
     if (!value.startsWith("/admin")) {
       return "";
     }
@@ -18,7 +21,7 @@ export default function AdminLoginPage() {
       return "";
     }
     return value;
-  }, [searchParams]);
+  }
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -46,7 +49,7 @@ export default function AdminLoginPage() {
       const redirectTo =
         typeof data?.redirectTo === "string" && data.redirectTo.startsWith("/admin")
           ? data.redirectTo
-          : nextPath || "/admin";
+          : resolveNextPath() || "/admin";
       router.push(redirectTo);
       router.refresh();
     } catch {
