@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 function normalizeText(value) {
@@ -99,7 +99,7 @@ function isValidEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizeText(value).toLowerCase());
 }
 
-export default function AdminClientOrderCreatePage() {
+function AdminClientOrderCreatePageContent() {
   const searchParams = useSearchParams();
   const clientId = normalizeText(searchParams.get("clientId"));
 
@@ -819,5 +819,20 @@ export default function AdminClientOrderCreatePage() {
         </article>
       </div>
     </section>
+  );
+}
+
+export default function AdminClientOrderCreatePage() {
+  return (
+    <Suspense
+      fallback={
+        <section className="space-y-3">
+          <h1 className="text-2xl font-semibold text-slate-900">Create Client Order</h1>
+          <p className="text-sm text-slate-500">Loading client order form...</p>
+        </section>
+      }
+    >
+      <AdminClientOrderCreatePageContent />
+    </Suspense>
   );
 }
