@@ -60,9 +60,6 @@ export const CREATABLE_ADMIN_ROLE_IDS = [
 
 export const WHATSAPP_DISTRIBUTION_ASSIGNABLE_ROLE_IDS = [
   ROLE_IDS.sales,
-  ROLE_IDS.manager,
-  ROLE_IDS.marketing,
-  ROLE_IDS.marketingManager,
 ];
 
 export const WHATSAPP_DISTRIBUTION_CONFIG_ROLE_IDS = [
@@ -73,9 +70,6 @@ export const WHATSAPP_DISTRIBUTION_CONFIG_ROLE_IDS = [
 
 export const FORM_SUBMISSION_DISTRIBUTION_ASSIGNABLE_ROLE_IDS = [
   ROLE_IDS.sales,
-  ROLE_IDS.manager,
-  ROLE_IDS.marketing,
-  ROLE_IDS.marketingManager,
 ];
 
 export const CRM_LEAD_ASSIGNABLE_ROLE_IDS = [ROLE_IDS.sales];

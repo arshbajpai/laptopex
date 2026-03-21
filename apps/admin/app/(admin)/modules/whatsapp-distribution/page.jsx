@@ -316,9 +316,7 @@ export default function AdminWhatsAppDistributionPage() {
                 Reset Equal
               </button>
             </div>
-            <p className="mt-1 text-xs text-slate-500">
-              Eligible roles: Sales, Marketing Manager, Manager.
-            </p>
+            <p className="mt-1 text-xs text-slate-500">Eligible roles: Sales.</p>
 
             <div className="mt-4 grid gap-3 md:grid-cols-2">
               {assignableUsers.map((user) => {
