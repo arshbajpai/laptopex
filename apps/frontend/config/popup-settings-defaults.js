@@ -1,0 +1,63 @@
+export const POPUP_DEVICE_MODES = ["desktop", "mobile", "both"];
+export const POPUP_INPUT_TYPES = ["text", "tel", "email", "textarea"];
+export const POPUP_FIELD_PURPOSES = ["name", "phone", "email", "message", "custom"];
+
+export const DEFAULT_POPUP_SETTINGS = {
+  enabled: false,
+  delaySeconds: 5,
+  autoCloseSeconds: 0,
+  maxDisplayPerUser: 3,
+  stopAfterSubmission: true,
+  deviceMode: "both",
+  exitIntentEnabled: false,
+  scrollTriggerEnabled: false,
+  scrollTriggerPercent: 40,
+  allPages: true,
+  targetHomePage: true,
+  targetCategoryPages: true,
+  targetProductPages: true,
+  urlContainsRules: [],
+  heading: "Get Best Deal on Business Laptops",
+  description: "Fill the form and our laptop expert will contact you.",
+  formHeading: "Quick Enquiry",
+  formDescription: "Share your details and get the best business laptop pricing.",
+  submitLabel: "Get Best Price",
+  submittingLabel: "Submitting...",
+  bottomNote: "Our expert will call you shortly.",
+  redirectPath: "/thank-you",
+  trustPoints: [
+    "Imported Commercial Series",
+    "3 Year Warranty",
+    "20 Day Easy Return",
+    "7 Day Free Trial",
+  ],
+  formFields: [
+    {
+      key: "name",
+      purpose: "name",
+      label: "Name",
+      placeholder: "Name",
+      inputType: "text",
+      required: true,
+      enabled: true,
+    },
+    {
+      key: "phone",
+      purpose: "phone",
+      label: "Mobile Number",
+      placeholder: "Mobile Number",
+      inputType: "tel",
+      required: true,
+      enabled: true,
+    },
+    {
+      key: "email",
+      purpose: "email",
+      label: "Email",
+      placeholder: "Email (Optional)",
+      inputType: "email",
+      required: false,
+      enabled: true,
+    },
+  ],
+};

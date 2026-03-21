@@ -1,0 +1,172 @@
+Laptopex SEO launch report
+Generated: 2026-03-15T18:36:58.473Z
+
+Scope
+- Live root: https://www.laptopex.com
+- Dev root: https://dev.laptopex.com
+- Live sitemap URLs audited: 407
+- Sources: post-sitemap.xml, page-sitemap.xml, product-sitemap.xml, category-sitemap.xml, post_tag-sitemap.xml, product_cat-sitemap.xml, author-sitemap.xml, local-sitemap.xml
+
+Current winner by area
+- Technical SEO readiness: live
+- HTML document response time across matched 200 pages: live
+- HTML document size across matched 200 pages: dev
+- Homepage Lighthouse performance: dev
+
+HTML response time and page size comparison
+- Live average response headers time: 198 ms
+- Dev average response headers time: 350 ms
+- Live median response headers time: 52 ms
+- Dev median response headers time: 349 ms
+- Live p90 response headers time: 362 ms
+- Dev p90 response headers time: 606 ms
+- Live average full HTML download time: 237 ms
+- Dev average full HTML download time: 388 ms
+- Live average HTML size: 256.5 KB
+- Dev average HTML size: 222.5 KB
+- Live median HTML size: 232.7 KB
+- Dev median HTML size: 179.2 KB
+- Live p90 HTML size: 355.4 KB
+- Dev p90 HTML size: 365.6 KB
+- Comparable 200 vs 200 URLs: 377
+- Dev faster on response headers: 39
+- Live faster on response headers: 338
+- Dev smaller HTML document: 263
+- Live smaller HTML document: 114
+
+Lighthouse homepage comparison
+- Live homepage performance: 34
+- Dev homepage performance: 64
+- Live homepage SEO: 92
+- Dev homepage SEO: 92
+- Live FCP / LCP / TBT: 6.3 s / 9.5 s / 1,430 ms
+- Dev FCP / LCP / TBT: 1.6 s / 10.1 s / 410 ms
+
+Live site summary
+- Successful pages: 404/407
+- Non-200 pages: 3
+- Top live issues: description_long=192, title_long=108, missing_description=71, title_short=35, missing_h1=16, missing_canonical=7, description_short=6, missing_og_url=4, status:404=3, missing_title=1
+- Live canonical hosts: www.laptopex.com=400, (missing)=7
+
+Dev site summary
+- Successful pages: 379/407
+- Non-200 pages: 28
+- Top dev issues: localhost_refs=383, canonical_host_mismatch_current=379, dev_indexable=378, canonical_not_production_ready=269, og_url_not_production_ready=269, description_long=194, title_long=135, missing_h1=29, missing_jsonld=29, status:404=28, missing_canonical=28, missing_og_url=28
+- Dev canonical hosts currently: localhost=265, www.laptopex.com=110, (missing)=32
+- Dev OG hosts currently: localhost=265, www.laptopex.com=110, (missing)=32
+- Dev production-ready canonicals: 110
+- Dev localhost canonicals: 265
+- Dev missing canonicals: 28
+
+High-priority blockers on dev
+- sitemap.xml returns HTTP 500
+- staging pages are crawlable and indexable
+- 265 URLs still emit localhost canonicals/OG/schema values
+- 28 current live URLs do not resolve cleanly on dev
+- 17 URLs have broken meta description output
+
+Live debt to clean during migration
+- Live non-200 pages in sitemap crawl: 3
+- Live URLs missing description: 71
+- Live URLs missing H1: 16
+- Live URLs with long descriptions: 192
+
+Live non-200 URLs
+- https://www.laptopex.com/second-hand-laptop-i5/ (404) from product_cat-sitemap.xml
+- https://www.laptopex.com/second-hand-laptop-i7/ (404) from product_cat-sitemap.xml
+- https://www.laptopex.com/author/richa/ (404) from author-sitemap.xml
+
+Dev non-200 URLs
+- https://dev.laptopex.com/best-hp-laptops-under-%e2%82%b915000-a-budget-friendly-guide (404) <= live https://www.laptopex.com/best-hp-laptops-under-%e2%82%b915000-a-budget-friendly-guide/ from post-sitemap.xml
+- https://dev.laptopex.com/64172-2 (404) <= live https://www.laptopex.com/64172-2/ from page-sitemap.xml
+- https://dev.laptopex.com/inner-page-2-2 (404) <= live https://www.laptopex.com/inner-page-2-2/ from page-sitemap.xml
+- https://dev.laptopex.com/inner-page (404) <= live https://www.laptopex.com/inner-page/ from page-sitemap.xml
+- https://dev.laptopex.com/inner-page-2 (404) <= live https://www.laptopex.com/inner-page-2/ from page-sitemap.xml
+- https://dev.laptopex.com/shop (404) <= live https://www.laptopex.com/shop/ from page-sitemap.xml
+- https://dev.laptopex.com/checkout-2 (404) <= live https://www.laptopex.com/checkout-2/ from page-sitemap.xml
+- https://dev.laptopex.com/about (404) <= live https://www.laptopex.com/about/ from page-sitemap.xml
+- https://dev.laptopex.com/customer-dashboard (404) <= live https://www.laptopex.com/customer-dashboard/ from page-sitemap.xml
+- https://dev.laptopex.com/contact-us (404) <= live https://www.laptopex.com/contact-us/ from page-sitemap.xml
+- https://dev.laptopex.com/repair-laptop (404) <= live https://www.laptopex.com/repair-laptop/ from page-sitemap.xml
+- https://dev.laptopex.com/ticket-manager (404) <= live https://www.laptopex.com/ticket-manager/ from page-sitemap.xml
+- https://dev.laptopex.com/refurbished-laptop (404) <= live https://www.laptopex.com/refurbished-laptop/ from page-sitemap.xml
+- https://dev.laptopex.com/brand-spotlight (404) <= live https://www.laptopex.com/brand-spotlight/ from category-sitemap.xml
+- https://dev.laptopex.com/security-and-software (404) <= live https://www.laptopex.com/security-and-software/ from category-sitemap.xml
+- https://dev.laptopex.com/use-cases (404) <= live https://www.laptopex.com/use-cases/ from category-sitemap.xml
+- https://dev.laptopex.com/care-and-maintenance (404) <= live https://www.laptopex.com/care-and-maintenance/ from category-sitemap.xml
+- https://dev.laptopex.com/technology-trends (404) <= live https://www.laptopex.com/technology-trends/ from category-sitemap.xml
+- https://dev.laptopex.com/tag/second-hand-laptop-2 (404) <= live https://www.laptopex.com/tag/second-hand-laptop-2/ from post_tag-sitemap.xml
+- https://dev.laptopex.com/tag/refurbished-commercial-laptops (404) <= live https://www.laptopex.com/tag/refurbished-commercial-laptops/ from post_tag-sitemap.xml
+- https://dev.laptopex.com/tag/used-laptop-in-coimbatore (404) <= live https://www.laptopex.com/tag/used-laptop-in-coimbatore/ from post_tag-sitemap.xml
+- https://dev.laptopex.com/tag/second-hand-laptop-in-patna (404) <= live https://www.laptopex.com/tag/second-hand-laptop-in-patna/ from post_tag-sitemap.xml
+- https://dev.laptopex.com/11th-generation (404) <= live https://www.laptopex.com/11th-generation/ from product_cat-sitemap.xml
+- https://dev.laptopex.com/11th (404) <= live https://www.laptopex.com/11th/ from product_cat-sitemap.xml
+- https://dev.laptopex.com/12th (404) <= live https://www.laptopex.com/12th/ from product_cat-sitemap.xml
+- https://dev.laptopex.com/author/richa (404) <= live https://www.laptopex.com/author/richa/ from author-sitemap.xml
+- https://dev.laptopex.com/author/getrefurb-in (404) <= live https://www.laptopex.com/author/getrefurb-in/ from author-sitemap.xml
+- https://dev.laptopex.com/locations.kml (404) <= live https://www.laptopex.com/locations.kml from local-sitemap.xml
+
+Slowest live pages by response headers time
+- https://www.laptopex.com/cart/ | 3179 ms | 289.4 KB
+- https://www.laptopex.com/cart/ | 3178 ms | 289.4 KB
+- https://www.laptopex.com/product/refurbished-lenovo-thinkpad-l13-i5/ | 2809 ms | 341.1 KB
+- https://www.laptopex.com/product/lenovo-thinkpad-l450/ | 2802 ms | 372.2 KB
+- https://www.laptopex.com/product/lenovo-thinkpad-t450/ | 2590 ms | 374.7 KB
+- https://www.laptopex.com/product/refurbished-lenovo-thinkpad-l470-i5/ | 2362 ms | 411.9 KB
+- https://www.laptopex.com/product/lenovo-thinkpad-l480/ | 2314 ms | 395.8 KB
+- https://www.laptopex.com/product/refurbished-lenovo-thinkpad-13-i5/ | 2189 ms | 382.7 KB
+- https://www.laptopex.com/product/refurbished-lenovo-thinkpad-t440/ | 2175 ms | 430.4 KB
+- https://www.laptopex.com/product/lenovo-thinkpad-x270/ | 2086 ms | 396.8 KB
+
+Slowest dev pages by response headers time
+- https://dev.laptopex.com/second-hand-laptop-in-kalyan-dombivali | 1002 ms | 355.8 KB
+- https://dev.laptopex.com/coimbatores-top-destinations-for-second-hand-laptop-shopping | 969 ms | 126.6 KB
+- https://dev.laptopex.com/the-pros-and-cons-of-buying-second-hand-laptops-in-jaipur | 964 ms | 128.8 KB
+- https://dev.laptopex.com/accessories-and-add-ons | 929 ms | 99.5 KB
+- https://dev.laptopex.com/tag/refurbished-laptop | 918 ms | 148.9 KB
+- https://dev.laptopex.com/jaipurs-top-online-platforms-for-second-hand-laptop-shopping | 916 ms | 125.4 KB
+- https://dev.laptopex.com/tag/refurbished-laptops-for-business-use | 902 ms | 140.5 KB
+- https://dev.laptopex.com/top-online-platforms-for-finding-used-laptops-in-ahmedabad | 900 ms | 127.6 KB
+- https://dev.laptopex.com/budget-friendly-computing-finding-affordable-second-hand-laptops-in-bangalore | 897 ms | 125.0 KB
+- https://dev.laptopex.com/second-hand-laptop-in-gulbarga | 863 ms | 362.9 KB
+
+Heaviest live HTML documents
+- https://www.laptopex.com/product/refurbished-dell-latitude-e5490-i5/ | 552.5 KB | 45 ms
+- https://www.laptopex.com/product/refurbished-dell-latitude-e5470/ | 521.2 KB | 73 ms
+- https://www.laptopex.com/product/refurbished-hp-elitebook-840-g6-i7/ | 485.3 KB | 76 ms
+- https://www.laptopex.com/product/refurbished-dell-latitude-e5400-i5/ | 454.1 KB | 43 ms
+- https://www.laptopex.com/product/refurbished-lenovo-thinkpad-t440/ | 430.4 KB | 2175 ms
+- https://www.laptopex.com/product/refurbished-dell-latitude-e7490-i5/ | 428.0 KB | 60 ms
+- https://www.laptopex.com/product/lenovo-thinkpad-x260/ | 425.6 KB | 1999 ms
+- https://www.laptopex.com/product/refurbished-dell-latitude-e6440-i5/ | 423.9 KB | 44 ms
+- https://www.laptopex.com/product/refurbished-lenovo-thinkpad-l470-i5/ | 411.9 KB | 2362 ms
+- https://www.laptopex.com/product/dell-latitude-e3380/ | 407.9 KB | 45 ms
+
+Heaviest dev HTML documents
+- https://dev.laptopex.com/second-hand-laptop-in-gurgaon | 653.0 KB | 119 ms
+- https://dev.laptopex.com/second-hand-laptop-in-noida | 643.4 KB | 377 ms
+- https://dev.laptopex.com/second-hand-laptop-in-bangalore | 642.7 KB | 308 ms
+- https://dev.laptopex.com/ | 591.6 KB | 92 ms
+- https://dev.laptopex.com/second-hand-laptop-in-tirunelveli | 369.1 KB | 349 ms
+- https://dev.laptopex.com/second-hand-laptop-in-trivandrum | 367.9 KB | 257 ms
+- https://dev.laptopex.com/second-hand-laptop-in-nanded-waghala | 367.9 KB | 858 ms
+- https://dev.laptopex.com/second-hand-laptop-in-jamnagar | 367.5 KB | 371 ms
+- https://dev.laptopex.com/second-hand-laptop-in-panipat | 367.2 KB | 427 ms
+- https://dev.laptopex.com/second-hand-laptop-in-asansol | 367.1 KB | 826 ms
+
+Duplicate title samples
+- DEV 28x: Certified Refurbished Laptop Provider in India | 3 Year Warranty – LaptopEx
+- DEV 2x: Checkout | LaptopEx
+- DEV 2x: Buy Refurbished Dell E5501 Laptop - Laptopex
+- DEV 2x: Buy Refurbished Dell Latitude E5500 Laptop - Laptopex
+- DEV 2x: %term% Archives %page% %sep% %sitename%
+- LIVE 3x: Page Not Found - LaptopEx
+- LIVE 2x: Contact Us - LaptopEx
+- LIVE 2x: Cart - LaptopEx
+- LIVE 2x: Buy Refurbished Dell E5501 Laptop - Laptopex
+- LIVE 2x: Buy Refurbished Dell Latitude E5500 Laptop - Laptopex
+
+File outputs
+- seo-go-live-report.txt
+- seo-go-live-checklist.txt
+- seo-page-audit.csv

@@ -1,0 +1,124 @@
+import { NextResponse } from "next/server";
+import { consumeRateLimit } from "@/utils/rateLimit";
+import { getRequestIp } from "@/utils/requestIp";
+import {
+  isSuspiciousTrackingRequest,
+  normalizeTrackPayload,
+  validateAndNormalizeEvent,
+} from "@/utils/trackingEventSchema";
+import { enqueueTrackingEvents } from "@/lib/trackingSqsQueue";
+import { isTrackingIpExcluded } from "@/utils/trackingIpExclusions";
+
+const MAX_EVENTS_PER_REQUEST = 25;
+
+function normalizeText(value) {
+  return String(value || "").trim();
+}
+
+export const runtime = "nodejs";
+
+export async function POST(request) {
+  const ipAddress = getRequestIp(request);
+  const userAgent = normalizeText(request.headers.get("user-agent"));
+
+  if (await isTrackingIpExcluded(ipAddress)) {
+    return NextResponse.json(
+      {
+        success: true,
+        accepted: 0,
+        rejected: 0,
+        queued: 0,
+        ignored: true,
+        reason: "excluded_ip",
+      },
+      { status: 202 },
+    );
+  }
+
+  const limiter = consumeRateLimit({
+    key: `track:${ipAddress}`,
+    limit: 400,
+    windowMs: 60_000,
+  });
+  if (!limiter.allowed) {
+    return NextResponse.json(
+      {
+        success: false,
+        message: "Rate limit exceeded.",
+      },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(limiter.retryAfterSeconds || 1),
+        },
+      },
+    );
+  }
+
+  if (isSuspiciousTrackingRequest(userAgent)) {
+    return NextResponse.json(
+      {
+        success: true,
+        accepted: 0,
+        rejected: 0,
+        queued: 0,
+        ignored: true,
+      },
+      { status: 202 },
+    );
+  }
+
+  try {
+    const body = await request.json().catch(() => ({}));
+    const rawEvents = normalizeTrackPayload(body).slice(0, MAX_EVENTS_PER_REQUEST);
+    const validEvents = [];
+    let rejected = 0;
+
+    for (const rawEvent of rawEvents) {
+      const normalized = validateAndNormalizeEvent(rawEvent, {
+        ipAddress,
+        userAgent,
+      });
+      if (!normalized.valid) {
+        rejected += 1;
+        continue;
+      }
+      validEvents.push(normalized.event);
+    }
+
+    if (validEvents.length === 0) {
+      return NextResponse.json(
+        {
+          success: true,
+          accepted: 0,
+          rejected,
+          queued: 0,
+        },
+        { status: 202 },
+      );
+    }
+
+    const enqueued = await enqueueTrackingEvents(validEvents);
+    const isQueueFailure = Number(enqueued.failedCount || 0) > 0;
+
+    return NextResponse.json(
+      {
+        success: !isQueueFailure,
+        accepted: validEvents.length,
+        rejected,
+        queued: Number(enqueued.queuedCount) || 0,
+        failed: Number(enqueued.failedCount) || 0,
+      },
+      { status: 202 },
+    );
+  } catch (error) {
+    console.error("[api/track] Failed to enqueue tracking events:", error);
+    return NextResponse.json(
+      {
+        success: false,
+        message: "Failed to enqueue tracking events.",
+      },
+      { status: 503 },
+    );
+  }
+}

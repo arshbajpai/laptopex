@@ -1,0 +1,48 @@
+
+#ead585
+
+SEO compare and changes are pending 
+Product SSG rendring 
+
+
+
+Can you please check the same logic i said same is implimented 
+
+
+
+
+
+
+https://cdn.trustindex.io/loader.js?ver=1
+
+
+
+https://dev.laptopex.com/?utm_source=google&utm_medium=cpc&utm_campaign=summer_sale&utm_term=refurbished+laptop&utm_content=ad_variation_a
+https://dev.laptopex.com/store?utm_source=facebook&utm_medium=paid_social&utm_campaign=festive_offer&utm_term=budget+laptop&utm_content=carousel_1
+https://dev.laptopex.com/search?q=dell&utm_source=instagram&utm_medium=story&utm_campaign=story_push&utm_term=dell+latitude&utm_content=story_swipe
+https://dev.laptopex.com/product/dell-latitude-7490?utm_source=google&utm_medium=organic&utm_campaign=seo_blog&utm_term=best+business+laptop&utm_content=blog_internal_link
+https://dev.laptopex.com/second-hand-laptop-in-delhi?utm_source=youtube&utm_medium=video&utm_campaign=city_target&utm_term=used+laptop+delhi&utm_content=video_desc_link
+https://dev.laptopex.com/contact?utm_source=linkedin&utm_medium=sponsored&utm_campaign=b2b_bulk&utm_term=corporate+laptop+deal&utm_content=lead_form_cta
+https://dev.laptopex.com/cart?utm_source=email&utm_medium=newsletter&utm_campaign=retarget_cart&utm_term=cart+recovery&utm_content=email_cta
+https://dev.laptopex.com/blogs?utm_source=twitter&utm_medium=social&utm_campaign=content_boost&utm_term=laptop+guide&utm_content=thread_link
+
+https://www.laptopex.com/locations.kml  KML file 
+
+https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/media-library/1773228492312-9ce0f7dc69c4.webp
+
+https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2025/04/warranty.webp
+
+/refurbished-laptop-in-laxmi-nagar  Content Planning 
+Blog me jo read more hai 
+read more ki jagah likho Read full article
+aur aria-label={`Read more about ${title}`} aria-label ka use kro 
+
+cd /var/www/laptopex
+git pull origin main
+npm run build
+pm2 restart laptopex
+
+
+git add -A
+git commit -m "your message"
+git push origin main

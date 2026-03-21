@@ -1,0 +1,328 @@
+import { NextResponse } from "next/server";
+import connectToDatabase from "@/lib/mongodb";
+import CrmLead from "@/models/CrmLead";
+import { authorizeAdminRequest } from "@/utils/adminAuth";
+import { createCrmLeadEntry } from "@/utils/crmLead";
+import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
+import { getCrmConfig, isAllowedQuality, isAllowedStatus } from "@/utils/crmConfig";
+import {
+  CRM_LEAD_SOURCE_OPTIONS,
+  buildLeadQuery,
+  escapeRegex,
+  formatCrmLeadPayload,
+  getCrmAssignableUsers,
+  normalizeEmail,
+  normalizeLeadQuality,
+  normalizeLeadStatus,
+  normalizePhone,
+  normalizeRfid,
+  normalizeText,
+  parsePositiveInt,
+  toObjectId,
+  toTimelineItem,
+} from "@/utils/adminCrm";
+
+function handleDatabaseError(error, fallbackMessage) {
+  const isMongoSelectionError =
+    error?.name === "MongooseServerSelectionError" ||
+    /Could not connect to any servers/i.test(String(error?.message || ""));
+
+  if (isMongoSelectionError) {
+    return NextResponse.json(
+      {
+        success: false,
+        message:
+          "Database connection failed. Please whitelist your current IP in MongoDB Atlas Network Access and try again.",
+      },
+      { status: 503 },
+    );
+  }
+
+  if (error?.name === "ValidationError") {
+    const firstError = Object.values(error.errors || {})[0];
+    const message = normalizeText(firstError?.message) || "Validation failed.";
+    return NextResponse.json({ success: false, message }, { status: 400 });
+  }
+
+  return NextResponse.json({ success: false, message: fallbackMessage }, { status: 500 });
+}
+
+function normalizeManualSource(value) {
+  const key = normalizeText(value).toLowerCase();
+  if (!key) {
+    return "phone_call";
+  }
+  if (!/^[a-z0-9_-]{3,40}$/.test(key)) {
+    return "phone_call";
+  }
+  return key;
+}
+
+function isValidEmail(email) {
+  if (!email) {
+    return true;
+  }
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function shouldRestrictToOwnAssignments(admin = {}) {
+  return !admin?.isSuperAdmin && !canManageCrmAssignments(admin?.role);
+}
+
+function buildOwnAssignmentMatch(admin = {}) {
+  const adminId = normalizeText(admin?.id);
+  const adminName = normalizeText(admin?.name);
+  const objectId = toObjectId(adminId);
+  const conditions = [];
+
+  if (objectId) {
+    conditions.push({ assignedUserId: objectId });
+  }
+  if (adminId) {
+    conditions.push({ assignedUserId: adminId });
+  }
+  if (adminName) {
+    conditions.push({ assignedUserName: new RegExp(`^${escapeRegex(adminName)}$`, "i") });
+  }
+
+  if (conditions.length === 0) {
+    return { assignedUserId: null };
+  }
+  if (conditions.length === 1) {
+    return conditions[0];
+  }
+  return { $or: conditions };
+}
+
+export async function GET(request) {
+  const auth = await authorizeAdminRequest(request);
+  if (auth.error) {
+    return auth.error;
+  }
+
+  if (!canAccessCrm(auth?.admin?.role)) {
+    return NextResponse.json(
+      { success: false, message: "You do not have permission to access CRM leads." },
+      { status: 403 },
+    );
+  }
+
+  try {
+    await connectToDatabase();
+
+    const searchParams = request.nextUrl.searchParams;
+    const page = parsePositiveInt(searchParams.get("page"), 1, 1, 100000);
+    const limit = parsePositiveInt(searchParams.get("limit"), 20, 1, 100);
+    const skip = (page - 1) * limit;
+    const query = buildLeadQuery(searchParams);
+    if (shouldRestrictToOwnAssignments(auth?.admin)) {
+      const ownAssignmentMatch = buildOwnAssignmentMatch(auth.admin);
+      if (query?.$and && Array.isArray(query.$and)) {
+        query.$and.push(ownAssignmentMatch);
+      } else if (Object.keys(query || {}).length > 0) {
+        const existingQuery = { ...query };
+        Object.keys(query).forEach((key) => delete query[key]);
+        query.$and = [existingQuery, ownAssignmentMatch];
+      } else {
+        Object.assign(query, ownAssignmentMatch);
+      }
+    }
+
+    const [leads, totalCount, assignableUsers, crmConfig] = await Promise.all([
+      CrmLead.find(query)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      CrmLead.countDocuments(query),
+      getCrmAssignableUsers(),
+      getCrmConfig(),
+    ]);
+
+    const totalPages = totalCount > 0 ? Math.ceil(totalCount / limit) : 1;
+
+    return NextResponse.json(
+      {
+        success: true,
+        leads: leads.map(formatCrmLeadPayload),
+        pagination: {
+          page,
+          limit,
+          totalCount: Number(totalCount) || 0,
+          totalPages,
+        },
+        filterOptions: {
+          sources: CRM_LEAD_SOURCE_OPTIONS,
+          statuses: (crmConfig?.leadStatuses || []).filter((item) => item.isActive !== false),
+          qualities: (crmConfig?.leadQualities || []).filter((item) => item.isActive !== false),
+          defaults: crmConfig?.defaults || { status: "new", quality: "warm" },
+          assignableUsers,
+        },
+      },
+      { status: 200 },
+    );
+  } catch (error) {
+    return handleDatabaseError(error, "Failed to load CRM leads.");
+  }
+}
+
+export async function POST(request) {
+  const auth = await authorizeAdminRequest(request);
+  if (auth.error) {
+    return auth.error;
+  }
+
+  if (!canAccessCrm(auth?.admin?.role)) {
+    return NextResponse.json(
+      { success: false, message: "You do not have permission to create CRM leads." },
+      { status: 403 },
+    );
+  }
+
+  try {
+    const body = await request.json().catch(() => ({}));
+
+    const name = normalizeText(body?.name);
+    const mobile = normalizePhone(body?.mobile || body?.phone);
+    const email = normalizeEmail(body?.email);
+    const city = normalizeText(body?.city);
+    const requirement = normalizeText(body?.requirement).slice(0, 3000);
+    const manualLeadSource = normalizeManualSource(body?.leadSource || body?.manualLeadSource);
+    const pageUrl = normalizeText(body?.pageUrl);
+    const rfid = normalizeRfid(body?.rfid);
+    const sessionId = normalizeText(body?.sessionId);
+    const campaign = normalizeText(body?.utmCampaign || body?.campaign);
+    const utmSource = normalizeText(body?.utmSource);
+    const utmMedium = normalizeText(body?.utmMedium);
+    const utmTerm = normalizeText(body?.utmTerm);
+    const notes = normalizeText(body?.notes).slice(0, 5000);
+    const leadStatus = normalizeLeadStatus(body?.leadStatus, "new");
+    const leadQuality = normalizeLeadQuality(body?.leadQuality, "warm");
+    const assignedUserIdInput = normalizeText(body?.assignedUserId || body?.assignedSalesUserId);
+
+    if (!name) {
+      return NextResponse.json({ success: false, message: "Name is required." }, { status: 400 });
+    }
+
+    if (!mobile) {
+      return NextResponse.json(
+        { success: false, message: "Valid mobile number is required." },
+        { status: 400 },
+      );
+    }
+
+    if (!isValidEmail(email)) {
+      return NextResponse.json(
+        { success: false, message: "Please enter a valid email address." },
+        { status: 400 },
+      );
+    }
+
+    if (manualLeadSource === "whatsapp_manual" && !rfid) {
+      return NextResponse.json(
+        { success: false, message: "RFID is required for manual WhatsApp leads." },
+        { status: 400 },
+      );
+    }
+
+    await connectToDatabase();
+    const [assignableUsers, crmConfig] = await Promise.all([getCrmAssignableUsers(), getCrmConfig()]);
+
+    const canReassign = canManageCrmAssignments(auth?.admin?.role) || auth?.admin?.isSuperAdmin;
+    const selectedAssignee = canReassign
+      ? assignableUsers.find((item) => item.id === assignedUserIdInput) ||
+        assignableUsers.find((item) => item.id === auth.admin.id) ||
+        assignableUsers[0] ||
+        null
+      : assignableUsers.find((item) => item.id === auth.admin.id) || assignableUsers[0] || null;
+
+    const resolvedLeadStatus =
+      isAllowedStatus(leadStatus, crmConfig) ? leadStatus : crmConfig?.defaults?.status || "new";
+    const resolvedLeadQuality =
+      isAllowedQuality(leadQuality, crmConfig)
+        ? leadQuality
+        : crmConfig?.defaults?.quality || "warm";
+    const source = manualLeadSource === "whatsapp_manual" ? "whatsapp" : "manual";
+
+    const created = await createCrmLeadEntry({
+      source,
+      sourceRefId: `manual-${Date.now()}`,
+      rfid,
+      sessionId,
+      name,
+      mobile,
+      email,
+      pageUrl,
+      location: {
+        city,
+      },
+      attribution: {
+        utmSource,
+        utmMedium,
+        utmCampaign: campaign,
+        utmTerm,
+      },
+      assignedUserId: selectedAssignee?.id || "",
+      assignedUserName: selectedAssignee?.name || "",
+      assignedUserPhone: selectedAssignee?.phone || "",
+      requirement,
+      leadStatus: resolvedLeadStatus,
+      leadQuality: resolvedLeadQuality,
+      manualLeadSource,
+      metadata: {
+        createdByAdminId: auth.admin.id,
+        manualEntry: true,
+      },
+    });
+
+    const timeline = [
+      toTimelineItem({
+        actionType: "manual_lead",
+        title: "Manual Lead Added",
+        description: `Lead added manually by ${normalizeText(auth.admin.name)}.`,
+        metadata: {
+          manualLeadSource,
+        },
+        createdBy: auth.admin.id,
+      }),
+    ];
+
+    if (notes) {
+      timeline.push(
+        toTimelineItem({
+          actionType: "note",
+          title: "Lead Note",
+          description: notes,
+          createdBy: auth.admin.id,
+        }),
+      );
+    }
+
+    const updated = await CrmLead.findByIdAndUpdate(
+      created?._id,
+      {
+        $set: { notes },
+        $push: { timeline: { $each: timeline } },
+      },
+      { returnDocument: "after" },
+    ).lean();
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: "Manual lead created successfully.",
+        lead: formatCrmLeadPayload(updated),
+      },
+      { status: 201 },
+    );
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return NextResponse.json(
+        { success: false, message: "Invalid JSON payload." },
+        { status: 400 },
+      );
+    }
+
+    return handleDatabaseError(error, "Failed to create manual lead.");
+  }
+}

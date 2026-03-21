@@ -1,0 +1,32 @@
+[
+  {
+    "id": "hero",
+    "key": "business/laptopex/corporate/corporate-hero.webp",
+    "url": "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/corporate/corporate-hero.webp",
+    "bytes": 80294
+  },
+  {
+    "id": "meeting",
+    "key": "business/laptopex/corporate/corporate-meeting.webp",
+    "url": "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/corporate/corporate-meeting.webp",
+    "bytes": 62586
+  },
+  {
+    "id": "collaboration",
+    "key": "business/laptopex/corporate/corporate-collaboration.webp",
+    "url": "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/corporate/corporate-collaboration.webp",
+    "bytes": 105556
+  },
+  {
+    "id": "laptop-work",
+    "key": "business/laptopex/corporate/corporate-laptop-work.webp",
+    "url": "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/corporate/corporate-laptop-work.webp",
+    "bytes": 102662
+  },
+  {
+    "id": "presentation",
+    "key": "business/laptopex/corporate/corporate-presentation.webp",
+    "url": "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/corporate/corporate-presentation.webp",
+    "bytes": 41586
+  }
+]
