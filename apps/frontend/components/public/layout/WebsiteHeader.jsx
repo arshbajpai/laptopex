@@ -426,8 +426,8 @@ export default function WebsiteHeader() {
               <Image
                 src={logoUrl}
                 alt="LaptopEx"
-                width={180}
-                height={32}
+                width={272}
+                height={31}
                 unoptimized={logoUnoptimized}
                 priority
                 className="h-6 w-auto"
@@ -466,8 +466,8 @@ export default function WebsiteHeader() {
             <Image
               src={logoUrl}
               alt="LaptopEx"
-              width={180}
-              height={32}
+              width={272}
+              height={31}
               unoptimized={logoUnoptimized}
               priority
               className="h-6 w-auto"
@@ -560,25 +560,21 @@ export default function WebsiteHeader() {
         </div>
       </header>
 
+      {mobileOpen ? (
       <div
-        aria-hidden={!mobileOpen}
-        className={`fixed inset-0 z-50 bg-black/60 transition-opacity lg:hidden ${
-          mobileOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
-        }`}
+        className="fixed inset-0 z-50 bg-black/60 opacity-100 transition-opacity lg:hidden"
         onClick={closeMobileMenu}
       >
         <aside
-          className={`h-full w-[86%] max-w-[360px] border-r border-slate-700 bg-black p-5 text-white transition-transform duration-300 ${
-            mobileOpen ? "translate-x-0" : "-translate-x-full"
-          }`}
+          className="h-full w-[86%] max-w-[360px] translate-x-0 border-r border-slate-700 bg-black p-5 text-white transition-transform duration-300"
           onClick={(event) => event.stopPropagation()}
         >
           <div className="mb-4 flex items-center justify-between">
             <Image
               src={logoUrl}
               alt="LaptopEx"
-              width={180}
-              height={32}
+              width={272}
+              height={31}
               unoptimized={logoUnoptimized}
               className="h-6 w-auto"
             />
@@ -710,6 +706,7 @@ export default function WebsiteHeader() {
           </div>
         </aside>
       </div>
+      ) : null}
 
       <AuthModal
         open={authModalOpen}

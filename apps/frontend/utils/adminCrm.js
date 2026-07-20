@@ -3,7 +3,7 @@ import CrmLead from "@/models/CrmLead";
 import User from "@/models/User";
 import { CRM_LEAD_ASSIGNABLE_ROLE_IDS } from "@/config/user-access";
 
-export const CRM_LEAD_SOURCE_OPTIONS = ["form", "whatsapp", "order", "manual"];
+export const CRM_LEAD_SOURCE_OPTIONS = ["form", "whatsapp", "order", "phone_call", "walk_in", "manual"];
 export const CRM_FOLLOW_UP_TYPES = ["call", "whatsapp", "meeting", "demo", "other"];
 export const CRM_FOLLOW_UP_STATUSES = ["pending", "completed", "cancelled"];
 

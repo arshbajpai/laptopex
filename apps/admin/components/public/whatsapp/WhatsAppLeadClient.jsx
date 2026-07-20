@@ -162,10 +162,13 @@ export default function WhatsAppLeadClient() {
 
     async function fetchDynamicNumber() {
       try {
-        const response = await fetch("/api/get-whatsapp-number", {
+        const response = await fetch(
+          rfid ? `/api/get-whatsapp-number?rfid=${encodeURIComponent(rfid)}` : "/api/get-whatsapp-number",
+          {
           method: "GET",
           cache: "no-store",
-        });
+          },
+        );
         const data = await response.json().catch(() => ({}));
         if (!response.ok || cancelled) {
           return;

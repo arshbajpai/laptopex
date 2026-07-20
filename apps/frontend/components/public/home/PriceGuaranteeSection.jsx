@@ -1,3 +1,4 @@
+import Image from "next/image";
 import FaIcon from "@/components/shared/FaIcon";
 
 export default function PriceGuaranteeSection() {
@@ -25,7 +26,7 @@ export default function PriceGuaranteeSection() {
                 Chat Now
               </a>
               <a
-                href="#"
+                href="#enquire"
                 data-laptopex-enquiry-trigger="1"
                 className="inline-flex h-10 items-center justify-center rounded-md border border-[#333333] bg-[#333333] px-[18px] text-[15px] font-bold text-white transition hover:bg-[#222222]"
               >
@@ -40,9 +41,12 @@ export default function PriceGuaranteeSection() {
           </div>
 
           <div className="min-w-[220px] p-[10px] text-center">
-            <img
+            <Image
               src="/images/home/lowest-price-transparant.webp"
               alt="Lowest price guarantee"
+              width={300}
+              height={300}
+              sizes="(max-width: 768px) 200px, 300px"
               className="h-[200px] w-[200px] object-contain md:h-[300px] md:w-[300px]"
               loading="lazy"
             />

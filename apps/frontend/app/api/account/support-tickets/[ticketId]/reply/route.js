@@ -6,9 +6,10 @@ import { getCustomerFromRequest } from "@/utils/customerAuth";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
 import {
+  getAutoTicketStatusForCustomerReply,
   getSupportSettings,
+  isClosedTicketStatus,
   normalizeEmail,
-  normalizeStatus,
   normalizeText,
   sanitizeMessage,
   serializeSupportTicket,
@@ -73,30 +74,28 @@ export async function POST(request, { params }) {
       return NextResponse.json({ success: false, message: "Ticket not found." }, { status: 404 });
     }
 
-    const currentStatus = normalizeStatus(ticket.status);
-    if ((currentStatus === "closed" || currentStatus === "resolved") && !supportSettings.customerCanReopen) {
+    const currentStatus = normalizeText(ticket.status).toLowerCase();
+    if (isClosedTicketStatus(currentStatus)) {
       return NextResponse.json(
-        { success: false, message: "This ticket is closed. Please create a new ticket." },
+        { success: false, message: "This ticket is closed and cannot be reopened." },
         { status: 400 },
       );
     }
+    const nextStatus = getAutoTicketStatusForCustomerReply(currentStatus);
 
     ticket.replies.push({
+      conversationType: "client",
       authorType: "customer",
       authorName: customerName,
       authorEmail: customerEmail,
       message,
+      ticketStatus: nextStatus,
       source: "website",
       ipAddress,
     });
-
-    if (currentStatus === "closed" || currentStatus === "resolved") {
-      ticket.status = "open";
-      ticket.closedAt = null;
-      ticket.resolvedAt = null;
-    } else if (currentStatus === "pending_customer") {
-      ticket.status = "open";
-    }
+    ticket.status = nextStatus;
+    ticket.closedAt = null;
+    ticket.resolvedAt = null;
 
     const now = new Date();
     ticket.lastReplyAt = now;

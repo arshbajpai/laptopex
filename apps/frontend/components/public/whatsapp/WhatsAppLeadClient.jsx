@@ -162,10 +162,13 @@ export default function WhatsAppLeadClient() {
 
     async function fetchDynamicNumber() {
       try {
-        const response = await fetch("/api/get-whatsapp-number", {
+        const response = await fetch(
+          rfid ? `/api/get-whatsapp-number?rfid=${encodeURIComponent(rfid)}` : "/api/get-whatsapp-number",
+          {
           method: "GET",
           cache: "no-store",
-        });
+          },
+        );
         const data = await response.json().catch(() => ({}));
         if (!response.ok || cancelled) {
           return;
@@ -246,7 +249,13 @@ export default function WhatsAppLeadClient() {
         // Ignore and use fallback.
       }
 
-      window.location.assign(buildWhatsAppUrl(templateHref, phone, { rfid, assignedUserName }));
+      if (typeof window.dataLayer !== "undefined") {
+        window.dataLayer.push({ event: "whatsapp_chat" });
+      }
+
+      setTimeout(() => {
+        window.location.assign(buildWhatsAppUrl(templateHref, phone, { rfid, assignedUserName }));
+      }, 100);
     }
 
     document.addEventListener("click", onDocumentClick);

@@ -10,6 +10,7 @@ import {
   DEFAULT_TRENDING_SEARCHES,
 } from "@/config/search-defaults";
 import { replaceLocalhostUrlsInText, resolveImageAssetUrl } from "@/utils/assetUrl";
+import { resolveProductCardPricing } from "@/utils/productCardPricing";
 
 export const dynamic = "force-dynamic";
 
@@ -420,7 +421,7 @@ export async function GET(request) {
         .skip(skip)
         .limit(productLimit)
         .select(
-          "_id title slug brand basePrice comparePrice images attributes filterAttributeIndex productAttributes",
+          "_id title slug brand basePrice comparePrice variations.price variations.comparePrice variations.stock variations.stockStatus images attributes filterAttributeIndex productAttributes",
         )
         .lean(),
       Product.countDocuments(productFilter),
@@ -584,7 +585,10 @@ export async function GET(request) {
         priceMin,
         priceMax,
       },
-      products,
+      products: products.map((product) => ({
+        ...product,
+        ...resolveProductCardPricing(product),
+      })),
       blogs,
       guides,
       counts: {

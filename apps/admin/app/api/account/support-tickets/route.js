@@ -18,6 +18,7 @@ import {
   serializeSupportTicket,
 } from "@/utils/supportTicket";
 import { sendSupportTicketCreatedEmails } from "@/utils/supportTicketEmail";
+import { normalizePincode } from "@/utils/checkoutRules";
 
 export const dynamic = "force-dynamic";
 
@@ -53,9 +54,19 @@ async function pickSupportAssigneeIfEnabled(supportSettings) {
   }
 
   const assignee = await User.findOne({
-    role: { $in: [ROLE_IDS.sales, ROLE_IDS.manager, ROLE_IDS.marketingManager, ROLE_IDS.superAdmin] },
     status: "active",
     isActive: true,
+    $or: [
+      { roleId: ROLE_IDS.operation },
+      { accessRoleId: ROLE_IDS.operation },
+      { role: ROLE_IDS.operation },
+      { roleId: ROLE_IDS.superAdmin },
+      { accessRoleId: ROLE_IDS.superAdmin },
+      { role: ROLE_IDS.superAdmin },
+      { roleId: ROLE_IDS.legacyAdmin },
+      { accessRoleId: ROLE_IDS.legacyAdmin },
+      { role: ROLE_IDS.legacyAdmin },
+    ],
   })
     .select("_id name email mobileNumber whatsappNumber phone")
     .sort({ updatedAt: 1 })
@@ -153,6 +164,10 @@ export async function POST(request) {
     const body = await request.json().catch(() => ({}));
     const subject = normalizeText(body?.subject).slice(0, 220);
     const description = sanitizeMessage(body?.description, 5000);
+    const city = normalizeText(body?.city).slice(0, 120);
+    const state = normalizeText(body?.state).slice(0, 120);
+    const pincode = normalizePincode(body?.pincode);
+    const address = normalizeText(body?.address).slice(0, 500);
     const orderNumber = normalizeText(body?.orderNumber).toUpperCase().slice(0, 80);
     const supportSettings = await getSupportSettings();
 
@@ -169,6 +184,18 @@ export async function POST(request) {
 
     if (!description) {
       return NextResponse.json({ success: false, message: "Description is required." }, { status: 400 });
+    }
+    if (!city) {
+      return NextResponse.json({ success: false, message: "City is required." }, { status: 400 });
+    }
+    if (!state) {
+      return NextResponse.json({ success: false, message: "State is required." }, { status: 400 });
+    }
+    if (!pincode) {
+      return NextResponse.json({ success: false, message: "Valid 6 digit pincode is required." }, { status: 400 });
+    }
+    if (!address) {
+      return NextResponse.json({ success: false, message: "Address is required." }, { status: 400 });
     }
 
     const issueCategory = normalizeIssueCategory(body?.issueCategory, supportSettings.issueCategories);
@@ -213,6 +240,10 @@ export async function POST(request) {
         email: customerEmail,
         mobile: customerPhone,
         company: "",
+        city,
+        state,
+        pincode,
+        address,
       },
       pageUrl: "/customer-dashboard",
       ipAddress,
@@ -222,10 +253,12 @@ export async function POST(request) {
       assignedUserPhone: assignee.assignedUserPhone,
       replies: [
         {
+          conversationType: "client",
           authorType: "customer",
           authorName: customerName,
           authorEmail: customerEmail,
           message: description,
+          ticketStatus: "new",
           source: "website",
           ipAddress,
         },

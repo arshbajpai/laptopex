@@ -103,6 +103,7 @@ export function parseUtmFromUrl(value) {
       utmCampaign: normalizeUtmValue(params.get("utm_campaign")),
       utmTerm: normalizeUtmValue(params.get("utm_term")),
       utmContent: normalizeUtmValue(params.get("utm_content")),
+      gclid: normalizeText(params.get("gclid")).slice(0, 200),
     };
   } catch {
     return {};
@@ -360,6 +361,7 @@ export function normalizeAttributionPayload(raw = {}, fallbackPageUrl = "") {
   const utmContent = normalizeUtmValue(
     raw?.utmContent || raw?.utm_content || fromUrl.utmContent,
   ).slice(0, 160);
+  const gclid = normalizeText(raw?.gclid || fromUrl.gclid).slice(0, 200);
 
   const classified = classifyTrafficSource({
     utmSource,
@@ -385,6 +387,7 @@ export function normalizeAttributionPayload(raw = {}, fallbackPageUrl = "") {
     utmCampaign,
     utmTerm,
     utmContent,
+    gclid,
   };
 }
 

@@ -6,6 +6,7 @@ let excludedIpCache = new Set();
 let excludedIpCacheExpiresAt = 0;
 
 const EXCLUDED_IP_CACHE_TTL_MS = 60_000;
+const REDUNDANT_METADATA_KEYS = new Set(["ipAddress", "userAgent", "visitor", "location"]);
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -136,67 +137,39 @@ function normalizeEventDoc(event = {}) {
   };
 }
 
-function buildSessionUpdate(eventDoc) {
-  const update = {
-    $setOnInsert: {
-      sessionId: eventDoc.sessionId,
-      firstSeenAt: eventDoc.eventAt,
-      landingPageUrl: eventDoc.pageUrl || eventDoc.pagePath,
-      firstPageUrl: eventDoc.pageUrl || eventDoc.pagePath,
-    },
-    $set: {
-      lastSeenAt: eventDoc.eventAt,
-      lastPageUrl: eventDoc.pageUrl || eventDoc.pagePath,
-      pagePath: eventDoc.pagePath,
-      attribution: eventDoc.attribution,
-      location: eventDoc.location,
-      visitor: eventDoc.visitor,
-    },
-  };
-  if (eventDoc.rfid) {
-    update.$set.rfid = eventDoc.rfid;
+function sanitizeEventMetadataForStorage(metadata = {}) {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
+    return {};
   }
 
-  if (eventDoc.eventType === "page_view") {
-    update.$inc = {
-      ...(update.$inc || {}),
-      "metrics.pageViews": 1,
-    };
-  }
-  if (eventDoc.durationMs > 0) {
-    update.$inc = {
-      ...(update.$inc || {}),
-      "metrics.totalTimeMs": eventDoc.durationMs,
-    };
-  }
-  if (eventDoc.scrollDepth > 0) {
-    update.$max = {
-      ...(update.$max || {}),
-      "metrics.maxScrollDepth": eventDoc.scrollDepth,
-    };
-  }
+  const output = {};
+  Object.entries(metadata)
+    .slice(0, 25)
+    .forEach(([key, value]) => {
+      const normalizedKey = normalizeText(key);
+      if (!normalizedKey || REDUNDANT_METADATA_KEYS.has(normalizedKey)) {
+        return;
+      }
+      output[normalizedKey] = value;
+    });
 
-  return update;
+  return output;
 }
 
 async function writeEventDoc(db, eventDoc) {
-  const existingSession = await db
-    .collection("visitorsessions")
-    .findOne({ sessionId: eventDoc.sessionId }, { projection: { _id: 0, rfid: 1 } });
-  const resolvedRfid = normalizeText(eventDoc.rfid || existingSession?.rfid).toUpperCase();
+  if (eventDoc.eventType !== "landing_page_view") {
+    return;
+  }
+
+  const resolvedRfid = normalizeText(eventDoc.rfid).toUpperCase();
   const normalizedDoc = {
     ...eventDoc,
     rfid: resolvedRfid,
   };
 
-  await db.collection("visitorsessions").updateOne(
-    { sessionId: normalizedDoc.sessionId },
-    buildSessionUpdate(normalizedDoc),
-    { upsert: true },
-  );
-
   await db.collection("visitorevents").insertOne({
     ...normalizedDoc,
+    metadata: sanitizeEventMetadataForStorage(normalizedDoc.metadata),
     createdAt: new Date(),
     updatedAt: new Date(),
   });

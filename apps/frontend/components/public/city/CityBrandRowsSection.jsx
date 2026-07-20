@@ -5,6 +5,20 @@ import {
   CityInlineEditableText,
 } from "@/components/public/city/inline/CityInlineEditors";
 
+function getBrandImageSize(src) {
+  const value = String(src || "").toLowerCase();
+  if (value.includes("dell-1-600x600")) {
+    return { width: 600, height: 600 };
+  }
+  if (value.includes("hp-1-300x300")) {
+    return { width: 300, height: 300 };
+  }
+  if (value.includes("lenovo")) {
+    return { width: 300, height: 300 };
+  }
+  return { width: 300, height: 300 };
+}
+
 export default function CityBrandRowsSection({
   heading,
   introText,
@@ -45,60 +59,67 @@ export default function CityBrandRowsSection({
         />
 
         <div className="mt-8">
-          {rows.map((row, index) => (
-            <article
-              key={`${row.title}-${index}`}
-              className={`border-b border-[#dddddd] py-7 ${
-                index === 0 ? "border-t border-[#dddddd]" : ""
-              }`}
-            >
-              <div
-                className={`flex flex-col items-center gap-6 md:items-start ${
-                  index % 2 === 1 ? "md:flex-row-reverse" : "md:flex-row"
+          {rows.map((row, index) => {
+            const imageSize = getBrandImageSize(row.image);
+            return (
+              <article
+                key={`${row.title}-${index}`}
+                className={`border-b border-[#dddddd] py-7 ${
+                  index === 0 ? "border-t border-[#dddddd]" : ""
                 }`}
               >
-                <div className="flex w-full justify-center md:w-[240px] md:flex-shrink-0">
-                  <Link href={row.href} title={row.title}>
-                    <CityInlineEditableImage
-                      src={row.image}
-                      alt={row.title}
-                      className="h-[150px] w-[150px] object-contain"
-                      cityPageId={inlineEdit?.cityPageId}
-                      enabled={inlineEnabled}
-                      path={`brandRows.${index}.image`}
-                      modalTitle={`Edit brand row #${index + 1} image`}
-                    />
-                  </Link>
-                </div>
-
-                <div className="w-full text-center md:text-left">
-                  <div className="text-[24px] font-bold leading-tight text-black md:text-[28px]">
-                    <Link href={row.href} className="hover:text-[#ff9800]">
-                      <CityInlineEditableText
-                        as="span"
-                        value={row.title}
+                <div
+                  className={`flex flex-col items-center gap-6 md:items-start ${
+                    index % 2 === 1 ? "md:flex-row-reverse" : "md:flex-row"
+                  }`}
+                >
+                  <div className="flex w-full justify-center md:w-[240px] md:flex-shrink-0">
+                    <Link href={row.href} title={row.title}>
+                      <CityInlineEditableImage
+                        src={row.image}
+                        alt={row.title}
+                        width={imageSize.width}
+                        height={imageSize.height}
+                        sizes="150px"
+                        optimizeImage
+                        className="h-[150px] w-[150px] object-contain"
                         cityPageId={inlineEdit?.cityPageId}
                         enabled={inlineEnabled}
-                        path={`brandRows.${index}.title`}
-                        modalTitle={`Edit brand row #${index + 1} title`}
-                        modalMultiline={false}
+                        path={`brandRows.${index}.image`}
+                        modalTitle={`Edit brand row #${index + 1} image`}
                       />
                     </Link>
                   </div>
-                  <CityInlineEditableText
-                    as="p"
-                    value={row.description}
-                    className="mt-3 text-[16px] leading-[1.75] text-[#555]"
-                    cityPageId={inlineEdit?.cityPageId}
-                    enabled={inlineEnabled}
-                    path={`brandRows.${index}.description`}
-                    modalTitle={`Edit brand row #${index + 1} description`}
-                    modalRows={6}
-                  />
+
+                  <div className="w-full text-center md:text-left">
+                    <div className="text-[24px] font-bold leading-tight text-black md:text-[28px]">
+                      <Link href={row.href} className="hover:text-[#ff9800]">
+                        <CityInlineEditableText
+                          as="span"
+                          value={row.title}
+                          cityPageId={inlineEdit?.cityPageId}
+                          enabled={inlineEnabled}
+                          path={`brandRows.${index}.title`}
+                          modalTitle={`Edit brand row #${index + 1} title`}
+                          modalMultiline={false}
+                        />
+                      </Link>
+                    </div>
+                    <CityInlineEditableText
+                      as="p"
+                      value={row.description}
+                      className="mt-3 text-[16px] leading-[1.75] text-[#555]"
+                      cityPageId={inlineEdit?.cityPageId}
+                      enabled={inlineEnabled}
+                      path={`brandRows.${index}.description`}
+                      modalTitle={`Edit brand row #${index + 1} description`}
+                      modalRows={6}
+                    />
+                  </div>
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       </div>
     </section>

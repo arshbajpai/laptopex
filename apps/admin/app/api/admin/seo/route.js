@@ -17,6 +17,32 @@ function normalizeRobotsContent(value) {
   return { value: value.replace(/\r\n/g, "\n") };
 }
 
+function normalizeOptionalRecaptchaSecret(value) {
+  if (typeof value !== "string") {
+    return { provided: false, value: "" };
+  }
+
+  const normalized = value.trim();
+  if (!normalized) {
+    return { provided: false, value: "" };
+  }
+
+  if (!/^[A-Za-z0-9_-]{20,200}$/.test(normalized)) {
+    return { error: "reCAPTCHA secret key format is invalid." };
+  }
+
+  return { provided: true, value: normalized };
+}
+
+function buildSeoSettingsResponse(settings) {
+  return {
+    ...normalizeSeoSettingsForResponse(settings),
+    recaptcha: {
+      secretConfigured: Boolean(settings?.recaptchaSecretKey),
+    },
+  };
+}
+
 export async function GET(request) {
   const auth = await authorizeAdminRequest(request);
   if (auth.error) {
@@ -32,11 +58,14 @@ export async function GET(request) {
   try {
     await connectToDatabase();
 
-    const settings = await SeoSettings.findOne({}).sort({ updatedAt: -1 }).lean();
+    const settings = await SeoSettings.findOne({})
+      .sort({ updatedAt: -1 })
+      .select("+recaptchaSecretKey")
+      .lean();
 
     return NextResponse.json({
       success: true,
-      settings: normalizeSeoSettingsForResponse(settings),
+      settings: buildSeoSettingsResponse(settings),
     });
   } catch {
     return NextResponse.json(
@@ -61,6 +90,7 @@ export async function PUT(request) {
   try {
     const body = await request.json();
     const robotsContentResult = normalizeRobotsContent(body?.robotsContent);
+    const recaptchaSecretResult = normalizeOptionalRecaptchaSecret(body?.recaptchaSecretKey);
 
     if (robotsContentResult.error) {
       return NextResponse.json(
@@ -68,10 +98,19 @@ export async function PUT(request) {
         { status: 400 },
       );
     }
+    if (recaptchaSecretResult.error) {
+      return NextResponse.json(
+        { success: false, message: recaptchaSecretResult.error },
+        { status: 400 },
+      );
+    }
 
     await connectToDatabase();
 
-    const existingSettings = await SeoSettings.findOne({}).sort({ updatedAt: -1 }).lean();
+    const existingSettings = await SeoSettings.findOne({})
+      .sort({ updatedAt: -1 })
+      .select("+recaptchaSecretKey")
+      .lean();
     const nextIntegrations = normalizeSeoIntegrations({
       ...(existingSettings?.integrations && typeof existingSettings.integrations === "object"
         ? existingSettings.integrations
@@ -83,22 +122,29 @@ export async function PUT(request) {
       ...(body?.defaults && typeof body.defaults === "object" ? body.defaults : {}),
     });
 
+    const updateFields = {
+      robotsContent: robotsContentResult.value,
+      ...nextDefaults,
+      integrations: nextIntegrations,
+    };
+    if (recaptchaSecretResult.provided) {
+      updateFields.recaptchaSecretKey = recaptchaSecretResult.value;
+    }
+
     const settings = await SeoSettings.findOneAndUpdate(
       {},
       {
-        $set: {
-          robotsContent: robotsContentResult.value,
-          ...nextDefaults,
-          integrations: nextIntegrations,
-        },
+        $set: updateFields,
       },
       { returnDocument: "after", upsert: true, setDefaultsOnInsert: true },
-    ).lean();
+    )
+      .select("+recaptchaSecretKey")
+      .lean();
 
     return NextResponse.json({
       success: true,
       message: "SEO settings updated successfully.",
-      settings: normalizeSeoSettingsForResponse(settings),
+      settings: buildSeoSettingsResponse(settings),
     });
   } catch (error) {
     if (error instanceof SyntaxError) {

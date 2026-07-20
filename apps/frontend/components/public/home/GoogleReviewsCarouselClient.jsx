@@ -87,6 +87,8 @@ export default function GoogleReviewsCarouselClient({
                   <img
                     src={review.imageUrl}
                     alt={`${review.name} profile`}
+                    width={56}
+                    height={56}
                     className="h-14 w-14 rounded-full object-cover"
                     loading="lazy"
                   />
@@ -103,6 +105,8 @@ export default function GoogleReviewsCarouselClient({
               <img
                 src="https://cdn.trustindex.io/assets/platform/Google/icon.svg"
                 alt="Google"
+                width={28}
+                height={28}
                 className="h-7 w-7 object-contain"
                 loading="lazy"
               />
@@ -128,9 +132,10 @@ export default function GoogleReviewsCarouselClient({
               href={writeReviewUrl}
               target="_blank"
               rel="noreferrer"
+              aria-label={`Read full Google review by ${review.name || "customer"}`}
               className="mt-5 inline-flex text-[16px] text-[#777777] transition hover:text-[#333333]"
             >
-              Read more
+              Read full review
             </a>
           </article>
         ))}

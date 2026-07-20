@@ -136,6 +136,9 @@ export function trackWebsiteEvent(eventType, payload = {}) {
   if (typeof window === "undefined") {
     return;
   }
+  if (normalizeText(eventType).toLowerCase() !== "landing_page_view") {
+    return;
+  }
   const event = buildEventPayload(eventType, payload);
   state.queue.push(event);
 

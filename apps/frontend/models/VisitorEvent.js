@@ -14,6 +14,7 @@ const EVENT_TYPES = [
   "buy_click",
   "video_call_click",
   "whatsapp_click",
+  "call_click",
   "form_submit",
   "order_created",
   "sales_qualified",
@@ -38,6 +39,7 @@ const visitorAttributionSchema = new mongoose.Schema(
     utmCampaign: { type: String, trim: true, default: "" },
     utmTerm: { type: String, trim: true, default: "" },
     utmContent: { type: String, trim: true, default: "" },
+    gclid: { type: String, trim: true, default: "" },
   },
   { _id: false, strict: true },
 );
@@ -93,6 +95,8 @@ const visitorEventSchema = new mongoose.Schema(
 );
 
 visitorEventSchema.index({ eventType: 1, eventAt: -1 });
+visitorEventSchema.index({ rfid: 1, eventType: 1, eventAt: -1 });
+visitorEventSchema.index({ eventType: 1, "metadata.whatsappCountable": 1, eventAt: -1 });
 visitorEventSchema.index({ pagePath: 1, eventAt: -1 });
 visitorEventSchema.index({ "metadata.productSlug": 1, eventAt: -1 });
 visitorEventSchema.index({ "metadata.categorySlug": 1, eventAt: -1 });

@@ -23,6 +23,7 @@ import { SUPPORT_TICKET_STATUS } from "@/models/SupportTicket";
 import { ROLE_IDS } from "@/config/user-access";
 import { sendSupportTicketCreatedEmails } from "@/utils/supportTicketEmail";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
+import { normalizePincode } from "@/utils/checkoutRules";
 
 const ALLOWED_STATUS_IN_PUBLIC_TRACK = new Set(SUPPORT_TICKET_STATUS);
 const SUPPORT_UPLOAD_FOLDER = "support/tickets";
@@ -119,9 +120,19 @@ async function pickSupportAssigneeIfEnabled(supportSettings) {
   }
 
   const assignee = await User.findOne({
-    role: { $in: [ROLE_IDS.sales, ROLE_IDS.manager, ROLE_IDS.marketingManager, ROLE_IDS.superAdmin] },
     status: "active",
     isActive: true,
+    $or: [
+      { roleId: ROLE_IDS.operation },
+      { accessRoleId: ROLE_IDS.operation },
+      { role: ROLE_IDS.operation },
+      { roleId: ROLE_IDS.superAdmin },
+      { accessRoleId: ROLE_IDS.superAdmin },
+      { role: ROLE_IDS.superAdmin },
+      { roleId: ROLE_IDS.legacyAdmin },
+      { accessRoleId: ROLE_IDS.legacyAdmin },
+      { role: ROLE_IDS.legacyAdmin },
+    ],
   })
     .select("_id name email mobileNumber whatsappNumber phone")
     .sort({ updatedAt: 1 })
@@ -212,6 +223,10 @@ export async function POST(request) {
     const email = normalizeEmail(formData.get("email"));
     const mobile = normalizeText(formData.get("mobile")).slice(0, 40);
     const company = normalizeText(formData.get("company")).slice(0, 160);
+    const city = normalizeText(formData.get("city")).slice(0, 120);
+    const state = normalizeText(formData.get("state")).slice(0, 120);
+    const pincode = normalizePincode(formData.get("pincode"));
+    const address = normalizeText(formData.get("address")).slice(0, 500);
     const subject = normalizeText(formData.get("subject")).slice(0, 220);
     const description = sanitizeMessage(formData.get("description"), 5000);
     const issueCategory = normalizeIssueCategory(formData.get("issueCategory"), supportSettings.issueCategories);
@@ -259,6 +274,18 @@ export async function POST(request) {
         { status: 400 },
       );
     }
+    if (!city) {
+      return NextResponse.json({ success: false, message: "City is required." }, { status: 400 });
+    }
+    if (!state) {
+      return NextResponse.json({ success: false, message: "State is required." }, { status: 400 });
+    }
+    if (!pincode) {
+      return NextResponse.json({ success: false, message: "Valid 6 digit pincode is required." }, { status: 400 });
+    }
+    if (!address) {
+      return NextResponse.json({ success: false, message: "Address is required." }, { status: 400 });
+    }
     if (!subject) {
       return NextResponse.json({ success: false, message: "Subject is required." }, { status: 400 });
     }
@@ -287,6 +314,10 @@ export async function POST(request) {
         email,
         mobile,
         company,
+        city,
+        state,
+        pincode,
+        address,
       },
       rfid,
       pageUrl,
@@ -298,10 +329,12 @@ export async function POST(request) {
       attachments,
       replies: [
         {
+          conversationType: "client",
           authorType: "customer",
           authorName: name,
           authorEmail: email,
           message: description,
+          ticketStatus: "new",
           attachments,
           source: "website",
           ipAddress,

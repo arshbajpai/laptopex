@@ -6,6 +6,7 @@ const RANGE_OPTIONS = [
   { value: "7d", label: "Last 7 Days" },
   { value: "30d", label: "Last 30 Days" },
   { value: "today", label: "Today" },
+  { value: "custom", label: "Custom Date" },
 ];
 
 function normalizeText(value) {
@@ -47,6 +48,8 @@ function SimpleBarRows({ rows = [], labelKey = "label", valueKey = "count" }) {
 
 export default function AdminCrmReportsPage() {
   const [range, setRange] = useState("30d");
+  const [customDateFrom, setCustomDateFrom] = useState("");
+  const [customDateTo, setCustomDateTo] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [data, setData] = useState(null);
@@ -56,8 +59,25 @@ export default function AdminCrmReportsPage() {
     async function load() {
       setLoading(true);
       setError("");
+      if (range === "custom" && (!customDateFrom || !customDateTo)) {
+        setLoading(false);
+        return;
+      }
+      if (range === "custom" && customDateFrom > customDateTo) {
+        setError("From date cannot be after To date.");
+        setLoading(false);
+        return;
+      }
       try {
-        const response = await fetch(`/api/admin/crm/reports?range=${encodeURIComponent(range)}`, {
+        const query = new URLSearchParams();
+        if (range === "custom") {
+          query.set("dateFrom", customDateFrom);
+          query.set("dateTo", customDateTo);
+        } else {
+          query.set("range", range);
+        }
+
+        const response = await fetch(`/api/admin/crm/reports?${query.toString()}`, {
           method: "GET",
           cache: "no-store",
         });
@@ -86,7 +106,7 @@ export default function AdminCrmReportsPage() {
     return () => {
       ignore = true;
     };
-  }, [range]);
+  }, [range, customDateFrom, customDateTo]);
 
   const leadSourceRows = useMemo(
     () =>
@@ -103,24 +123,50 @@ export default function AdminCrmReportsPage() {
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">CRM Reports</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Analyze campaign, location, lead source and sales conversion performance.
+            Analyze lead source and sales qualified performance.
           </p>
         </div>
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
-          {RANGE_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => setRange(option.value)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                option.value === range
-                  ? "bg-slate-900 text-white"
-                  : "text-slate-700 hover:bg-slate-100"
-              }`}
-            >
-              {option.label}
-            </button>
-          ))}
+        <div className="space-y-2">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
+            {RANGE_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setRange(option.value)}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                  option.value === range
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          {range === "custom" ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2 shadow-sm">
+              <label className="text-xs font-medium text-slate-600" htmlFor="crm-reports-from-date">
+                From
+              </label>
+              <input
+                id="crm-reports-from-date"
+                type="date"
+                value={customDateFrom}
+                onChange={(event) => setCustomDateFrom(event.target.value)}
+                className="rounded-md border border-slate-300 px-2 py-1.5 text-xs text-slate-700 outline-none focus:border-slate-500"
+              />
+              <label className="text-xs font-medium text-slate-600" htmlFor="crm-reports-to-date">
+                To
+              </label>
+              <input
+                id="crm-reports-to-date"
+                type="date"
+                value={customDateTo}
+                onChange={(event) => setCustomDateTo(event.target.value)}
+                className="rounded-md border border-slate-300 px-2 py-1.5 text-xs text-slate-700 outline-none focus:border-slate-500"
+              />
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -140,70 +186,6 @@ export default function AdminCrmReportsPage() {
               </div>
             </section>
             <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-2">
-              <h2 className="text-sm font-semibold text-slate-900">Campaign Performance</h2>
-              {Array.isArray(data?.campaignPerformance) && data.campaignPerformance.length > 0 ? (
-                <div className="mt-3 overflow-x-auto">
-                  <table className="min-w-full divide-y divide-slate-200 text-sm">
-                    <thead className="bg-slate-50">
-                      <tr>
-                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Campaign</th>
-                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Visitors</th>
-                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Leads</th>
-                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Conversions</th>
-                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Conversion %</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {data.campaignPerformance.map((row) => (
-                        <tr key={row.campaign}>
-                          <td className="px-3 py-2">{row.campaign}</td>
-                          <td className="px-3 py-2">{row.visitors}</td>
-                          <td className="px-3 py-2">{row.leads}</td>
-                          <td className="px-3 py-2">{row.conversions}</td>
-                          <td className="px-3 py-2 font-semibold">{formatPercent(row.conversionRate)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="mt-3 text-sm text-slate-500">No campaign data found.</p>
-              )}
-            </section>
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-              <h2 className="text-sm font-semibold text-slate-900">Location Performance</h2>
-              {Array.isArray(data?.locationPerformance) && data.locationPerformance.length > 0 ? (
-                <div className="mt-3 overflow-x-auto">
-                  <table className="min-w-full divide-y divide-slate-200 text-sm">
-                    <thead className="bg-slate-50">
-                      <tr>
-                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">City</th>
-                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Visitors</th>
-                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Leads</th>
-                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Orders</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {data.locationPerformance.map((row) => (
-                        <tr key={row.city}>
-                          <td className="px-3 py-2">{row.city}</td>
-                          <td className="px-3 py-2">{row.visitors}</td>
-                          <td className="px-3 py-2">{row.leads}</td>
-                          <td className="px-3 py-2">{row.orders}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="mt-3 text-sm text-slate-500">No location data found.</p>
-              )}
-            </section>
-
-            <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
               <h2 className="text-sm font-semibold text-slate-900">Sales Performance</h2>
               {Array.isArray(data?.salesPerformance) && data.salesPerformance.length > 0 ? (
                 <div className="mt-3 overflow-x-auto">
@@ -213,8 +195,12 @@ export default function AdminCrmReportsPage() {
                         <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Sales Person</th>
                         <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Assigned</th>
                         <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Contacted</th>
-                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Converted</th>
-                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Conversion %</th>
+                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
+                          Sales Qualified
+                        </th>
+                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
+                          Qualification %
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -223,7 +209,7 @@ export default function AdminCrmReportsPage() {
                           <td className="px-3 py-2">{row.salesPerson}</td>
                           <td className="px-3 py-2">{row.leadsAssigned}</td>
                           <td className="px-3 py-2">{row.leadsContacted}</td>
-                          <td className="px-3 py-2">{row.leadsConverted}</td>
+                          <td className="px-3 py-2">{row.salesQualified}</td>
                           <td className="px-3 py-2 font-semibold">{formatPercent(row.conversionRate)}</td>
                         </tr>
                       ))}
@@ -235,34 +221,6 @@ export default function AdminCrmReportsPage() {
               )}
             </section>
           </div>
-
-          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="text-sm font-semibold text-slate-900">Daily Lead vs Conversion Trend</h2>
-            {Array.isArray(data?.timeline) && data.timeline.length > 0 ? (
-              <div className="mt-3 overflow-x-auto">
-                <table className="min-w-full divide-y divide-slate-200 text-sm">
-                  <thead className="bg-slate-50">
-                    <tr>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Date</th>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Leads</th>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Conversions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {data.timeline.map((row) => (
-                      <tr key={row.date}>
-                        <td className="px-3 py-2">{row.date}</td>
-                        <td className="px-3 py-2">{row.leads}</td>
-                        <td className="px-3 py-2">{row.conversions}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="mt-3 text-sm text-slate-500">No trend data found.</p>
-            )}
-          </section>
         </>
       )}
     </section>

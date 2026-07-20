@@ -11,30 +11,7 @@ const {
 const { classifyTrafficContext } = require("./traffic-classification.cjs");
 
 const REQUIRED_ENV = ["TRACKING_SQS_QUEUE_URL", "TRACKING_DATABASE_URL"];
-const ALLOWED_EVENT_TYPES = new Set([
-  "pageview",
-  "page_exit",
-  "click",
-  "scroll",
-  "add_to_cart",
-  "buy_click",
-  "video_call_click",
-  "checkout",
-  "product_view",
-  "category_view",
-  "cart_view",
-  "checkout_view",
-  "form_submit",
-  "whatsapp_click",
-  "search_query",
-  "blog_read",
-  "city_page_view",
-  "landing_page_view",
-  "exit_page_view",
-  "session_start",
-  "order_created",
-  "sales_qualified",
-]);
+const ALLOWED_EVENT_TYPES = new Set(["landing_page_view"]);
 
 const queueUrl = String(process.env.TRACKING_SQS_QUEUE_URL || "").trim();
 const region = String(process.env.AWS_REGION || process.env.S3_REGION || "ap-south-1").trim();
@@ -286,7 +263,7 @@ async function run() {
       try {
         const payload = JSON.parse(message.Body || "{}");
         const normalized = normalizeEvent(payload);
-        if (!normalized) {
+        if (!normalized || normalized.eventType !== "landing_page_view") {
           invalidMessages.push(message);
           continue;
         }

@@ -38,6 +38,8 @@ export default async function ShopByBrandPriceSection() {
                 <img
                   src={item.image}
                   alt={item.alt}
+                  width={434}
+                  height={432}
                   className="h-[170px] w-auto object-contain"
                   loading="lazy"
                 />

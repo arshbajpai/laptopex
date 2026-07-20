@@ -7,6 +7,7 @@ import { config } from "@fortawesome/fontawesome-svg-core";
 import LeadCapturePopup from "@/components/public/popup/LeadCapturePopup";
 import FloatingLeadActions from "@/components/public/layout/FloatingLeadActions";
 import WhatsAppLeadClient from "@/components/public/whatsapp/WhatsAppLeadClient";
+import CallClickTrackingClient from "@/components/public/call/CallClickTrackingClient";
 import PublicTrackingClientShell from "@/components/public/layout/PublicTrackingClientShell";
 import DeferredClientMount from "@/components/public/layout/DeferredClientMount";
 import { PublicAdminEditProvider } from "@/components/public/admin/PublicAdminEditProvider";
@@ -185,8 +186,9 @@ export default async function RootLayout({
               dangerouslySetInnerHTML={{ __html: trackingBootstrapScript }}
             />
           ) : null}
+          <WhatsAppLeadClient />
+          <CallClickTrackingClient />
           <DeferredClientMount delayMs={1200}>
-            <WhatsAppLeadClient />
             <FloatingLeadActions />
           </DeferredClientMount>
           <LeadCapturePopup />

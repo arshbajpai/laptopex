@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+
+const PURCHASE_TRACKED_STORAGE_PREFIX = "lapx_order_tracked_";
 
 export default function PhonePeReturnClient() {
   const searchParams = useSearchParams();
@@ -12,6 +14,8 @@ export default function PhonePeReturnClient() {
   const [error, setError] = useState("");
   const [status, setStatus] = useState("pending");
   const [orderNumber, setOrderNumber] = useState(fallbackOrderNumber);
+  const [totalAmount, setTotalAmount] = useState(0);
+  const purchaseTrackedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,6 +48,7 @@ export default function PhonePeReturnClient() {
           if (data.orderNumber) {
             setOrderNumber(data.orderNumber);
           }
+          setTotalAmount(Number(data.totalAmount) || 0);
         }
       } catch {
         if (!cancelled) {
@@ -64,6 +69,41 @@ export default function PhonePeReturnClient() {
   }, [merchantTransactionId]);
 
   const isPaid = status === "paid";
+
+  useEffect(() => {
+    if (!isPaid || purchaseTrackedRef.current) {
+      return;
+    }
+
+    const storageKey = merchantTransactionId
+      ? `${PURCHASE_TRACKED_STORAGE_PREFIX}${merchantTransactionId}`
+      : "";
+    const alreadyTrackedInSession =
+      storageKey && typeof window !== "undefined" && window.sessionStorage.getItem(storageKey) === "1";
+
+    // Ref covers duplicate effect runs within this mount; sessionStorage covers
+    // a real browser refresh of this page, which remounts the component and
+    // resets the ref.
+    purchaseTrackedRef.current = true;
+
+    if (alreadyTrackedInSession) {
+      return;
+    }
+
+    if (storageKey && typeof window !== "undefined") {
+      window.sessionStorage.setItem(storageKey, "1");
+    }
+
+    if (typeof window.dataLayer !== "undefined") {
+      window.dataLayer.push({
+        event: "order_placed",
+        transaction_id: orderNumber,
+        value: totalAmount,
+        currency: "INR",
+        payment_method: "phonepe",
+      });
+    }
+  }, [isPaid, orderNumber, totalAmount, merchantTransactionId]);
 
   return (
     <main className="mx-auto min-h-[60vh] w-full max-w-[920px] px-4 pb-12 pt-28">

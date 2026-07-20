@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import AdminPaginationControls from "@/components/admin/AdminPaginationControls";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -306,26 +307,13 @@ export default function AdminSeo404ErrorsPage() {
             >
               {processingId === "all" ? "Clearing..." : "Clear All"}
             </button>
-            <button
-              type="button"
-              onClick={() => changePage(Math.max(1, pagination.currentPage - 1))}
-              disabled={pagination.currentPage <= 1 || loading}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              onClick={() => changePage(pagination.currentPage + 1)}
-              disabled={
-                loading ||
-                pagination.totalPages === 0 ||
-                pagination.currentPage >= pagination.totalPages
-              }
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              Next
-            </button>
+            <AdminPaginationControls
+              currentPage={pagination.currentPage}
+              totalPages={pagination.totalPages}
+              disabled={loading}
+              size="xs"
+              onPageChange={changePage}
+            />
           </div>
         </div>
       </section>

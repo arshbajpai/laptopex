@@ -7,12 +7,10 @@ import { fetchFromApi } from "@/utils/serverApi";
 import { buildAbsoluteUrl, getSiteUrl, resolveCanonicalUrl } from "@/utils/seo";
 import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 import connectToDatabase from "@/lib/mongodb";
-import Product from "@/models/Product";
 import Settings from "@/models/Settings";
 import Review from "@/models/Review";
-import { getProductDetailCacheTag } from "@/utils/cacheTags";
 
-export const dynamic = "force-static";
+export const dynamic = "force-dynamic";
 
 const REFURBISHED_CONDITION_URL = "https://schema.org/RefurbishedCondition";
 const MEMORY_VARY_BY_URL = "https://schema.org/memory";
@@ -30,7 +28,7 @@ const FALLBACK_ORGANIZATION = {
 
 const getProductBySlug = cache(async (slug) => {
   const response = await fetchFromApi(`/api/products/${encodeURIComponent(slug)}`, {
-    next: { tags: [getProductDetailCacheTag(slug)] },
+    cache: "no-store",
   });
 
   if (!response?.success || !response?.product) {
@@ -42,25 +40,6 @@ const getProductBySlug = cache(async (slug) => {
     relatedProducts: Array.isArray(response.relatedProducts) ? response.relatedProducts : [],
   };
 });
-
-export async function generateStaticParams() {
-  try {
-    await connectToDatabase();
-
-    const products = await Product.find({
-      isDeleted: false,
-      isActive: true,
-    })
-      .select("slug")
-      .lean();
-
-    return (Array.isArray(products) ? products : [])
-      .map((item) => ({ slug: normalizeText(item?.slug) }))
-      .filter((item) => item.slug);
-  } catch {
-    return [];
-  }
-}
 
 const getSchemaContextData = cache(async (productId) => {
   if (!productId) {
@@ -224,21 +203,6 @@ function getVariationValue(variation, targetCodes = []) {
   return "";
 }
 
-function buildVariantUrl(productUrl, variation) {
-  const params = new URLSearchParams();
-  const ram = getVariationValue(variation, ["ram"]);
-  const storage = getVariationValue(variation, ["ssd", "storage"]);
-
-  if (ram) {
-    params.set("ram", ram);
-  }
-  if (storage) {
-    params.set("storage", storage);
-  }
-
-  return params.toString() ? `${productUrl}?${params.toString()}` : productUrl;
-}
-
 function buildVariantLabel(productTitle, variation, index) {
   const optionValues = (Array.isArray(variation?.options) ? variation.options : [])
     .map((item) => normalizeText(item?.value))
@@ -268,14 +232,13 @@ function buildVariantSchemas(product, productUrl, brandName, imageUrls) {
       normalizeText(variation?.sku) || `${normalizeText(product?.sku) || normalizeText(product?.slug)}-VAR-${index + 1}`;
     const ram = getVariationValue(variation, ["ram"]);
     const storage = getVariationValue(variation, ["ssd", "storage"]);
-    const variantUrl = buildVariantUrl(productUrl, variation);
     const variantName = buildVariantLabel(normalizeText(product?.title), variation, index);
 
     return {
       "@type": "Product",
       "@id": `${productUrl}#variant-${encodeURIComponent(variantSku)}`,
       name: variantName,
-      url: variantUrl,
+      url: productUrl,
       sku: variantSku,
       mpn: variantSku,
       image: imageUrls,
@@ -312,7 +275,7 @@ function buildVariantSchemas(product, productUrl, brandName, imageUrls) {
           normalizeText(variation?.stockStatus) === "in_stock"
             ? "https://schema.org/InStock"
             : "https://schema.org/OutOfStock",
-        url: variantUrl,
+        url: productUrl,
       },
     };
   });

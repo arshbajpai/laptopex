@@ -1,0 +1,446 @@
+LAPTOPEX FRONTEND — TRACKING SCRIPTS AUDIT REPORT
+Date: 2026-07-10
+Scope: /var/www/laptopex/apps/frontend (Next.js App Router site)
+Method: full source grep (excluding node_modules, .next) + live query of MongoDB `SeoSettings` collection
+
+============================================================
+ARCHITECTURE OVERVIEW (read this first)
+============================================================
+Tracking IDs are NOT hardcoded in source. They are stored in MongoDB
+(`SeoSettings` collection), fetched server-side in the root layout
+(app/layout.tsx), and injected into a self-bootstrapping <script> tag.
+
+Live values found in the DB right now:
+  googleTagManagerId : GTM-5FNDJQT
+  googleAnalyticsId  : ""              <-- EMPTY (GA4 not configured)
+  googleAdsId        : AW-673493595
+  facebookPixelId    : 876094356961364
+  microsoftClarityId : elcpr2fso6
+
+All tracking-injection logic lives in ONE file:
+  apps/frontend/utils/seoIntegrations.js
+...which is invoked from:
+  apps/frontend/app/layout.tsx
+
+The SEO settings admin UI inside apps/frontend (_disabled/app-admin/seo,
+_disabled/app-api-admin/seo) is DEAD CODE — lives outside app/, Next.js
+never routes to it. The REAL, working management surface is a separate
+app: apps/admin/app/(admin)/seo/page.jsx + apps/admin/app/api/admin/seo/route.js,
+which reads/writes the same SeoSettings Mongo collection. Both apps
+(frontend + admin) share the same MongoDB database and Mongoose models.
+
+============================================================
+1. TRACKING SCRIPT SEARCH (grep -rn results)
+============================================================
+Term              | Key hits
+------------------|----------------------------------------------------------
+gtag              | utils/seoIntegrations.js:258,483,485,488,490,493
+GTM-              | utils/seoIntegrations.js:133,213 ; _disabled/app-admin/seo/page.jsx:416 (placeholder only)
+googletagmanager  | utils/seoIntegrations.js:22,255,258,478,483 ; models/SeoSettings.js:6 ; app/layout.tsx:139 (dns-prefetch)
+fbq               | utils/seoIntegrations.js:222,398-416 only
+facebook/pixel    | utils/seoIntegrations.js ; models/SeoSettings.js:9 ; (other "facebook" hits are unrelated schema.org social links)
+dataLayer         | utils/seoIntegrations.js:476,477,484,486 only
+G-XXXXX (GA4 rgx) | Only the regex pattern at utils/seoIntegrations.js:138,215 — no live ID exists (DB value is empty)
+
+All real tracking logic is centralized in utils/seoIntegrations.js,
+called once from app/layout.tsx.
+
+============================================================
+2. GOOGLE TAG MANAGER — implemented, loads on every page (with caveats)
+============================================================
+- app/layout.tsx:118  -> const integrations = await getSeoIntegrations();
+  (fetched from Mongo SeoSettings, cached per-request via React cache(),
+   see app/layout.tsx:41-49)
+- app/layout.tsx:128  -> const trackingBootstrapScript = buildTrackingBootstrapScript(integrations);
+- app/layout.tsx:182-187:
+    {trackingBootstrapScript ? (
+      <script
+        id="laptopex-seo-tracking-bootstrap"
+        dangerouslySetInnerHTML={{ __html: trackingBootstrapScript }}
+      />
+    ) : null}
+
+- Actual GTM injection, utils/seoIntegrations.js:475-479:
+    if (cfg.googleTagManagerId) {
+      window.dataLayer = window.dataLayer || [];
+      window.dataLayer.push({ "gtm.start": new Date().getTime(), event: "gtm.js" });
+      loadScript("https://www.googletagmanager.com/gtm.js?id=" + encodeURIComponent(cfg.googleTagManagerId));
+    }
+
+Container ID (live): GTM-5FNDJQT. Injected from the ROOT layout so it
+applies site-wide — confirmed, not page-specific.
+
+ISSUE — deferred/lazy loading:
+  The <script> tag is present immediately in HTML, but its internal logic
+  only calls bootstrapTracking() after document.readyState === "complete"
+  AND either an idle callback OR a user interaction event
+  (pointerdown/keydown/touchstart) — seoIntegrations.js:511-559.
+  A user who bounces before interacting/idling never loads GTM/GA/Pixel
+  at all. This is a deliberate performance trade-off (also mentioned in
+  reports/performance-speed-audit-report-2026-07-02.md:265) but it means
+  bounce traffic is systematically under-tracked.
+
+ISSUE — no <noscript> GTM iframe fallback:
+  Standard GTM install requires:
+    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-XXX" ...></noscript>
+  immediately after <body>. Grep for noscript/iframe in app/layout.tsx and
+  utils/seoIntegrations.js returns ZERO hits. This half of the GTM snippet
+  is missing (only affects users with JS disabled — small impact, but a
+  spec deviation worth fixing).
+
+============================================================
+3. GOOGLE ADS CONVERSION TRACKING — base tag only, NO conversion event ever fires
+============================================================
+- Validator: utils/seoIntegrations.js:141-144  /^AW-\d+$/
+- Live ID: AW-673493595
+- utils/seoIntegrations.js:481-494:
+    var primaryGtagId = cfg.googleAnalyticsId || cfg.googleAdsId;
+    if (primaryGtagId) {
+      loadScript("https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(primaryGtagId));
+      ...
+      if (cfg.googleAnalyticsId) { window.gtag("config", cfg.googleAnalyticsId); }
+      if (cfg.googleAdsId) { window.gtag("config", cfg.googleAdsId); }
+    }
+  Because googleAnalyticsId is empty, primaryGtagId resolves to the Ads
+  ID, so gtag('config','AW-673493595') fires globally — loads the base
+  remarketing tag only.
+
+MISSING: grep -rn "gtag\(['\"]event" and grep -rn "google_conversion"
+across the whole codebase return ZERO hits. There is no conversion-label
+call anywhere, e.g.:
+    gtag('event', 'conversion', {'send_to': 'AW-673493595/XXXXXXXXX', ...})
+=> Google Ads sees pageviews/remarketing list membership but NO lead or
+   contact conversion actions. Conversion-based bidding (tCPA/Max
+   Conversions) cannot work correctly without this.
+
+============================================================
+4. GA4 — NOT CONFIGURED
+============================================================
+- Schema/validator exists: models/SeoSettings.js:7 (googleAnalyticsId field),
+  utils/seoIntegrations.js:136-139 (/^G-[A-Z0-9]+$/ validator)
+- Live DB value: "" (empty) — confirmed via direct Mongo query.
+- Checked .env.local in both apps/frontend and apps/admin for any
+  G-.../GA_MEASUREMENT fallback — none found.
+- Consequence: gtag('config', 'G-...') (utils/seoIntegrations.js:489-491)
+  never executes because the `if (cfg.googleAnalyticsId)` guard is false.
+  If GA4 data exists at all, it would have to be configured as a tag
+  INSIDE the GTM container (GTM-5FNDJQT) itself — invisible to this
+  codebase and not verifiable without checking the GTM container/GA4
+  property directly.
+
+============================================================
+5. META (FACEBOOK) PIXEL — base code + PageView only, no Lead/Contact events
+============================================================
+- Base code, utils/seoIntegrations.js:396-417:
+    if (cfg.facebookPixelId) {
+      !(function (f, b, e, v, n, t, s) { ... })(window, document, "script",
+        "https://connect.facebook.net/en_US/fbevents.js");
+      window.fbq("init", cfg.facebookPixelId);
+      window.fbq("track", "PageView");
+    }
+- Live ID: 876094356961364
+- This fires as part of "secondary tracking" (bootstrapSecondaryTracking,
+  seoIntegrations.js:390-433), gated behind an even LONGER delay: idle
+  callback + interaction listeners (scroll included) OR a 5s timeout
+  after page load — layered on top of the primary GTM/gtag deferral.
+
+MISSING: grep -rn "fbq\(['\"]track" across the whole tree returns ONLY
+the PageView call above. There is NO fbq('track','Lead'),
+fbq('track','Contact'), fbq('track','CompleteRegistration'), or any
+custom event anywhere in any form component, WhatsApp component, or
+elsewhere. Meta Pixel never sees a lead or contact conversion — Meta Ads
+optimization (Lead campaigns, Conversion API matching, lookalike
+audiences based on leads) has no signal to work with.
+
+============================================================
+6. FORM SUBMISSION CONVERSION EVENTS — NONE fire, for every form checked
+============================================================
+Checked every component with handleSubmit/onSubmit:
+- components/public/common/QuoteLeadForm.jsx
+    handleSubmit at line 127, POSTs to /api/contact (line 177),
+    success handling lines 205-219: sets success message, resets form,
+    optional router.push(redirectPath). NO gtag/dataLayer/fbq anywhere
+    in the file.
+- components/public/contact/ContactFormClient.jsx
+    handleSubmit at line 86, POSTs to /api/contact (line 137),
+    success handling lines 164-178: same pattern, NO tracking call.
+- components/public/popup/LeadCapturePopup.jsx
+    handleSubmit at line 506, POSTs to /api/contact (line 562).
+    grep gtag|fbq|dataLayer in this file: ZERO hits.
+- components/public/corporates/CorporateInteractiveSection.jsx
+- components/public/product/ProductVideoCallModal.jsx
+- components/public/support/SupportDeskClient.jsx
+- components/public/blog/BlogCommentForm.jsx
+- components/public/ProductReviewsSection.jsx
+    All checked — ZERO gtag/fbq/dataLayer references.
+- components/public/tracking/VisitorTrackingClient.jsx and
+  QueueEventTrackingClient.jsx (internal analytics client, mounted in
+  app/layout.tsx:180) — also ZERO gtag/fbq/dataLayer calls; they only
+  POST/sendBeacon to /api/visitor/track for the internal CRM system.
+
+EXPLICIT FINDING: no lead/contact form submission anywhere in the
+codebase fires dataLayer.push(...), gtag('event', ...), or
+fbq('track', ...). Success handling only updates React state and
+optionally redirects. The lead IS captured server-side correctly (into
+ContactLead and CrmLead Mongo collections — see section 9), but Google
+Ads / GA4 / Meta Pixel are never told a conversion happened. This is the
+single biggest tracking gap on the site — no ad platform can currently
+optimize or report on actual leads.
+
+============================================================
+7. WHATSAPP CLICK TRACKING — internal CRM tracking works; ad-platform tracking (gtag/fbq) is MISSING
+============================================================
+Every WhatsApp anchor site-wide uses a consistent marker attribute
+data-laptopex-whatsapp-link="1" and is intercepted by one global
+document click listener. Files with WhatsApp links (all consistent):
+  app/layout.tsx (mounts WhatsAppLeadClient)
+  app/reviews/page.jsx
+  app/thank-you/page.jsx
+  components/public/CategoryPage.jsx:645
+  components/public/city/CityHeroBannerSection.jsx:84
+  components/public/city/CityIntroSection.jsx:51
+  components/public/home/CorporateBulkOfferSection.jsx:37
+  components/public/home/HomeHeroSection.jsx:108
+  components/public/home/PriceGuaranteeSection.jsx:19
+  components/public/home/ProductDataSetGridSectionClient.jsx:289
+  components/public/home/ProductDataSetGridSection.jsx:218
+  components/public/layout/FloatingLeadActions.jsx:93,121
+
+Interceptor: components/public/whatsapp/WhatsAppLeadClient.jsx:197-259
+    async function onDocumentClick(event) {
+      const anchor = event.target?.closest?.("a[data-laptopex-whatsapp-link='1']");
+      if (!anchor) return;
+      ...
+      event.preventDefault();
+      ...
+      const response = await fetch("/api/whatsapp-click", {
+        method: "POST",
+        body: JSON.stringify({ page_url: pageUrl, timestamp, rfid,
+          tracking: trackingContext?.tracking || {}, ... }),
+      });
+      ...
+      window.location.assign(buildWhatsAppUrl(templateHref, phone, { rfid, assignedUserName }));
+    }
+This records a whatsapp_click VisitorEvent server-side
+(app/api/whatsapp-click/route.js:93-110) with UTM/attribution context —
+good for internal CRM/lead-distribution reporting.
+
+MISSING: neither WhatsAppLeadClient.jsx nor
+app/api/whatsapp-click/route.js contains any gtag, fbq, or dataLayer
+call. WhatsApp clicks are invisible to Google Ads / GA4 / Meta Pixel —
+no gtag('event','whatsapp_click') or fbq('track','Contact') fires, so ad
+platforms can't optimize toward WhatsApp engagement even though the
+internal CRM captures it perfectly.
+
+============================================================
+8. UTM PARAMETER CAPTURE — captured client-side, stored in localStorage
+============================================================
+utils/visitorTrackingClient.js:
+- parseUtmFromCurrentUrl() (lines 78-102) reads utm_source/utm_medium/
+  utm_campaign/utm_term/utm_content via new URL(window.location.href) /
+  URLSearchParams.
+- captureAttributionFromPage() (lines 132-156) merges new UTM values with
+  previously stored ones — first-touch is preserved unless the new page
+  actually carries UTM params (then it updates), then:
+      writeAttributionStorage(merged);
+  localStorage key: "lapx_attribution_v1" (lines 4, 72)
+- Also stores referrerUrl, landingPageUrl, lastPageUrl.
+- getVisitorTrackingContext() (lines 158-183) is the single entry point
+  every form/WhatsApp click calls to get:
+      { tracking: { utmSource, utmMedium, utmCampaign, utmTerm, utmContent,
+                     landingPageUrl, referrerUrl }, sessionId, rfid, location, ... }
+  Session id stored in sessionStorage
+  (SESSION_STORAGE_KEY = "lapx_session_id_v1", line 5).
+
+Nothing is written to document.cookie for UTM directly (separate rfid
+and location cookies exist via utils/rfidClient.js / utils/locationClient.js,
+unrelated to UTM). UTM persistence mechanism is localStorage only, which
+is reasonable for same-device session persistence but will NOT survive:
+  - user clearing browser storage
+  - user switching devices between click and conversion
+  - private/incognito windows that clear storage per-session
+
+============================================================
+9. UTM PERSISTENCE TO LEAD RECORDS — CONFIRMED WORKING end-to-end
+============================================================
+Frontend -> payload:
+- components/public/contact/ContactFormClient.jsx:153-159
+  (identically in QuoteLeadForm.jsx:194-200, LeadCapturePopup.jsx):
+    tracking: {
+      ...(trackingContext?.tracking || {}),   // utmSource, utmMedium, utmCampaign, utmTerm, utmContent
+      sessionId: trackingContext?.sessionId || "",
+      location: trackingContext?.location || {},
+      pageUrl: trackingContext?.pageUrl || "",
+      pagePath: trackingContext?.pagePath || "",
+    },
+
+Backend -> classification & storage:
+- app/api/contact/route.js:267-276 builds trackingContext via
+  normalizeCrmTrackingContext(...) (utils/visitorTrackingServer.js), which
+  calls normalizeAttributionPayload() in utils/visitorAttribution.js:339-389
+  — runs the rule-based classifyTrafficSource() (paid/organic/ai/referral/
+  direct rules, lines 228-337) using raw UTM values + referrer/host
+  heuristics.
+- app/api/contact/route.js:394-419 — createCrmLeadEntry({ ...,
+  attribution: trackingContext.attribution, ... }) — passes the classified
+  attribution object (including utmSource/utmMedium/utmCampaign/utmTerm/
+  utmContent) into CRM lead creation.
+- models/CrmLead.js:16-32 — schema DOES have UTM fields:
+    const leadAttributionSchema = new mongoose.Schema({
+      trafficSource: { type: String, trim: true, default: "direct" },
+      sourceType: { type: String, trim: true, default: "direct" },
+      trafficType: { type: String, trim: true, default: "direct" },
+      isPaid: { type: Boolean, default: false },
+      referrerUrl: { type: String, trim: true, default: "" },
+      referrerHost: { type: String, trim: true, default: "" },
+      searchEngine: { type: String, trim: true, default: "" },
+      utmSource: { type: String, trim: true, default: "" },
+      utmMedium: { type: String, trim: true, default: "" },
+      utmCampaign: { type: String, trim: true, default: "" },
+      utmTerm: { type: String, trim: true, default: "" },
+      utmContent: { type: String, trim: true, default: "" },
+    }, { _id: false, strict: true });
+  Also indexed for reporting: models/CrmLead.js:138-139
+  ("attribution.utmCampaign", "attribution.utmTerm").
+
+CONCLUSION: UTM data IS correctly persisted to the lead model. This part
+of the pipeline (frontend capture -> session/local storage -> tracking
+context on submit -> server-side re-classification -> CrmLead.attribution.*
+fields) is well-built and works end-to-end. Session expiry does NOT lose
+UTM data because it's stored in localStorage (persists across sessions),
+not just sessionStorage — only the sessionId itself is session-scoped.
+It's the ad-platform-facing pixels (sections 3, 5, 6, 7) that are
+disconnected from this otherwise solid attribution engine.
+
+============================================================
+10. HARDCODED "Direct"/"Unknown" FALLBACKS
+============================================================
+- utils/visitorAttribution.js:391-395 (mapTrafficSourceLabel):
+    export function mapTrafficSourceLabel(value) {
+      const source = normalizeUtmValue(value);
+      if (!source || source === "direct") {
+        return "Direct";
+      }
+      ...
+
+- utils/visitorAttribution.js:316-326 (Rule 5 — legitimate terminal
+  fallback, only when there is genuinely no UTM and no referrer):
+    if (!hasUtm && !referrerHost) {
+      return buildClassification({ trafficType: "direct", isPaid: false,
+        source: "direct", campaign: "direct_default", referrerHost: "",
+        ruleMatched: "rule_5_direct" });
+    }
+
+- utils/crmLead.js:94-96 — default if attribution missing entirely:
+  normalizeText(value?.trafficSource || "direct"), same pattern for
+  sourceType and trafficType.
+
+- Model-level defaults: models/CrmLead.js:18-20, models/VisitorSession.js:5-7,
+  models/VisitorEvent.js:29-31 all default trafficSource/sourceType/
+  trafficType to "direct".
+
+- "Unknown" literal fallbacks only appear in the DISABLED admin reporting
+  UI/API (_disabled/app-api-admin/modules/visitor-crm/route.js:279,301,
+  864,1161 ; _disabled/app-admin/modules/visitor-crm/page.jsx:245,285) —
+  NOT reachable in production since that code path isn't routed by Next.js.
+
+ASSESSMENT: this is not a bug that discards real data — it's a
+legitimate final rule in a 5-rule classification cascade (paid ->
+organic -> AI -> referral -> direct), applied only when there truly is
+no UTM and no referrer present. It only becomes a real problem if
+upstream capture (section 8) fails to reach the backend — e.g. an
+ad-blocker strips localStorage, a landing page bypasses
+getVisitorTrackingContext(), or a user's storage was cleared between
+click and form submission — causing genuinely paid traffic to fall
+through to "Direct". No code path was found that discards real UTM data
+before classification; the pipeline traced clean end-to-end.
+
+============================================================
+BACKEND / API CHECK
+============================================================
+No separate backend/API directory outside apps/frontend / apps/admin
+was found under /var/www/laptopex — apps/frontend/app/api/* (Next.js
+route handlers) IS the backend for lead capture. apps/admin is a second
+Next.js app (own app/api/admin/*) that the frontend rewrites
+/api/admin/:path* into (next.config.mjs:6-14, target
+ADMIN_INTERNAL_BASE_URL, default http://127.0.0.1:3004).
+
+Both apps share the same MongoDB database ("laptopex") and the same
+Mongoose models (SeoSettings, CrmLead, etc.) — confirmed by identical
+lib/mongodb.js config and by querying the live seosettings collection.
+
+apps/admin's live SEO settings page
+(apps/admin/app/(admin)/seo/page.jsx + apps/admin/app/api/admin/seo/route.js)
+is the ACTUAL mechanism by which someone set the GTM/Ads/Pixel/Clarity
+IDs found in the DB — this is a working, in-use surface (pm2 shows
+laptopex-admin online), distinct from the dead _disabled/ copy inside
+apps/frontend.
+
+============================================================
+SUMMARY — WHAT'S BROKEN OR MISSING (priority order)
+============================================================
+1. Every lead form's success handler (QuoteLeadForm, ContactFormClient,
+   LeadCapturePopup) fires ZERO tracking events to GTM/GA4/Ads/Meta on
+   successful submission. The lead is saved correctly server-side with
+   full attribution, but no ad platform ever learns a conversion
+   happened. THIS IS THE BIGGEST GAP — fixing it unlocks conversion-based
+   bidding on both Google Ads and Meta.
+2. No Google Ads conversion action ever fires anywhere in the codebase —
+   only the base AW-673493595 remarketing tag loads. Zero
+   gtag('event','conversion', ...) calls exist.
+3. No Meta Pixel standard events beyond PageView exist — zero
+   fbq('track','Lead') / 'Contact' calls anywhere.
+4. No GA4 measurement ID is configured (googleAnalyticsId is empty in
+   the live DB) — GA4-specific gtag('config','G-...') never fires from
+   this codebase (may or may not exist as a tag inside the GTM container
+   itself — not verifiable from source alone).
+5. WhatsApp clicks are tracked internally (CRM/VisitorEvent via
+   /api/whatsapp-click) but never surfaced to gtag/fbq/dataLayer — ad
+   platforms can't optimize on WhatsApp engagement, which is likely a
+   major lead channel for this business.
+6. GTM/Pixel scripts load lazily (idle-callback or first interaction, or
+   5s/1.2s post-load timers) for performance reasons. Quick-bouncing
+   sessions may never load tracking scripts at all; no <noscript> GTM
+   iframe fallback exists either (affects JS-disabled users only).
+7. The admin UI meant to manage these settings inside apps/frontend is
+   dead code (_disabled/app-admin/seo, _disabled/app-api-admin/seo) — the
+   real, working management surface is the separate apps/admin app. This
+   could mislead anyone auditing only apps/frontend into thinking
+   settings management is broken/missing.
+
+============================================================
+WHAT'S ACTUALLY SOLID (don't break this while fixing the above)
+============================================================
+- UTM capture -> localStorage -> session-scoped tracking context ->
+  server-side re-classification -> CrmLead.attribution.* persistence is a
+  complete, well-designed pipeline (utils/visitorTrackingClient.js,
+  utils/visitorAttribution.js, utils/crmLead.js, models/CrmLead.js).
+- WhatsApp click interception is consistent site-wide via the
+  data-laptopex-whatsapp-link marker pattern — no bare/untracked wa.me
+  links exist for the internal CRM system.
+- GTM container ID, Google Ads base tag, and Meta Pixel base code are
+  correctly wired into the root layout (app/layout.tsx) so they load
+  site-wide, not just on isolated pages.
+
+============================================================
+RECOMMENDED NEXT STEPS
+============================================================
+1. Add gtag('event', 'generate_lead', {...}) / dataLayer.push({event:
+   'form_submit', ...}) and fbq('track', 'Lead', {...}) calls in the
+   success branch of QuoteLeadForm.jsx, ContactFormClient.jsx, and
+   LeadCapturePopup.jsx (after the /api/contact call succeeds).
+2. Add a Google Ads conversion action (get the conversion ID/label from
+   Google Ads UI) and fire gtag('event','conversion', {send_to:
+   'AW-673493595/LABEL'}) at the same point.
+3. Add fbq('track','Contact') in WhatsAppLeadClient.jsx's
+   onDocumentClick handler, right before/after the /api/whatsapp-click
+   POST, plus a matching dataLayer.push for GTM-side Ads conversion
+   tracking of WhatsApp engagement.
+4. Decide whether GA4 should be configured directly (populate
+   googleAnalyticsId in SeoSettings via apps/admin's SEO settings page)
+   or confirm it's already present as a tag inside GTM-5FNDJQT — check
+   the GTM container directly to avoid double-counting.
+5. Consider adding the <noscript> GTM iframe fallback for JS-disabled
+   users, and/or loading GTM eagerly (not gated on idle/interaction) if
+   bounce-traffic tracking accuracy matters more than the performance
+   gain — this is a trade-off decision, not purely a bug fix.

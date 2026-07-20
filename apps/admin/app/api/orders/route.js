@@ -679,6 +679,7 @@ export async function POST(request) {
           orderId: order?._id?.toString?.() || "",
           orderNumber: order.orderNumber,
           orderValue: order.totalAmount,
+          orderStatus: order.orderStatus,
           rfid: trackingContext.rfid || rfid,
           sessionId: trackingContext.sessionId,
           name: customerDetails.name,
@@ -698,6 +699,7 @@ export async function POST(request) {
           orderId: order?._id?.toString?.() || "",
           orderNumber: order.orderNumber,
           orderValue: order.totalAmount,
+          orderStatus: order.orderStatus,
         });
       } catch {
         // Do not block order flow on CRM failures.

@@ -39,6 +39,7 @@ const seoSettingsSchema = new mongoose.Schema(
       default: defaultGlobalSeo.defaultOgDescription,
     },
     defaultOgImage: { type: String, trim: true, default: defaultGlobalSeo.defaultOgImage },
+    recaptchaSecretKey: { type: String, trim: true, default: "", select: false },
   },
   {
     strict: true,

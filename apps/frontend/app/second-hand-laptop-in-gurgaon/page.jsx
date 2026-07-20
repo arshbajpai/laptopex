@@ -58,9 +58,14 @@ export default async function GurgaonCityPage() {
   if (!cityPage) {
     notFound();
   }
-  const citySchemaGraph = await buildCityPageStructuredDataGraph(cityPage, {
-    slug: cityPage.slug || CITY_PAGE_SLUG,
-  });
+  let citySchemaGraph = null;
+  try {
+    citySchemaGraph = await buildCityPageStructuredDataGraph(cityPage, {
+      slug: cityPage.slug || CITY_PAGE_SLUG,
+    });
+  } catch {
+    citySchemaGraph = null;
+  }
 
   return (
     <>

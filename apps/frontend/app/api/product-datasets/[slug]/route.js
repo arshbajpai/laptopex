@@ -4,6 +4,7 @@ import Product from "@/models/Product";
 import ProductDataSet from "@/models/ProductDataSet";
 import { getSiteBaseUrl } from "@/utils/siteBaseUrl";
 import { getProductWarrantyLabel } from "@/utils/productWarranty";
+import { resolveProductCardPricing } from "@/utils/productCardPricing";
 
 function parseLimit(value) {
   if (!value) {
@@ -38,12 +39,14 @@ function buildErrorResponse(error, fallbackMessage) {
 }
 
 function toProductCardPayload(product, dataSetPriority) {
+  const pricing = resolveProductCardPricing(product);
+
   return {
     _id: product?._id,
     title: product?.title || "",
     slug: product?.slug || "",
-    basePrice: product?.basePrice,
-    comparePrice: product?.comparePrice,
+    basePrice: pricing.basePrice,
+    comparePrice: pricing.comparePrice,
     images: Array.isArray(product?.images) ? product.images.slice(0, 2) : [],
     warrantyLabel: getProductWarrantyLabel(product, "3 Year Warranty"),
     dataSetPriority,
@@ -100,7 +103,7 @@ export async function GET(request, context) {
       isDeleted: false,
     })
       .select(
-        "title slug basePrice comparePrice images warranty attributes.warranty productAttributes filterAttributeIndex",
+        "title slug basePrice comparePrice variations.price variations.comparePrice variations.stock variations.stockStatus images warranty attributes.warranty productAttributes filterAttributeIndex",
       )
       .lean();
 

@@ -5,6 +5,7 @@ import Product from "@/models/Product";
 import Attribute from "@/models/Attribute";
 import { toTagSlug } from "@/utils/tagUtils";
 import { getProductWarrantyLabel } from "@/utils/productWarranty";
+import { resolveProductCardPricing } from "@/utils/productCardPricing";
 
 const DEFAULT_LIMIT = 12;
 const MAX_LIMIT = 50;
@@ -176,12 +177,14 @@ function normalizeFacetItems(items) {
 }
 
 function toProductCardPayload(product) {
+  const pricing = resolveProductCardPricing(product);
+
   return {
     _id: product?._id,
     title: product?.title || "",
     slug: product?.slug || "",
-    basePrice: product?.basePrice,
-    comparePrice: product?.comparePrice,
+    basePrice: pricing.basePrice,
+    comparePrice: pricing.comparePrice,
     images: Array.isArray(product?.images) ? product.images.slice(0, 2) : [],
     warrantyLabel: getProductWarrantyLabel(product, "3 Year Warranty"),
   };
@@ -470,7 +473,7 @@ export async function GET(request) {
     const productsQuery = isCardFields
       ? Product.find(filter)
           .select(
-            "title slug basePrice comparePrice images warranty attributes.warranty productAttributes filterAttributeIndex",
+            "title slug basePrice comparePrice variations.price variations.comparePrice variations.stock variations.stockStatus images warranty attributes.warranty productAttributes filterAttributeIndex",
           )
           .sort(sortResult.value)
           .skip(skip)
@@ -779,7 +782,10 @@ export async function GET(request) {
 
     return NextResponse.json({
       success: true,
-      products,
+      products: products.map((product) => ({
+        ...product,
+        ...resolveProductCardPricing(product),
+      })),
       facets,
       totalCount,
       totalPages,

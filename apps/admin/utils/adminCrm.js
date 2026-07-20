@@ -1,9 +1,10 @@
 import mongoose from "mongoose";
 import CrmLead from "@/models/CrmLead";
 import User from "@/models/User";
+import VisitorEvent from "@/models/VisitorEvent";
 import { CRM_LEAD_ASSIGNABLE_ROLE_IDS } from "@/config/user-access";
 
-export const CRM_LEAD_SOURCE_OPTIONS = ["form", "whatsapp", "order", "manual"];
+export const CRM_LEAD_SOURCE_OPTIONS = ["form", "whatsapp", "order", "phone_call", "walk_in", "manual"];
 export const CRM_FOLLOW_UP_TYPES = ["call", "whatsapp", "meeting", "demo", "other"];
 export const CRM_FOLLOW_UP_STATUSES = ["pending", "completed", "cancelled"];
 
@@ -68,6 +69,14 @@ export function normalizeLeadQuality(value, fallback = "") {
   return fallback;
 }
 
+export function normalizeCrmKey(value, fallback = "") {
+  const key = normalizeText(value).toLowerCase().replace(/\s+/g, "_");
+  if (/^[a-z0-9_]{2,80}$/.test(key)) {
+    return key;
+  }
+  return fallback;
+}
+
 export function normalizeFollowUpType(value, fallback = "") {
   const next = normalizeText(value).toLowerCase();
   if (CRM_FOLLOW_UP_TYPES.includes(next)) {
@@ -96,6 +105,175 @@ export function escapeRegex(value) {
   return String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function buildVisitorAttributionSearchQuery(value) {
+  const text = normalizeText(value).slice(0, 160);
+  if (!text) {
+    return null;
+  }
+
+  const regex = new RegExp(escapeRegex(text), "i");
+  return {
+    $or: [
+      { "attribution.utmCampaign": regex },
+      { "attribution.utmTerm": regex },
+      { "attribution.utmContent": regex },
+      { "attribution.utmSource": regex },
+      { "attribution.trafficSource": regex },
+      { "attribution.sourceType": regex },
+      { "attribution.referrerHost": regex },
+    ],
+  };
+}
+
+function buildAttributionDirectSearchConditions(regex) {
+  return [
+    { "attribution.utmCampaign": regex },
+    { "attribution.utmTerm": regex },
+    { "attribution.utmContent": regex },
+    { "attribution.utmSource": regex },
+    { "attribution.trafficSource": regex },
+    { "attribution.sourceType": regex },
+    { "attribution.referrerHost": regex },
+  ];
+}
+
+function uniqueNonEmpty(values = []) {
+  return [...new Set(values.map((item) => normalizeText(item)).filter(Boolean))];
+}
+
+function hasUsefulAttribution(attribution = {}) {
+  return [
+    attribution?.trafficSource,
+    attribution?.sourceType,
+    attribution?.trafficType,
+    attribution?.utmSource,
+    attribution?.utmMedium,
+    attribution?.utmCampaign,
+    attribution?.utmTerm,
+    attribution?.utmContent,
+    attribution?.referrerHost,
+    attribution?.searchEngine,
+  ].some((value) => Boolean(normalizeText(value)));
+}
+
+function hasCampaignAttribution(attribution = {}) {
+  return Boolean(normalizeText(attribution?.utmCampaign));
+}
+
+function setPreferredAttribution(map, key, attribution) {
+  if (!key || !hasUsefulAttribution(attribution)) {
+    return;
+  }
+  const existing = map.get(key);
+  if (!existing || (!hasCampaignAttribution(existing) && hasCampaignAttribution(attribution))) {
+    map.set(key, attribution);
+  }
+}
+
+function mergeAttributionWithFallback(primary = {}, fallback = {}) {
+  if (!fallback || typeof fallback !== "object" || !hasUsefulAttribution(fallback)) {
+    return primary || {};
+  }
+
+  const merged = { ...(primary || {}) };
+  [
+    "trafficSource",
+    "sourceType",
+    "trafficType",
+    "isPaid",
+    "referrerUrl",
+    "referrerHost",
+    "searchEngine",
+    "utmSource",
+    "utmMedium",
+    "utmCampaign",
+    "utmTerm",
+    "utmContent",
+  ].forEach((key) => {
+    const hasPrimaryValue =
+      key === "isPaid"
+        ? typeof merged[key] === "boolean"
+        : Boolean(normalizeText(merged[key]));
+    if (!hasPrimaryValue && fallback[key] !== undefined && fallback[key] !== null) {
+      merged[key] = fallback[key];
+    }
+  });
+
+  return merged;
+}
+
+export async function resolveVisitorAttributionMatches(value) {
+  const query = buildVisitorAttributionSearchQuery(value);
+  if (!query) {
+    return { rfids: [], sessionIds: [] };
+  }
+
+  const eventQuery = { ...query, eventType: "landing_page_view" };
+  const [eventRfids, eventSessionIds] = await Promise.all([
+    VisitorEvent.distinct("rfid", eventQuery),
+    VisitorEvent.distinct("sessionId", eventQuery),
+  ]);
+
+  return {
+    rfids: uniqueNonEmpty(eventRfids),
+    sessionIds: uniqueNonEmpty(eventSessionIds),
+  };
+}
+
+export async function enrichCrmLeadsWithVisitorAttribution(leads = []) {
+  const items = Array.isArray(leads) ? leads : [];
+  if (items.length === 0) {
+    return items;
+  }
+
+  const rfids = uniqueNonEmpty(items.map((lead) => lead?.rfid));
+  const sessionIds = uniqueNonEmpty(items.map((lead) => lead?.sessionId));
+  if (rfids.length === 0 && sessionIds.length === 0) {
+    return items;
+  }
+
+  const matchConditions = [];
+  if (rfids.length > 0) {
+    matchConditions.push({ rfid: { $in: rfids } });
+  }
+  if (sessionIds.length > 0) {
+    matchConditions.push({ sessionId: { $in: sessionIds } });
+  }
+
+  const match = matchConditions.length === 1 ? matchConditions[0] : { $or: matchConditions };
+  const events = await VisitorEvent.find({ ...match, eventType: "landing_page_view" })
+    .sort({ eventAt: -1, createdAt: -1 })
+    .select({ rfid: 1, sessionId: 1, attribution: 1 })
+    .limit(1000)
+    .lean();
+
+  const attributionByRfid = new Map();
+  const attributionBySession = new Map();
+  events.forEach((item) => {
+    if (!hasUsefulAttribution(item?.attribution)) {
+      return;
+    }
+    const rfid = normalizeText(item?.rfid);
+    const sessionId = normalizeText(item?.sessionId);
+    setPreferredAttribution(attributionByRfid, rfid, item.attribution);
+    setPreferredAttribution(attributionBySession, sessionId, item.attribution);
+  });
+
+  return items.map((lead) => {
+    const fallback =
+      attributionByRfid.get(normalizeText(lead?.rfid)) ||
+      attributionBySession.get(normalizeText(lead?.sessionId)) ||
+      null;
+    if (!fallback) {
+      return lead;
+    }
+    return {
+      ...lead,
+      attribution: mergeAttributionWithFallback(lead?.attribution, fallback),
+    };
+  });
+}
+
 export function parsePositiveInt(value, fallback = 1, min = 1, max = Number.MAX_SAFE_INTEGER) {
   const parsed = Number.parseInt(String(value), 10);
   if (!Number.isFinite(parsed)) {
@@ -104,12 +282,18 @@ export function parsePositiveInt(value, fallback = 1, min = 1, max = Number.MAX_
   return Math.max(min, Math.min(max, parsed));
 }
 
+export const IST_OFFSET_MINUTES = 330;
+
 export function toStartOfDay(date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
+  const shifted = new Date(date.getTime() + IST_OFFSET_MINUTES * 60_000);
+  shifted.setUTCHours(0, 0, 0, 0);
+  return new Date(shifted.getTime() - IST_OFFSET_MINUTES * 60_000);
 }
 
 export function toEndOfDay(date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999);
+  const shifted = new Date(date.getTime() + IST_OFFSET_MINUTES * 60_000);
+  shifted.setUTCHours(23, 59, 59, 999);
+  return new Date(shifted.getTime() - IST_OFFSET_MINUTES * 60_000);
 }
 
 export function parseDate(value) {
@@ -133,7 +317,7 @@ export function getRangeStart(range = "7d") {
 
   const days = normalized === "30d" ? 30 : 7;
   const start = new Date(now);
-  start.setDate(start.getDate() - (days - 1));
+  start.setUTCDate(start.getUTCDate() - (days - 1));
   return toStartOfDay(start);
 }
 
@@ -215,6 +399,7 @@ export function formatCrmLeadPayload(doc) {
     email: normalizeText(lead?.email),
     pageUrl: normalizeText(lead?.pageUrl),
     location: {
+      address: normalizeText(lead?.location?.address),
       city: normalizeText(lead?.location?.city),
       state: normalizeText(lead?.location?.state),
       country: normalizeText(lead?.location?.country),
@@ -239,6 +424,16 @@ export function formatCrmLeadPayload(doc) {
       phone: normalizeText(lead?.assignedUserPhone),
     },
     requirement: normalizeText(lead?.requirement),
+    clientType: normalizeCrmKey(lead?.clientType, "not_specified"),
+    clientBudgets: Array.isArray(lead?.clientBudgets)
+      ? lead.clientBudgets.map((item) => normalizeCrmKey(item)).filter(Boolean)
+      : [],
+    shortNotes: Array.isArray(lead?.shortNotes)
+      ? lead.shortNotes.map((item) => normalizeCrmKey(item)).filter(Boolean)
+      : [],
+    lostReasons: Array.isArray(lead?.lostReasons)
+      ? lead.lostReasons.map((item) => normalizeCrmKey(item)).filter(Boolean)
+      : [],
     manualLeadSource: normalizeText(lead?.manualLeadSource),
     leadStatus: normalizeLeadStatus(lead?.leadStatus, "new"),
     leadQuality: normalizeLeadQuality(lead?.leadQuality, "warm"),
@@ -285,7 +480,7 @@ export async function getCrmAssignableUsers() {
   }));
 }
 
-export function buildLeadQuery(searchParams) {
+export async function buildLeadQuery(searchParams) {
   const source = normalizeSource(searchParams.get("source"));
   const status = normalizeLeadStatus(searchParams.get("status"));
   const quality = normalizeLeadQuality(searchParams.get("quality"));
@@ -294,8 +489,16 @@ export function buildLeadQuery(searchParams) {
   const sales = normalizeText(searchParams.get("sales"));
   const assignedUserId = toObjectId(searchParams.get("assignedUserId") || searchParams.get("assigned_to"));
   const search = normalizeText(searchParams.get("search")).slice(0, 120);
+  const clientType = normalizeCrmKey(searchParams.get("clientType"));
+  const clientBudget = normalizeCrmKey(searchParams.get("clientBudget"));
+  const shortNote = normalizeCrmKey(searchParams.get("shortNote"));
+  const lostReason = normalizeCrmKey(searchParams.get("lostReason"));
   const followUpView = normalizeText(searchParams.get("followUp")).toLowerCase();
   const dateRange = normalizeDateRangeFromParams(searchParams);
+  const [campaignAttributionMatches, searchAttributionMatches] = await Promise.all([
+    campaign ? resolveVisitorAttributionMatches(campaign) : Promise.resolve({ rfids: [], sessionIds: [] }),
+    search ? resolveVisitorAttributionMatches(search) : Promise.resolve({ rfids: [], sessionIds: [] }),
+  ]);
 
   const query = {};
   const andConditions = [];
@@ -305,6 +508,8 @@ export function buildLeadQuery(searchParams) {
   }
   if (status) {
     andConditions.push({ leadStatus: status });
+  } else {
+    andConditions.push({ leadStatus: { $ne: "lost" } });
   }
   if (quality) {
     andConditions.push({ leadQuality: quality });
@@ -313,13 +518,33 @@ export function buildLeadQuery(searchParams) {
     andConditions.push({ "location.city": new RegExp(escapeRegex(city), "i") });
   }
   if (campaign) {
-    andConditions.push({ "attribution.utmCampaign": new RegExp(escapeRegex(campaign), "i") });
+    const regex = new RegExp(escapeRegex(campaign), "i");
+    const campaignConditions = [{ "attribution.utmCampaign": regex }];
+    if (campaignAttributionMatches.rfids.length > 0) {
+      campaignConditions.push({ rfid: { $in: campaignAttributionMatches.rfids } });
+    }
+    if (campaignAttributionMatches.sessionIds.length > 0) {
+      campaignConditions.push({ sessionId: { $in: campaignAttributionMatches.sessionIds } });
+    }
+    andConditions.push({ $or: campaignConditions });
   }
   if (sales) {
     andConditions.push({ assignedUserName: new RegExp(escapeRegex(sales), "i") });
   }
   if (assignedUserId) {
     andConditions.push({ assignedUserId });
+  }
+  if (clientType) {
+    andConditions.push({ clientType });
+  }
+  if (clientBudget) {
+    andConditions.push({ clientBudgets: clientBudget });
+  }
+  if (shortNote) {
+    andConditions.push({ shortNotes: shortNote });
+  }
+  if (lostReason) {
+    andConditions.push({ lostReasons: lostReason });
   }
 
   if (dateRange?.from || dateRange?.to) {
@@ -334,7 +559,6 @@ export function buildLeadQuery(searchParams) {
   }
 
   const now = new Date();
-  const startToday = toStartOfDay(now);
   const endToday = toEndOfDay(now);
 
   if (followUpView === "today") {
@@ -342,7 +566,7 @@ export function buildLeadQuery(searchParams) {
       followUps: {
         $elemMatch: {
           status: "pending",
-          nextFollowUpAt: { $gte: startToday, $lte: endToday },
+          nextFollowUpAt: { $gte: now, $lte: endToday },
         },
       },
     });
@@ -353,7 +577,7 @@ export function buildLeadQuery(searchParams) {
       followUps: {
         $elemMatch: {
           status: "pending",
-          nextFollowUpAt: { $lt: startToday },
+          nextFollowUpAt: { $lt: now },
         },
       },
     });
@@ -372,17 +596,21 @@ export function buildLeadQuery(searchParams) {
 
   if (search) {
     const regex = new RegExp(escapeRegex(search), "i");
-    andConditions.push({
-      $or: [
-        { name: regex },
-        { mobile: regex },
-        { email: regex },
-        { rfid: regex },
-        { "attribution.utmCampaign": regex },
-        { "attribution.utmTerm": regex },
-        { assignedUserName: regex },
-      ],
-    });
+    const searchConditions = [
+      { name: regex },
+      { mobile: regex },
+      { email: regex },
+      { rfid: regex },
+      { assignedUserName: regex },
+      ...buildAttributionDirectSearchConditions(regex),
+    ];
+    if (searchAttributionMatches.rfids.length > 0) {
+      searchConditions.push({ rfid: { $in: searchAttributionMatches.rfids } });
+    }
+    if (searchAttributionMatches.sessionIds.length > 0) {
+      searchConditions.push({ sessionId: { $in: searchAttributionMatches.sessionIds } });
+    }
+    andConditions.push({ $or: searchConditions });
   }
 
   if (andConditions.length === 1) {
@@ -398,7 +626,6 @@ export function buildLeadQuery(searchParams) {
 
 export async function countFollowUpBuckets(match = {}) {
   const now = new Date();
-  const startToday = toStartOfDay(now);
   const endToday = toEndOfDay(now);
 
   const rows = await CrmLead.aggregate([
@@ -413,14 +640,14 @@ export async function countFollowUpBuckets(match = {}) {
               {
                 case: {
                   $and: [
-                    { $gte: ["$followUps.nextFollowUpAt", startToday] },
+                    { $gte: ["$followUps.nextFollowUpAt", now] },
                     { $lte: ["$followUps.nextFollowUpAt", endToday] },
                   ],
                 },
                 then: "today",
               },
               {
-                case: { $lt: ["$followUps.nextFollowUpAt", startToday] },
+                case: { $lt: ["$followUps.nextFollowUpAt", now] },
                 then: "overdue",
               },
               {

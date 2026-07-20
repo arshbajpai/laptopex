@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ensureRfidCookie } from "@/utils/rfidClient";
 import { getVisitorTrackingContext } from "@/utils/visitorTrackingClient";
@@ -9,6 +9,8 @@ import {
   fetchFormConfiguration,
   getDefaultFormConfiguration,
 } from "@/utils/formConfigurationClient";
+
+const CONTACT_FORM_REDIRECT_PATH = "/thank-you";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -69,6 +71,7 @@ export default function QuoteLeadForm({
   successClassName = "rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-700",
 }) {
   const router = useRouter();
+  const formId = useId();
   const fallbackConfig = useMemo(() => getDefaultFormConfiguration(formKey), [formKey]);
   const [config, setConfig] = useState(fallbackConfig);
   const [values, setValues] = useState(() => buildInitialValues(fallbackConfig.fields || []));
@@ -173,6 +176,7 @@ export default function QuoteLeadForm({
     try {
       const trackingContext = getVisitorTrackingContext();
       const recaptchaToken = await executeRecaptcha("contact_submit");
+      const formNameForTracking = normalizeText(config?.source) || normalizeText(source) || "quote-form";
       const response = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -182,7 +186,7 @@ export default function QuoteLeadForm({
           phone,
           message,
           subject: subjectValue,
-          source: normalizeText(config?.source) || normalizeText(source) || "quote-form",
+          source: formNameForTracking,
           formKey: normalizeText(config?.key) || formKey,
           looking_for: showLookingFor ? lookingFor : "",
           rfid: ensureRfidCookie(),
@@ -211,11 +215,12 @@ export default function QuoteLeadForm({
       setSuccessMessage(successText);
       setValues(buildInitialValues(activeFields));
 
-      const redirectPath = normalizeText(config?.redirectPath);
-      if (redirectPath) {
-        router.push(redirectPath);
-        router.refresh();
+      if (typeof window.dataLayer !== "undefined") {
+        window.dataLayer.push({ event: "form_submitted", form_name: formNameForTracking });
       }
+
+      router.push(CONTACT_FORM_REDIRECT_PATH);
+      router.refresh();
     } catch {
       setError("Failed to submit form.");
     } finally {
@@ -261,33 +266,45 @@ export default function QuoteLeadForm({
         const placeholder = normalizeText(field?.placeholder) || getFallbackPlaceholder(field);
         const inputType = field?.inputType === "textarea" ? "textarea" : field?.inputType || "text";
         const value = values[field.key] || "";
+        const fieldId = `${formId}-${field.key}`;
+        const label = normalizeText(field?.label) || placeholder;
 
         if (inputType === "textarea") {
           return (
-            <textarea
-              key={field.key}
-              name={field.key}
-              rows={textareaRows}
-              placeholder={placeholder}
-              className={textareaClassName}
-              value={value}
-              onChange={(event) => updateFieldValue(field.key, event.target.value)}
-              required={Boolean(field.required)}
-            />
+            <div key={field.key}>
+              <label htmlFor={fieldId} className="sr-only">
+                {label}
+              </label>
+              <textarea
+                id={fieldId}
+                name={field.key}
+                rows={textareaRows}
+                placeholder={placeholder}
+                className={textareaClassName}
+                value={value}
+                onChange={(event) => updateFieldValue(field.key, event.target.value)}
+                required={Boolean(field.required)}
+              />
+            </div>
           );
         }
 
         return (
-          <input
-            key={field.key}
-            type={inputType}
-            name={field.key}
-            placeholder={placeholder}
-            className={inputClassName}
-            value={value}
-            onChange={(event) => updateFieldValue(field.key, event.target.value)}
-            required={Boolean(field.required)}
-          />
+          <div key={field.key}>
+            <label htmlFor={fieldId} className="sr-only">
+              {label}
+            </label>
+            <input
+              id={fieldId}
+              type={inputType}
+              name={field.key}
+              placeholder={placeholder}
+              className={inputClassName}
+              value={value}
+              onChange={(event) => updateFieldValue(field.key, event.target.value)}
+              required={Boolean(field.required)}
+            />
+          </div>
         );
       })}
 

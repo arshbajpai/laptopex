@@ -223,6 +223,7 @@ const settingsSchema = new mongoose.Schema(
     popupTargetCategoryPages: { type: Boolean, default: true },
     popupTargetProductPages: { type: Boolean, default: true },
     popupUrlContainsRules: { type: [String], default: [] },
+    popupExcludeUrlContainsRules: { type: [String], default: [] },
     popupHeading: { type: String, trim: true, default: "" },
     popupDescription: { type: String, trim: true, default: "" },
     popupFormHeading: { type: String, trim: true, default: "" },
@@ -253,7 +254,11 @@ function shouldRebuildSettingsModel(model) {
     return true;
   }
 
-  return !model.schema.path("smtpHost") || !model.schema.path("googleReviewsPlaceId");
+  return (
+    !model.schema.path("smtpHost") ||
+    !model.schema.path("googleReviewsPlaceId") ||
+    !model.schema.path("popupExcludeUrlContainsRules")
+  );
 }
 
 let SettingsModel = mongoose.models.Settings;

@@ -542,7 +542,13 @@ const SUPPORT_REPLY_TEMPLATE_DEFINITIONS = [
     key: "agent_reply_client",
     title: "Agent Reply Email To Customer",
     note: "Sent when an admin/support agent replies from the admin panel.",
-    recipientMode: "submitted_email",
+    recipientMode: "customer_email",
+  }),
+  createTemplateDefinition({
+    key: "customer_ticket_closed",
+    title: "Customer Ticket Closed Email",
+    note: "Sent when the customer closes a resolved ticket from the support page.",
+    recipientMode: "customer_email",
   }),
 ];
 
@@ -575,7 +581,7 @@ const AUTH_RESET_TEMPLATE_DEFINITIONS = [
     key: "reset_success",
     title: "Reset Password Success Email",
     note: "Sent after the password has been reset successfully.",
-    recipientMode: "submitted_email",
+    recipientMode: "customer_email",
   }),
 ];
 
@@ -644,6 +650,7 @@ export const DEFAULT_FORM_CONFIGURATIONS = [
     name: "Contact Page Form",
     description: "Main contact page form",
     source: "contact-page",
+    redirectPath: "/thank-you",
     successMessage: "Form submitted successfully.",
     content: {
       heading: "Contact Us Form",
@@ -699,6 +706,7 @@ export const DEFAULT_FORM_CONFIGURATIONS = [
     name: "Home Business Quote Form",
     description: "Home page business quote section form",
     source: "home-business-quote",
+    redirectPath: "/thank-you",
     successMessage: "Submitted successfully.",
     fields: [
       ...baseLeadFields(),
@@ -719,6 +727,7 @@ export const DEFAULT_FORM_CONFIGURATIONS = [
     name: "Home Quote FAQ Form",
     description: "Home FAQ quote form",
     source: "home-quote-faq",
+    redirectPath: "/thank-you",
     successMessage: "Submitted successfully.",
     fields: [
       ...baseLeadFields(),
@@ -739,6 +748,7 @@ export const DEFAULT_FORM_CONFIGURATIONS = [
     name: "City Quote Form",
     description: "City page quote form",
     source: "city-quote-form",
+    redirectPath: "/thank-you",
     successMessage: "Submitted successfully.",
     fields: [
       ...baseLeadFields(),
@@ -755,10 +765,34 @@ export const DEFAULT_FORM_CONFIGURATIONS = [
     templateDefinitions: VISITOR_TEMPLATE_DEFINITIONS,
   }),
   createDefaultConfiguration({
+    key: "lp-bangalore-quote-form",
+    name: "LP Bangalore Quote Form",
+    description: "PPC landing page quote form for /lp/second-hand-laptop-bangalore",
+    source: "lp-second-hand-laptop-bangalore",
+    redirectPath: "/thank-you",
+    submitLabel: "Get Free Quote",
+    submittingLabel: "Submitting...",
+    successMessage: "Thank you. Our laptop expert will contact you shortly.",
+    fields: [
+      ...baseLeadFields(),
+      createField({
+        key: "city",
+        purpose: "custom",
+        label: "City",
+        placeholder: "City",
+        inputType: "text",
+        required: true,
+      }),
+    ],
+    emailNotifications: createVisitorEmailNotifications(),
+    templateDefinitions: VISITOR_TEMPLATE_DEFINITIONS,
+  }),
+  createDefaultConfiguration({
     key: "city-partner-lead-form",
     name: "City Partner Lead Form",
     description: "City page channel partner lead form",
     source: "city-partner-lead",
+    redirectPath: "/thank-you",
     successMessage: "Submitted successfully.",
     fields: [
       ...baseLeadFields(),
@@ -779,6 +813,7 @@ export const DEFAULT_FORM_CONFIGURATIONS = [
     name: "Video Call Form",
     description: "Product page schedule a video call form.",
     source: "product-video-call",
+    redirectPath: "/thank-you",
     submitLabel: "Schedule Video Call",
     submittingLabel: "Scheduling...",
     successMessage: "Our executive will call you back for confirmation of the video call.",
@@ -1156,6 +1191,16 @@ export const DEFAULT_FORM_CONFIGURATIONS = [
           "<p><strong>Latest Reply:</strong></p>",
           "<p>{{latest_reply_message}}</p>",
           "<p><strong>Current Status:</strong> {{ticket_status}}</p>",
+        ].join(""),
+      }),
+      customer_ticket_closed: createEmailTemplate({
+        enabled: true,
+        subject: "Ticket {{ticket_number}} closed successfully",
+        html: [
+          "<p>Hi {{customer_name}},</p>",
+          "<p>Your support ticket <strong>{{ticket_number}}</strong> has been marked as <strong>Closed</strong>.</p>",
+          "<p><strong>Subject:</strong> {{ticket_subject}}<br /><strong>Current Status:</strong> {{ticket_status}}</p>",
+          "<p>If you need more help, you can create a new support ticket from the support page.</p>",
         ].join(""),
       }),
     },

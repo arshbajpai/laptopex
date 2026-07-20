@@ -13,8 +13,8 @@ export default function FooterOfficeInfo({
         <Image
           src={logoUrl}
           alt="LaptopEx"
-          width={180}
-          height={35}
+          width={272}
+          height={31}
           unoptimized
           className="mb-5 h-[35px] w-auto"
         />

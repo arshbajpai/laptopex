@@ -6,9 +6,49 @@ import {
   getDefaultFormConfiguration,
 } from "@/utils/formConfigurationClient";
 import { executeRecaptcha } from "@/utils/recaptchaClient";
+import {
+  SUPPORT_CITIES_BY_STATE,
+  SUPPORT_STATE_OPTIONS,
+} from "@/config/support-location-options";
 
 function normalizeText(value) {
   return String(value || "").trim();
+}
+
+function normalizePincode(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  return digits.length === 6 ? digits : "";
+}
+
+function uniqueOptions(values) {
+  return [...new Set(values.map((item) => normalizeText(item)).filter(Boolean))];
+}
+
+async function fetchLocationFromPincode(pincode) {
+  const normalizedPincode = normalizePincode(pincode);
+  if (!normalizedPincode) {
+    return null;
+  }
+
+  try {
+    const response = await fetch(`/api/location/pincode?pincode=${encodeURIComponent(normalizedPincode)}`, {
+      method: "GET",
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      return null;
+    }
+    const payload = await response.json().catch(() => ({}));
+    if (!payload?.success) {
+      return null;
+    }
+    return {
+      city: normalizeText(payload.city),
+      state: normalizeText(payload.state),
+    };
+  } catch {
+    return null;
+  }
 }
 
 function toDateText(value) {
@@ -65,6 +105,10 @@ const INITIAL_RAISE_FORM = {
   email: "",
   mobile: "",
   company: "",
+  city: "",
+  state: "",
+  pincode: "",
+  address: "",
   subject: "",
   issueCategory: "",
   orderNumber: "",
@@ -107,6 +151,7 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
   const [raiseError, setRaiseError] = useState("");
   const [raiseSuccess, setRaiseSuccess] = useState("");
   const [createdTicket, setCreatedTicket] = useState(null);
+  const [pincodeLookupStatus, setPincodeLookupStatus] = useState("");
 
   const [trackForm, setTrackForm] = useState(INITIAL_TRACK_FORM);
   const [trackingError, setTrackingError] = useState("");
@@ -116,6 +161,7 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
   const [replyForm, setReplyForm] = useState(INITIAL_REPLY_FORM);
   const [replyAttachments, setReplyAttachments] = useState([]);
   const [submittingReply, setSubmittingReply] = useState(false);
+  const [closingTicket, setClosingTicket] = useState(false);
   const [replyError, setReplyError] = useState("");
   const [replySuccess, setReplySuccess] = useState("");
 
@@ -142,12 +188,57 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
     };
   }, []);
 
+  useEffect(() => {
+    const normalizedPincode = normalizePincode(raiseForm.pincode);
+    if (!normalizedPincode) {
+      setPincodeLookupStatus("");
+      return;
+    }
+
+    let cancelled = false;
+    setPincodeLookupStatus("Checking pincode...");
+    const timeout = window.setTimeout(async () => {
+      const location = await fetchLocationFromPincode(normalizedPincode);
+      if (cancelled) {
+        return;
+      }
+      if (!location?.city || !location?.state) {
+        setPincodeLookupStatus("Could not auto-fill city and state for this pincode.");
+        return;
+      }
+      setRaiseForm((previous) => {
+        if (normalizePincode(previous.pincode) !== normalizedPincode) {
+          return previous;
+        }
+        return {
+          ...previous,
+          state: location.state,
+          city: location.city,
+        };
+      });
+      setPincodeLookupStatus("City and state auto-filled from pincode.");
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [raiseForm.pincode]);
+
+  const raiseCityOptions = useMemo(() => {
+    return uniqueOptions([
+      ...(SUPPORT_CITIES_BY_STATE[raiseForm.state] || []),
+      raiseForm.city,
+    ]);
+  }, [raiseForm.city, raiseForm.state]);
+
   function resetRaiseForm() {
     setRaiseForm({
       ...INITIAL_RAISE_FORM,
       issueCategory: issueCategories[0]?.value || "other-support",
     });
     setRaiseAttachments([]);
+    setPincodeLookupStatus("");
   }
 
   async function handleRaiseTicket(event) {
@@ -280,6 +371,43 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
     }
   }
 
+  async function handleCloseTicket() {
+    if (!trackedTicket?.ticketNumber || closingTicket) {
+      return;
+    }
+
+    setReplyError("");
+    setReplySuccess("");
+    setClosingTicket(true);
+
+    try {
+      const recaptchaToken = await executeRecaptcha("support_ticket_close");
+      const response = await fetch("/api/support/tickets/close", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ticketNumber: trackedTicket.ticketNumber,
+          email: normalizeText(trackForm.email),
+          name: normalizeText(replyForm.name || trackedTicket?.customer?.name),
+          recaptchaToken,
+        }),
+      });
+
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload?.success) {
+        setReplyError(payload?.message || "Failed to close ticket.");
+        return;
+      }
+
+      setTrackedTicket(payload.ticket || trackedTicket);
+      setReplySuccess(payload?.message || "Ticket closed successfully.");
+    } catch {
+      setReplyError("Failed to close ticket.");
+    } finally {
+      setClosingTicket(false);
+    }
+  }
+
   const maxAttachmentsPerTicket = Math.max(1, Number(settings?.maxAttachmentsPerTicket) || 3);
   const maxAttachmentSizeMb = Math.max(1, Number(settings?.maxAttachmentSizeMb) || 5);
 
@@ -380,7 +508,77 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
                   placeholder={getFieldConfig(raiseConfig, "company")?.placeholder || "Company name"}
                 />
               </label>
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Pincode</span>
+                <input
+                  required
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={raiseForm.pincode}
+                  onChange={(event) =>
+                    setRaiseForm((previous) => ({ ...previous, pincode: event.target.value.replace(/\D/g, "") }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  placeholder="6 digit pincode"
+                />
+                {pincodeLookupStatus ? <p className="text-xs text-slate-500">{pincodeLookupStatus}</p> : null}
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">State</span>
+                <select
+                  required
+                  value={raiseForm.state}
+                  onChange={(event) =>
+                    setRaiseForm((previous) => ({
+                      ...previous,
+                      state: event.target.value,
+                      city: "",
+                    }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="">Select state</option>
+                  {uniqueOptions([...SUPPORT_STATE_OPTIONS, raiseForm.state]).map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1 sm:col-span-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">City</span>
+                <select
+                  required
+                  value={raiseForm.city}
+                  onChange={(event) =>
+                    setRaiseForm((previous) => ({ ...previous, city: event.target.value }))
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  disabled={!raiseForm.state}
+                >
+                  <option value="">{raiseForm.state ? "Select city" : "Select state first"}</option>
+                  {raiseCityOptions.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
+
+            <label className="space-y-1">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Address</span>
+              <textarea
+                required
+                rows={3}
+                value={raiseForm.address}
+                onChange={(event) =>
+                  setRaiseForm((previous) => ({ ...previous, address: event.target.value }))
+                }
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                placeholder="Enter complete address"
+              />
+            </label>
 
             <label className="space-y-1">
               <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -565,11 +763,16 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
                       Ticket {trackedTicket.ticketNumber} | {toDateText(trackedTicket.createdAt)}
                     </p>
                   </div>
-                  <span
-                    className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${getStatusBadgeClass(trackedTicket.status)}`}
-                  >
-                    {getStatusLabel(trackedTicket.status)}
-                  </span>
+                  <div className="text-right">
+                    <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      Current Ticket Status
+                    </p>
+                    <span
+                      className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${getStatusBadgeClass(trackedTicket.status)}`}
+                    >
+                      {getStatusLabel(trackedTicket.status)}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="space-y-3">
@@ -592,6 +795,13 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
                         <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-700">
                           {reply.message}
                         </p>
+                        <div className="mt-2 flex items-center justify-end">
+                          <span
+                            className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${getStatusBadgeClass(reply.ticketStatus || trackedTicket.status)}`}
+                          >
+                            Status: {getStatusLabel(reply.ticketStatus || trackedTicket.status)}
+                          </span>
+                        </div>
                       </article>
                     ))
                   ) : (
@@ -599,58 +809,77 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
                   )}
                 </div>
 
-                <form onSubmit={handleReply} className="space-y-3 rounded-lg border border-slate-200 bg-white p-3">
-                  <p className="text-sm font-semibold text-slate-900">
-                    {replyConfig?.content?.heading || "Post a Reply"}
+                {replyError ? (
+                  <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                    {replyError}
                   </p>
-                  <input
-                    value={replyForm.name}
-                    onChange={(event) =>
-                      setReplyForm((previous) => ({ ...previous, name: event.target.value }))
-                    }
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    placeholder={getFieldConfig(replyConfig, "name")?.placeholder || "Your name"}
-                  />
-                  <textarea
-                    required
-                    rows={4}
-                    value={replyForm.message}
-                    onChange={(event) =>
-                      setReplyForm((previous) => ({ ...previous, message: event.target.value }))
-                    }
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    placeholder={getFieldConfig(replyConfig, "message")?.placeholder || "Write your update..."}
-                  />
-                  <input
-                    type="file"
-                    multiple
-                    onChange={(event) =>
-                      setReplyAttachments(Array.from(event.target.files || []).slice(0, maxAttachmentsPerTicket))
-                    }
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
+                ) : null}
+                {replySuccess ? (
+                  <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+                    {replySuccess}
+                  </p>
+                ) : null}
 
-                  {replyError ? (
-                    <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                      {replyError}
+                {normalizeText(trackedTicket.status).toLowerCase() !== "closed" ? (
+                  <form onSubmit={handleReply} className="space-y-3 rounded-lg border border-slate-200 bg-white p-3">
+                    <p className="text-sm font-semibold text-slate-900">
+                      {replyConfig?.content?.heading || "Post a Reply"}
                     </p>
-                  ) : null}
-                  {replySuccess ? (
-                    <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-                      {replySuccess}
-                    </p>
-                  ) : null}
+                    <input
+                      value={replyForm.name}
+                      onChange={(event) =>
+                        setReplyForm((previous) => ({ ...previous, name: event.target.value }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      placeholder={getFieldConfig(replyConfig, "name")?.placeholder || "Your name"}
+                    />
+                    <textarea
+                      required
+                      rows={4}
+                      value={replyForm.message}
+                      onChange={(event) =>
+                        setReplyForm((previous) => ({ ...previous, message: event.target.value }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      placeholder={getFieldConfig(replyConfig, "message")?.placeholder || "Write your update..."}
+                    />
+                    <input
+                      type="file"
+                      multiple
+                      onChange={(event) =>
+                        setReplyAttachments(Array.from(event.target.files || []).slice(0, maxAttachmentsPerTicket))
+                      }
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
 
-                  <button
-                    type="submit"
-                    disabled={submittingReply}
-                    className="inline-flex h-10 items-center rounded-lg bg-[#ead585] px-4 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f] disabled:opacity-60"
-                  >
-                    {submittingReply
-                      ? replyConfig?.submittingLabel || "Sending..."
-                      : replyConfig?.submitLabel || "Send Reply"}
-                  </button>
-                </form>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={submittingReply}
+                        className="inline-flex h-10 items-center rounded-lg bg-[#ead585] px-4 text-sm font-semibold text-slate-900 transition hover:bg-[#dbc56f] disabled:opacity-60"
+                      >
+                        {submittingReply
+                          ? replyConfig?.submittingLabel || "Sending..."
+                          : replyConfig?.submitLabel || "Send Reply"}
+                      </button>
+
+                      {normalizeText(trackedTicket.status).toLowerCase() === "resolved" ? (
+                        <button
+                          type="button"
+                          onClick={handleCloseTicket}
+                          disabled={closingTicket}
+                          className="inline-flex h-10 items-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
+                        >
+                          {closingTicket ? "Closing..." : "Close Ticket"}
+                        </button>
+                      ) : null}
+                    </div>
+                  </form>
+                ) : (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+                    This ticket is closed.
+                  </div>
+                )}
               </div>
             ) : null}
           </div>

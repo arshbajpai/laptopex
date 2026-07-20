@@ -4,6 +4,20 @@ import {
   CityInlineEditableText,
 } from "@/components/public/city/inline/CityInlineEditors";
 
+function getInfoCardImageSize(src) {
+  const value = String(src || "").toLowerCase();
+  if (value.includes("warranty.webp")) {
+    return { width: 1536, height: 1289 };
+  }
+  if (value.includes("imported.webp")) {
+    return { width: 1536, height: 1536 };
+  }
+  if (value.includes("20-days-retrun-replacement.webp")) {
+    return { width: 509, height: 286 };
+  }
+  return { width: 1200, height: 800 };
+}
+
 export default function CityTopDealsSection({
   heading,
   description,
@@ -44,42 +58,49 @@ export default function CityTopDealsSection({
         />
 
         <div className="mt-8 grid gap-5 md:grid-cols-3">
-          {infoCards.map((card, index) => (
-            <article
-              key={`${card.title}-${index}`}
-              className="rounded-[12px] border border-[#ececec] bg-white p-5 text-center shadow-sm"
-            >
-              <CityInlineEditableImage
-                src={card.image}
-                alt={card.title}
-                className="mx-auto h-[110px] w-auto object-contain"
-                cityPageId={inlineEdit?.cityPageId}
-                enabled={inlineEnabled}
-                path={`infoCards.${index}.image`}
-                modalTitle={`Edit info card #${index + 1} image`}
-              />
-              <CityInlineEditableText
-                as="h3"
-                value={card.title}
-                className="mt-4 text-[20px] font-bold text-black"
-                cityPageId={inlineEdit?.cityPageId}
-                enabled={inlineEnabled}
-                path={`infoCards.${index}.title`}
-                modalTitle={`Edit info card #${index + 1} title`}
-                modalMultiline={false}
-              />
-              <CityInlineEditableText
-                as="p"
-                value={card.description}
-                className="mt-2 text-[15px] leading-[1.7] text-[#5a5a5a]"
-                cityPageId={inlineEdit?.cityPageId}
-                enabled={inlineEnabled}
-                path={`infoCards.${index}.description`}
-                modalTitle={`Edit info card #${index + 1} description`}
-                modalRows={4}
-              />
-            </article>
-          ))}
+          {infoCards.map((card, index) => {
+            const imageSize = getInfoCardImageSize(card.image);
+            return (
+              <article
+                key={`${card.title}-${index}`}
+                className="rounded-[12px] border border-[#ececec] bg-white p-5 text-center shadow-sm"
+              >
+                <CityInlineEditableImage
+                  src={card.image}
+                  alt={card.title}
+                  width={imageSize.width}
+                  height={imageSize.height}
+                  sizes="110px"
+                  optimizeImage
+                  className="mx-auto h-[110px] w-auto object-contain"
+                  cityPageId={inlineEdit?.cityPageId}
+                  enabled={inlineEnabled}
+                  path={`infoCards.${index}.image`}
+                  modalTitle={`Edit info card #${index + 1} image`}
+                />
+                <CityInlineEditableText
+                  as="h3"
+                  value={card.title}
+                  className="mt-4 text-[20px] font-bold text-black"
+                  cityPageId={inlineEdit?.cityPageId}
+                  enabled={inlineEnabled}
+                  path={`infoCards.${index}.title`}
+                  modalTitle={`Edit info card #${index + 1} title`}
+                  modalMultiline={false}
+                />
+                <CityInlineEditableText
+                  as="p"
+                  value={card.description}
+                  className="mt-2 text-[15px] leading-[1.7] text-[#5a5a5a]"
+                  cityPageId={inlineEdit?.cityPageId}
+                  enabled={inlineEnabled}
+                  path={`infoCards.${index}.description`}
+                  modalTitle={`Edit info card #${index + 1} description`}
+                  modalRows={4}
+                />
+              </article>
+            );
+          })}
         </div>
       </div>
     </section>

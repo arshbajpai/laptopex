@@ -23,7 +23,12 @@ function runAfterLoad(callback) {
   };
 }
 
-export default function DeferredClientMount({ children, delayMs = 0 }) {
+export default function DeferredClientMount({
+  children,
+  delayMs = 0,
+  fallback = null,
+  fallbackClassName = "",
+}) {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -42,5 +47,13 @@ export default function DeferredClientMount({ children, delayMs = 0 }) {
     };
   }, [delayMs]);
 
-  return mounted ? children : null;
+  if (mounted) {
+    return children;
+  }
+
+  if (fallback) {
+    return fallback;
+  }
+
+  return fallbackClassName ? <div className={fallbackClassName} aria-hidden="true" /> : null;
 }

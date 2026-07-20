@@ -39,6 +39,19 @@ body {
   background: #ff9800;
 }
 
+@keyframes support-ticket-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.support-ticket-drawer {
+  animation: support-ticket-drawer-in 220ms ease-out;
+}
+
 @media (max-width: 767px) {
   .product-page-typography h2 {
     font-size: 1.5rem;

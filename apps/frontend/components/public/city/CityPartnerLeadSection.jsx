@@ -1,5 +1,7 @@
+import Image from "next/image";
 import QuoteLeadForm from "@/components/public/common/QuoteLeadForm";
 import { CityInlineEditableText } from "@/components/public/city/inline/CityInlineEditors";
+import { canUseNextImageOptimization } from "@/utils/imageOptimization";
 
 export default function CityPartnerLeadSection({
   heading = "We are Looking Channel Partners",
@@ -10,11 +12,19 @@ export default function CityPartnerLeadSection({
 
   return (
     <section className="bg-[#f3f3f3] px-0 pb-6 pt-0">
-      <div
-        className="mx-auto mb-5 min-h-[350px] max-w-[1450px] bg-cover bg-center bg-no-repeat px-3 py-2"
-        style={{ backgroundImage: `url(${backgroundImage})` }}
-      >
-        <div className="grid min-h-[330px] items-center gap-4 lg:grid-cols-[1fr_1fr_1.1fr]">
+      <div className="relative mx-auto mb-5 min-h-[350px] max-w-[1450px] overflow-hidden px-3 py-2">
+        {backgroundImage ? (
+          <Image
+            src={backgroundImage}
+            alt=""
+            fill
+            sizes="100vw"
+            className="object-cover object-center"
+            loading="lazy"
+            unoptimized={!canUseNextImageOptimization(backgroundImage)}
+          />
+        ) : null}
+        <div className="relative grid min-h-[330px] items-center gap-4 lg:grid-cols-[1fr_1fr_1.1fr]">
           <div className="hidden lg:block" aria-hidden="true" />
 
           <div className="px-2 text-center lg:text-left">

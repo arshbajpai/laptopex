@@ -21,3 +21,8 @@ export { default as CrmConfig } from "./CrmConfig";
 export { default as Redirect } from "./Redirect";
 export { default as NotFoundLog } from "./NotFoundLog";
 export { default as SupportTicket } from "./SupportTicket";
+export { default as TeamDiscussionThread } from "./TeamDiscussionThread";
+export { default as TeamDiscussionMessage } from "./TeamDiscussionMessage";
+export { default as TeamDiscussionMemberState } from "./TeamDiscussionMemberState";
+export { default as TeamDiscussionPresence } from "./TeamDiscussionPresence";
+export { default as TeamDiscussionDeviceToken } from "./TeamDiscussionDeviceToken";

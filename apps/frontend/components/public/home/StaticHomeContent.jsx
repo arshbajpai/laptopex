@@ -8,10 +8,8 @@ import MissionSection from "@/components/public/home/MissionSection";
 import QuoteFaqSection from "@/components/public/home/QuoteFaqSection";
 import HomeBlogsSection from "@/components/public/home/HomeBlogsSection";
 import HomeHeroSection from "@/components/public/home/HomeHeroSection";
-import DeferredClientMount from "@/components/public/layout/DeferredClientMount";
-import LazyProductDataSetGridSection from "@/components/public/home/LazyProductDataSetGridSection";
-import LazyHappyCustomersSection from "@/components/public/home/LazyHappyCustomersSection";
-import LazyGoogleReviewsSection from "@/components/public/home/LazyGoogleReviewsSection";
+import HappyCustomersSection from "@/components/public/home/HappyCustomersSection";
+import GoogleReviewsSection from "@/components/public/home/GoogleReviewsSection";
 
 function DeferredHomeSection({ children }) {
   return <div className="home-deferred-section">{children}</div>;
@@ -76,86 +74,78 @@ export default async function StaticHomeContent({ homePage, inlineEdit = null })
         <PriceGuaranteeSection />
       </DeferredHomeSection>
       <DeferredHomeSection>
-        <DeferredClientMount delayMs={800}>
-          <LazyProductDataSetGridSection
-            dataSetSlug={datasets?.premiumThreeYear || "3-year-warranty"}
-            title={sections?.premiumThreeYear?.title || "Premium A++ Quality Laptops 3-Year Warranty"}
-            description={sections?.premiumThreeYear?.description || ""}
-            warrantyLabel="3 Year Warranty"
-            limit={sections?.premiumThreeYear?.limit || 8}
-            inlineEdit={inlineEdit}
-            titleInline={{
-              scope: "content",
-              path: "sections.premiumThreeYear.title",
-              modalTitle: "Edit premium 3-year section heading",
-            }}
-            descriptionInline={{
-              scope: "content",
-              path: "sections.premiumThreeYear.description",
-              modalTitle: "Edit premium 3-year section description",
-              modalRows: 5,
-            }}
-            dataSetInline={{
-              scope: "datasets",
-              path: "premiumThreeYear",
-              modalTitle: "Select premium 3-year product data set",
-            }}
-            limitInline={{
-              scope: "content",
-              path: "sections.premiumThreeYear.limit",
-              modalTitle: "Select premium 3-year product limit",
-            }}
-          />
-        </DeferredClientMount>
+        <ProductDataSetGridSection
+          dataSetSlug={datasets?.premiumThreeYear || "3-year-warranty"}
+          title={sections?.premiumThreeYear?.title || "Premium A++ Quality Laptops 3-Year Warranty"}
+          description={sections?.premiumThreeYear?.description || ""}
+          warrantyLabel="3 Year Warranty"
+          limit={sections?.premiumThreeYear?.limit || 8}
+          inlineEdit={inlineEdit}
+          titleInline={{
+            scope: "content",
+            path: "sections.premiumThreeYear.title",
+            modalTitle: "Edit premium 3-year section heading",
+          }}
+          descriptionInline={{
+            scope: "content",
+            path: "sections.premiumThreeYear.description",
+            modalTitle: "Edit premium 3-year section description",
+            modalRows: 5,
+          }}
+          dataSetInline={{
+            scope: "datasets",
+            path: "premiumThreeYear",
+            modalTitle: "Select premium 3-year product data set",
+          }}
+          limitInline={{
+            scope: "content",
+            path: "sections.premiumThreeYear.limit",
+            modalTitle: "Select premium 3-year product limit",
+          }}
+        />
       </DeferredHomeSection>
       <DeferredHomeSection>
         <CorporateBulkOfferSection />
       </DeferredHomeSection>
       <DeferredHomeSection>
-        <DeferredClientMount delayMs={1100}>
-          <LazyProductDataSetGridSection
-            dataSetSlug={datasets?.premiumOneYear || "1-year-warranty"}
-            title={sections?.premiumOneYear?.title || "Premium A++ Quality Laptops 1-Year Warranty"}
-            description={sections?.premiumOneYear?.description || ""}
-            warrantyLabel="1 Year Warranty"
-            limit={sections?.premiumOneYear?.limit || 8}
-            inlineEdit={inlineEdit}
-            titleInline={{
-              scope: "content",
-              path: "sections.premiumOneYear.title",
-              modalTitle: "Edit premium 1-year section heading",
-            }}
-            descriptionInline={{
-              scope: "content",
-              path: "sections.premiumOneYear.description",
-              modalTitle: "Edit premium 1-year section description",
-              modalRows: 5,
-            }}
-            dataSetInline={{
-              scope: "datasets",
-              path: "premiumOneYear",
-              modalTitle: "Select premium 1-year product data set",
-            }}
-            limitInline={{
-              scope: "content",
-              path: "sections.premiumOneYear.limit",
-              modalTitle: "Select premium 1-year product limit",
-            }}
-          />
-        </DeferredClientMount>
+        <ProductDataSetGridSection
+          dataSetSlug={datasets?.premiumOneYear || "1-year-warranty"}
+          title={sections?.premiumOneYear?.title || "Premium A++ Quality Laptops 1-Year Warranty"}
+          description={sections?.premiumOneYear?.description || ""}
+          warrantyLabel="1 Year Warranty"
+          limit={sections?.premiumOneYear?.limit || 8}
+          inlineEdit={inlineEdit}
+          titleInline={{
+            scope: "content",
+            path: "sections.premiumOneYear.title",
+            modalTitle: "Edit premium 1-year section heading",
+          }}
+          descriptionInline={{
+            scope: "content",
+            path: "sections.premiumOneYear.description",
+            modalTitle: "Edit premium 1-year section description",
+            modalRows: 5,
+          }}
+          dataSetInline={{
+            scope: "datasets",
+            path: "premiumOneYear",
+            modalTitle: "Select premium 1-year product data set",
+          }}
+          limitInline={{
+            scope: "content",
+            path: "sections.premiumOneYear.limit",
+            modalTitle: "Select premium 1-year product limit",
+          }}
+        />
       </DeferredHomeSection>
       <DeferredHomeSection>
-        <DeferredClientMount delayMs={1300}>
-          <LazyHappyCustomersSection />
-        </DeferredClientMount>
+        <HappyCustomersSection />
       </DeferredHomeSection>
       <DeferredHomeSection>
         <BusinessQuoteSection />
       </DeferredHomeSection>
       <DeferredHomeSection>
-        <DeferredClientMount delayMs={1500}>
-          <LazyGoogleReviewsSection />
-        </DeferredClientMount>
+        <GoogleReviewsSection />
       </DeferredHomeSection>
       <DeferredHomeSection>
         <ShopByBrandPriceSection />

@@ -1,29 +1,6 @@
 import crypto from "crypto";
 
-const ALLOWED_EVENT_TYPES = new Set([
-  "session_start",
-  "pageview",
-  "page_exit",
-  "click",
-  "scroll",
-  "add_to_cart",
-  "buy_click",
-  "video_call_click",
-  "checkout",
-  "product_view",
-  "category_view",
-  "cart_view",
-  "checkout_view",
-  "form_submit",
-  "whatsapp_click",
-  "search_query",
-  "blog_read",
-  "city_page_view",
-  "landing_page_view",
-  "exit_page_view",
-  "order_created",
-  "sales_qualified",
-]);
+const ALLOWED_EVENT_TYPES = new Set(["landing_page_view"]);
 
 const BOT_UA_PATTERN =
   /(bot|crawler|spider|curl|wget|python-requests|postmanruntime|insomnia|headless)/i;

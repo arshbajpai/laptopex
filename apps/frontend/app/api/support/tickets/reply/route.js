@@ -6,7 +6,9 @@ import { getRequestIp } from "@/utils/requestIp";
 import { uploadBufferToS3 } from "@/utils/s3Storage";
 import {
   DEFAULT_SUPPORT_SETTINGS,
+  getAutoTicketStatusForCustomerReply,
   getSupportSettings,
+  isClosedTicketStatus,
   isValidEmail,
   normalizeEmail,
   normalizeStatus,
@@ -159,30 +161,28 @@ export async function POST(request) {
     }
 
     const currentStatus = normalizeStatus(ticket.status);
-    if ((currentStatus === "closed" || currentStatus === "resolved") && !supportSettings.customerCanReopen) {
+    if (isClosedTicketStatus(currentStatus)) {
       return NextResponse.json(
-        { success: false, message: "This ticket is closed. Please create a new ticket." },
+        { success: false, message: "This ticket is closed and cannot be reopened." },
         { status: 400 },
       );
     }
+    const nextStatus = getAutoTicketStatusForCustomerReply(currentStatus);
 
     ticket.replies.push({
+      conversationType: "client",
       authorType: "customer",
       authorName: name || normalizeText(ticket.customer?.name),
       authorEmail: email,
       message,
+      ticketStatus: nextStatus,
       attachments,
       source: "website",
       ipAddress,
     });
-
-    if (currentStatus === "closed" || currentStatus === "resolved") {
-      ticket.status = "open";
-      ticket.closedAt = null;
-      ticket.resolvedAt = null;
-    } else if (currentStatus === "pending_customer") {
-      ticket.status = "open";
-    }
+    ticket.status = nextStatus;
+    ticket.closedAt = null;
+    ticket.resolvedAt = null;
 
     const now = new Date();
     ticket.lastReplyAt = now;

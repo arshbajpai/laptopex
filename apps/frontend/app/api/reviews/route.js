@@ -6,8 +6,9 @@ import Review from "@/models/Review";
 import { uploadBufferToS3 } from "@/utils/s3Storage";
 import { getReviewSummaryForProduct } from "@/utils/reviewSummary";
 import { notifyAdminsForNewReview } from "@/utils/reviewNotification";
-import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 import { getFormConfigurationByKey } from "@/utils/formConfigurationServer";
+import { consumeRateLimit } from "@/utils/rateLimit";
+import { getRequestIp } from "@/utils/requestIp";
 
 const MAX_NAME_LENGTH = 120;
 const MAX_COMMENT_LENGTH = 3000;
@@ -37,11 +38,6 @@ const SORT_MAP = {
   highest: { averageRating: -1, createdAt: -1 },
   lowest: { averageRating: 1, createdAt: -1 },
 };
-
-const globalState = globalThis;
-if (!globalState.__reviewRateLimitStore) {
-  globalState.__reviewRateLimitStore = new Map();
-}
 
 function parsePositiveInt(value, fallback, max = Number.MAX_SAFE_INTEGER) {
   const parsed = Number.parseInt(String(value || ""), 10);
@@ -91,48 +87,6 @@ function toObjectId(value) {
     return null;
   }
   return new mongoose.Types.ObjectId(String(value));
-}
-
-function getClientIp(request) {
-  const xForwardedFor = request.headers.get("x-forwarded-for");
-  if (xForwardedFor) {
-    return xForwardedFor.split(",")[0].trim();
-  }
-
-  const xRealIp = request.headers.get("x-real-ip");
-  if (xRealIp) {
-    return xRealIp.trim();
-  }
-
-  return "unknown";
-}
-
-function checkAndApplyRateLimit({ ip, productId, email }) {
-  const key = `${ip}|${productId}|${email}`;
-  const now = Date.now();
-  const bucket = globalState.__reviewRateLimitStore;
-  const existing = bucket.get(key) || [];
-  const recent = existing.filter((timestamp) => now - timestamp <= RATE_LIMIT_WINDOW_MS);
-
-  if (recent.length >= RATE_LIMIT_MAX_REQUESTS) {
-    return false;
-  }
-
-  recent.push(now);
-  bucket.set(key, recent);
-
-  if (bucket.size > 5000) {
-    for (const [bucketKey, timestamps] of bucket.entries()) {
-      const fresh = timestamps.filter((timestamp) => now - timestamp <= RATE_LIMIT_WINDOW_MS);
-      if (fresh.length === 0) {
-        bucket.delete(bucketKey);
-      } else {
-        bucket.set(bucketKey, fresh);
-      }
-    }
-  }
-
-  return true;
 }
 
 async function uploadMedia(files, options) {
@@ -344,7 +298,6 @@ export async function POST(request) {
     const valueForMoneyText = normalizeMultilineText(formData.get("valueForMoneyText")).slice(0, 1000);
     const consentRaw = normalizeText(formData.get("consent")).toLowerCase();
     const consent = ["true", "1", "yes", "on"].includes(consentRaw);
-    const recaptchaToken = normalizeText(formData.get("recaptchaToken") || formData.get("captchaToken"));
 
     const ratingProductQuality = parseRating(formData.get("ratingProductQuality"));
     const ratingService = parseRating(formData.get("ratingService"));
@@ -411,22 +364,20 @@ export async function POST(request) {
       );
     }
 
-    const clientIp = getClientIp(request);
-    const isAllowed = checkAndApplyRateLimit({ ip: clientIp, productId, email });
-    if (!isAllowed) {
+    const clientIp = getRequestIp(request);
+    const limiter = consumeRateLimit({
+      key: `review-submit:${clientIp}:${productId}:${email}`,
+      limit: RATE_LIMIT_MAX_REQUESTS,
+      windowMs: RATE_LIMIT_WINDOW_MS,
+    });
+    if (!limiter.allowed) {
       return NextResponse.json(
         { success: false, message: "Too many submissions. Please try again later." },
-        { status: 429 },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limiter.retryAfterSeconds) },
+        },
       );
-    }
-
-    const captchaError = await verifyRecaptchaToken({
-      request,
-      token: recaptchaToken,
-      action: "review_submit",
-    });
-    if (captchaError) {
-      return captchaError;
     }
 
     await connectToDatabase();
@@ -522,4 +473,3 @@ export async function POST(request) {
     );
   }
 }
-

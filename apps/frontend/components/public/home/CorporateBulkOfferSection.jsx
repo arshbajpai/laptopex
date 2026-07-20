@@ -44,7 +44,7 @@ export default function CorporateBulkOfferSection() {
               CHAT NOW
             </a>
             <a
-              href="#"
+              href="#enquire"
               data-laptopex-enquiry-trigger="1"
               className="inline-flex h-14 items-center justify-center rounded-xl border border-[#c9c9c9] bg-white px-6 text-[16px] font-bold text-black transition hover:bg-[#f8f8f8] md:text-[17px]"
             >

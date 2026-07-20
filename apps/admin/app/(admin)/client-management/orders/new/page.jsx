@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import AdminPaginationControls from "@/components/admin/AdminPaginationControls";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -626,34 +627,16 @@ function AdminClientOrderCreatePageContent() {
 
           <div className="flex items-center justify-between">
             <p className="text-xs text-slate-500">{productMeta.totalCount} products</p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={productMeta.currentPage <= 1}
-                onClick={() =>
-                  setProductFilters((previous) => ({
-                    ...previous,
-                    page: Math.max(1, previous.page - 1),
-                  }))
-                }
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-700 disabled:opacity-50"
-              >
-                Previous
-              </button>
-              <button
-                type="button"
-                disabled={productMeta.currentPage >= productMeta.totalPages}
-                onClick={() =>
-                  setProductFilters((previous) => ({
-                    ...previous,
-                    page: previous.page + 1,
-                  }))
-                }
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-700 disabled:opacity-50"
-              >
-                Next
-              </button>
-            </div>
+            <AdminPaginationControls
+              currentPage={productMeta.currentPage}
+              totalPages={productMeta.totalPages}
+              onPageChange={(nextPage) =>
+                setProductFilters((previous) => ({
+                  ...previous,
+                  page: nextPage,
+                }))
+              }
+            />
           </div>
 
           <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">

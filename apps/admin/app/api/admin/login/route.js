@@ -28,6 +28,7 @@ const ADMIN_ROUTE_BY_PERMISSION = [
   { key: "commerce.orders", href: "/orders" },
   { key: "commerce.reviews", href: "/reviews" },
   { key: "seo.settings", href: "/seo" },
+  { key: "module.captcha_settings", href: "/modules/captcha" },
   { key: "blog.blogs", href: "/blogs" },
   { key: "support.tickets", href: "/modules/support" },
   { key: "admin.profile", href: "/profile" },

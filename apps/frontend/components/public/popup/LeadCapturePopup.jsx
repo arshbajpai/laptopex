@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ensureRfidCookie } from "@/utils/rfidClient";
 import { getVisitorTrackingContext } from "@/utils/visitorTrackingClient";
@@ -14,6 +14,7 @@ import {
 const DISPLAY_COUNT_KEY = "lapx_popup_display_count_v1";
 const SUBMITTED_KEY = "lapx_popup_submitted_v1";
 const POPUP_FORM_KEY = "popup-lead-form";
+const CONTACT_FORM_REDIRECT_PATH = "/thank-you";
 const ENQUIRY_TRIGGER_SELECTOR = "[data-laptopex-enquiry-trigger='1']";
 const ENQUIRY_OPEN_EVENT = "laptopex:open-enquiry-popup";
 
@@ -100,6 +101,15 @@ function isCategoryPage(pathname) {
 function matchesPageTarget(pathname, settings) {
   const path = String(pathname || "/").toLowerCase();
   const urlContainsRules = Array.isArray(settings?.urlContainsRules) ? settings.urlContainsRules : [];
+  const excludeUrlContainsRules = Array.isArray(settings?.excludeUrlContainsRules)
+    ? settings.excludeUrlContainsRules
+    : [];
+  const matchesExcludeRule = excludeUrlContainsRules.some((rule) =>
+    path.includes(normalizeText(rule).toLowerCase()),
+  );
+  if (matchesExcludeRule) {
+    return false;
+  }
   const matchesRule = urlContainsRules.some((rule) => path.includes(normalizeText(rule).toLowerCase()));
 
   if (settings?.allPages) {
@@ -155,6 +165,7 @@ export default function LeadCapturePopup() {
   const [settings, setSettings] = useState(DEFAULT_POPUP_SETTINGS);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [formConfig, setFormConfig] = useState(() => getDefaultFormConfiguration(POPUP_FORM_KEY));
+  const [formConfigLoaded, setFormConfigLoaded] = useState(false);
   const [visible, setVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -165,6 +176,7 @@ export default function LeadCapturePopup() {
   const hasShownRef = useRef(false);
   const delayTimerRef = useRef(null);
   const autoCloseTimerRef = useRef(null);
+  const formConfigRequestRef = useRef(null);
 
   const shouldSkip = useMemo(() => shouldIgnorePath(pathname || "/"), [pathname]);
   const activeFields = useMemo(() => getActiveFields({ formFields: formConfig?.fields }), [formConfig?.fields]);
@@ -175,6 +187,47 @@ export default function LeadCapturePopup() {
         : DEFAULT_POPUP_SETTINGS.trustPoints,
     [formConfig?.content?.trustPoints],
   );
+  const isAutoDisplayEligible = useMemo(() => {
+    if (!settingsLoaded || shouldSkip) {
+      return false;
+    }
+    if (!settings.enabled) {
+      return false;
+    }
+    if (!matchesDevice(settings.deviceMode)) {
+      return false;
+    }
+    if (!matchesPageTarget(pathname || "/", settings)) {
+      return false;
+    }
+    if (settings.stopAfterSubmission && wasSubmitted()) {
+      return false;
+    }
+    if (readDisplayCount() >= Number(settings.maxDisplayPerUser || 0)) {
+      return false;
+    }
+    return true;
+  }, [pathname, settings, settingsLoaded, shouldSkip]);
+
+  const applyFormConfiguration = useCallback((resolved) => {
+    setFormConfig(resolved);
+    setFieldValues(buildInitialFieldValues(getActiveFields({ formFields: resolved.fields })));
+    setFormConfigLoaded(true);
+  }, []);
+
+  const ensurePopupFormConfiguration = useCallback(async () => {
+    if (formConfigLoaded) {
+      return formConfig;
+    }
+
+    if (!formConfigRequestRef.current) {
+      formConfigRequestRef.current = fetchFormConfiguration(POPUP_FORM_KEY);
+    }
+
+    const resolved = await formConfigRequestRef.current;
+    applyFormConfiguration(resolved);
+    return resolved;
+  }, [applyFormConfiguration, formConfig, formConfigLoaded]);
 
   useEffect(() => {
     if (shouldSkip) {
@@ -240,25 +293,48 @@ export default function LeadCapturePopup() {
   }, [shouldSkip]);
 
   useEffect(() => {
-    if (shouldSkip) {
+    if (!isAutoDisplayEligible || formConfigLoaded) {
       return;
     }
 
     let mounted = true;
+    let timeoutId = null;
+    let idleId = null;
+
     async function loadFormConfiguration() {
       const resolved = await fetchFormConfiguration(POPUP_FORM_KEY);
       if (!mounted) {
         return;
       }
-      setFormConfig(resolved);
-      setFieldValues(buildInitialFieldValues(getActiveFields({ formFields: resolved.fields })));
+      applyFormConfiguration(resolved);
     }
 
-    loadFormConfiguration();
+    function scheduleLoad() {
+      if (typeof window === "undefined") {
+        loadFormConfiguration();
+        return;
+      }
+
+      const requestIdle = window.requestIdleCallback;
+      if (typeof requestIdle === "function") {
+        idleId = requestIdle(loadFormConfiguration, { timeout: 2500 });
+        return;
+      }
+      timeoutId = window.setTimeout(loadFormConfiguration, 250);
+    }
+
+    scheduleLoad();
+
     return () => {
       mounted = false;
+      if (idleId && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timeoutId) {
+        window.clearTimeout(timeoutId);
+      }
     };
-  }, [shouldSkip]);
+  }, [applyFormConfiguration, formConfigLoaded, isAutoDisplayEligible]);
 
   useEffect(() => {
     hasShownRef.current = false;
@@ -267,7 +343,7 @@ export default function LeadCapturePopup() {
   }, [pathname]);
 
   useEffect(() => {
-    if (!settingsLoaded || shouldSkip) {
+    if (!settingsLoaded || shouldSkip || !formConfigLoaded) {
       return;
     }
     if (!settings.enabled) {
@@ -341,7 +417,15 @@ export default function LeadCapturePopup() {
       window.removeEventListener("mouseleave", onMouseLeave);
       window.removeEventListener("scroll", onScroll);
     };
-  }, [activeFields.length, formConfig?.enabled, pathname, settings, settingsLoaded, shouldSkip]);
+  }, [
+    activeFields.length,
+    formConfig?.enabled,
+    formConfigLoaded,
+    pathname,
+    settings,
+    settingsLoaded,
+    shouldSkip,
+  ]);
 
   useEffect(() => {
     if (!visible || Number(settings.autoCloseSeconds) <= 0) {
@@ -364,8 +448,10 @@ export default function LeadCapturePopup() {
       return;
     }
 
-    function openPopupManually() {
-      if (formConfig?.enabled === false || activeFields.length === 0) {
+    async function openPopupManually() {
+      const resolvedConfig = await ensurePopupFormConfiguration();
+      const resolvedFields = getActiveFields({ formFields: resolvedConfig?.fields });
+      if (resolvedConfig?.enabled === false || resolvedFields.length === 0) {
         return;
       }
       setSettingsLoaded(true);
@@ -393,7 +479,7 @@ export default function LeadCapturePopup() {
       document.removeEventListener("click", onDocumentClick);
       window.removeEventListener(ENQUIRY_OPEN_EVENT, onOpenEvent);
     };
-  }, [activeFields.length, formConfig?.enabled, shouldSkip]);
+  }, [ensurePopupFormConfiguration, shouldSkip]);
 
   useEffect(() => {
     if (!visible) {
@@ -474,6 +560,7 @@ export default function LeadCapturePopup() {
     try {
       const trackingContext = getVisitorTrackingContext();
       const recaptchaToken = await executeRecaptcha("contact_submit");
+      const formNameForTracking = normalizeText(formConfig?.source) || "lead-popup";
       const response = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -483,7 +570,7 @@ export default function LeadCapturePopup() {
           email,
           subject,
           message,
-          source: normalizeText(formConfig?.source) || "lead-popup",
+          source: formNameForTracking,
           formKey: normalizeText(formConfig?.key) || POPUP_FORM_KEY,
           rfid: ensureRfidCookie(),
           page_url: typeof window !== "undefined" ? window.location.href : "",
@@ -510,12 +597,12 @@ export default function LeadCapturePopup() {
         markSubmitted();
       }
 
+      if (typeof window.dataLayer !== "undefined") {
+        window.dataLayer.push({ event: "form_submitted", form_name: formNameForTracking });
+      }
+
       setVisible(false);
-      const redirectPath =
-        normalizeText(formConfig?.redirectPath) ||
-        normalizeText(settings.redirectPath) ||
-        "/thank-you";
-      router.push(redirectPath);
+      router.push(CONTACT_FORM_REDIRECT_PATH);
       router.refresh();
     } catch {
       setError("Failed to submit request.");

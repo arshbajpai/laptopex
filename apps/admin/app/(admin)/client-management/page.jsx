@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import AdminPaginationControls from "@/components/admin/AdminPaginationControls";
 
 const DEFAULT_LIST_STATE = {
   clients: [],
@@ -485,34 +486,16 @@ export default function AdminClientManagementPage() {
         <p className="text-sm text-slate-600">
           Page {listState.totalPages === 0 ? 0 : listState.currentPage} of {listState.totalPages}
         </p>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={listState.currentPage <= 1}
-            onClick={() =>
-              setFilters((previous) => ({
-                ...previous,
-                page: Math.max(1, previous.page - 1),
-              }))
-            }
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Previous
-          </button>
-          <button
-            type="button"
-            disabled={listState.currentPage >= listState.totalPages}
-            onClick={() =>
-              setFilters((previous) => ({
-                ...previous,
-                page: previous.page + 1,
-              }))
-            }
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Next
-          </button>
-        </div>
+        <AdminPaginationControls
+          currentPage={listState.currentPage}
+          totalPages={listState.totalPages}
+          onPageChange={(nextPage) =>
+            setFilters((previous) => ({
+              ...previous,
+              page: nextPage,
+            }))
+          }
+        />
       </div>
 
       {createModalOpen ? (

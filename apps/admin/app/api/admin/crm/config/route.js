@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
-import { getCrmConfig, saveCrmConfig } from "@/utils/crmConfig";
+import { getCrmConfig, LOCKED_CRM_STATUS_KEY, saveCrmConfig } from "@/utils/crmConfig";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -71,12 +71,44 @@ export async function PUT(request) {
 
   try {
     const body = await request.json().catch(() => ({}));
-    const leadStatuses = Array.isArray(body?.leadStatuses) ? body.leadStatuses : [];
-    const leadQualities = Array.isArray(body?.leadQualities) ? body.leadQualities : [];
+    const leadStatuses = Array.isArray(body?.leadStatuses) ? body.leadStatuses : null;
+    const leadQualities = Array.isArray(body?.leadQualities) ? body.leadQualities : null;
+    const leadBudgets = Array.isArray(body?.leadBudgets) ? body.leadBudgets : null;
+    const clientTypes = Array.isArray(body?.clientTypes) ? body.clientTypes : null;
+    const shortNoteOptions = Array.isArray(body?.shortNoteOptions) ? body.shortNoteOptions : null;
+    const lostReasonOptions = Array.isArray(body?.lostReasonOptions) ? body.lostReasonOptions : null;
 
-    if (leadStatuses.length === 0 || leadQualities.length === 0) {
+    if (
+      !Array.isArray(leadStatuses) ||
+      !Array.isArray(leadQualities) ||
+      !Array.isArray(leadBudgets) ||
+      !Array.isArray(clientTypes) ||
+      !Array.isArray(shortNoteOptions) ||
+      !Array.isArray(lostReasonOptions) ||
+      leadStatuses.length === 0 ||
+      leadQualities.length === 0 ||
+      leadBudgets.length === 0 ||
+      clientTypes.length === 0
+    ) {
       return NextResponse.json(
-        { success: false, message: "Lead status and quality lists are required." },
+        {
+          success: false,
+          message:
+            "Lead status, quality, budget, client type, short note and lost reason lists are required.",
+        },
+        { status: 400 },
+      );
+    }
+
+    const hasSalesQualified = leadStatuses.some(
+      (item) => normalizeText(item?.key).toLowerCase() === LOCKED_CRM_STATUS_KEY,
+    );
+    if (!hasSalesQualified) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Sales Qualified status is mandatory and cannot be removed.",
+        },
         { status: 400 },
       );
     }
@@ -85,6 +117,10 @@ export async function PUT(request) {
     const updated = await saveCrmConfig({
       leadStatuses,
       leadQualities,
+      leadBudgets,
+      clientTypes,
+      shortNoteOptions,
+      lostReasonOptions,
       updatedByUserId: auth.admin.id,
     });
 

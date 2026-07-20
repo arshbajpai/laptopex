@@ -368,6 +368,8 @@ export function CityInlineEditableImage({
   fetchPriority,
   sizes,
   optimizeImage = false,
+  width = 1200,
+  height = 800,
 }) {
   const [localSrc, setLocalSrc] = useState(src || "");
   const [open, setOpen] = useState(false);
@@ -459,8 +461,8 @@ export function CityInlineEditableImage({
         <Image
           src={localSrc}
           alt={alt}
-          width={1200}
-          height={800}
+          width={width}
+          height={height}
           sizes={sizes}
           priority={priority}
           loading={loading}
@@ -507,8 +509,8 @@ export function CityInlineEditableImage({
                 <Image
                   src={draftSrc}
                   alt={alt}
-                  width={960}
-                  height={384}
+                  width={width}
+                  height={height}
                   unoptimized={!canOptimizeDraftImage}
                   className="h-48 w-full rounded-lg border border-slate-200 object-cover"
                 />

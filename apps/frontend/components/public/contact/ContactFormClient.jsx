@@ -10,6 +10,8 @@ import {
   getDefaultFormConfiguration,
 } from "@/utils/formConfigurationClient";
 
+const CONTACT_FORM_REDIRECT_PATH = "/thank-you";
+
 function normalizeText(value) {
   return String(value || "").trim();
 }
@@ -134,6 +136,7 @@ export default function ContactFormClient({ source = "contact-page", formKey = "
       const rfid = ensureRfidCookie();
       const trackingContext = getVisitorTrackingContext();
       const recaptchaToken = await executeRecaptcha("contact_submit");
+      const formNameForTracking = normalizeText(config?.source) || source;
       const response = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -143,7 +146,7 @@ export default function ContactFormClient({ source = "contact-page", formKey = "
           phone,
           subject,
           message,
-          source: normalizeText(config?.source) || source,
+          source: formNameForTracking,
           formKey: normalizeText(config?.key) || formKey,
           custom_fields: customFields,
           rfid,
@@ -171,11 +174,12 @@ export default function ContactFormClient({ source = "contact-page", formKey = "
       setSuccessMessage(nextSuccessMessage);
       setValues(buildInitialValues(activeFields));
 
-      const redirectPath = normalizeText(config?.redirectPath);
-      if (redirectPath) {
-        router.push(redirectPath);
-        router.refresh();
+      if (typeof window.dataLayer !== "undefined") {
+        window.dataLayer.push({ event: "form_submitted", form_name: formNameForTracking });
       }
+
+      router.push(CONTACT_FORM_REDIRECT_PATH);
+      router.refresh();
     } catch {
       setError("Failed to submit form.");
     } finally {

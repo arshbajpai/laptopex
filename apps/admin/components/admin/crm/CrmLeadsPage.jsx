@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import AdminPaginationControls from "@/components/admin/AdminPaginationControls";
 
 const FALLBACK_STATUS_OPTIONS = [
   { key: "new", label: "New Lead" },
@@ -20,6 +21,21 @@ const FALLBACK_QUALITY_OPTIONS = [
   { key: "cold", label: "Cold" },
   { key: "spam", label: "Spam" },
 ];
+
+const SOURCE_LABELS = {
+  form: "Form",
+  whatsapp: "WhatsApp",
+  order: "Order",
+  phone_call: "Phone Call",
+  walk_in: "Walk In",
+  manual: "Manual",
+};
+
+const MANUAL_SOURCE_LABELS = {
+  phone_call: "Phone Call Lead",
+  walk_in: "Walk-in Lead",
+  whatsapp_manual: "WhatsApp Manual Lead",
+};
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -88,6 +104,25 @@ function pillClass(value, type = "status") {
   return "bg-slate-100 text-slate-700";
 }
 
+function formatManualLeadSourceLabel(value) {
+  const key = normalizeText(value).toLowerCase();
+  if (!key) {
+    return "-";
+  }
+  return MANUAL_SOURCE_LABELS[key] || key;
+}
+
+function formatLeadSourceLabel(source, manualLeadSource = "") {
+  const sourceKey = normalizeText(source).toLowerCase();
+  const manualSourceKey = normalizeText(manualLeadSource).toLowerCase();
+  if (sourceKey === "manual" && manualSourceKey) {
+    if (manualSourceKey === "phone_call") return SOURCE_LABELS.phone_call;
+    if (manualSourceKey === "walk_in") return SOURCE_LABELS.walk_in;
+    if (manualSourceKey === "whatsapp_manual") return SOURCE_LABELS.whatsapp;
+  }
+  return SOURCE_LABELS[sourceKey] || sourceKey || "-";
+}
+
 export default function CrmLeadsPage({
   title = "All Leads",
   description = "Manage all CRM leads.",
@@ -129,6 +164,10 @@ export default function CrmLeadsPage({
   });
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState("");
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [selectedLeadIds, setSelectedLeadIds] = useState(() => new Set());
+  const [bulkAssignedUserId, setBulkAssignedUserId] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [showManualForm, setShowManualForm] = useState(false);
@@ -141,8 +180,8 @@ export default function CrmLeadsPage({
     rfid: "",
     pageUrl: "",
     leadSource: resolvedManualLeadSource || "phone_call",
-    leadStatus: "new",
-    leadQuality: "warm",
+    leadStatus: "",
+    leadQuality: "",
     assignedUserId: "",
   });
 
@@ -178,17 +217,41 @@ export default function CrmLeadsPage({
     [qualityOptions],
   );
 
+  const defaultStatusKey = useMemo(
+    () => normalizeText(options?.defaults?.status) || statusOptions[0]?.key || "new",
+    [options?.defaults?.status, statusOptions],
+  );
+
+  const defaultQualityKey = useMemo(
+    () => normalizeText(options?.defaults?.quality) || qualityOptions[0]?.key || "warm",
+    [options?.defaults?.quality, qualityOptions],
+  );
+
   const sourceOptions = useMemo(() => {
     if (defaultSource) {
       return [];
     }
 
-    const dynamic = Array.isArray(options.sources) ? options.sources : ["form", "whatsapp", "order", "manual"];
+    const dynamic = Array.isArray(options.sources)
+      ? options.sources
+      : ["form", "whatsapp", "order", "phone_call", "walk_in", "manual"];
     return [
       { value: "", label: "All Sources" },
-      ...dynamic.map((item) => ({ value: item, label: item.charAt(0).toUpperCase() + item.slice(1) })),
+      ...dynamic.map((item) => ({
+        value: item,
+        label: SOURCE_LABELS[normalizeText(item).toLowerCase()] || item,
+      })),
     ];
   }, [defaultSource, options.sources]);
+
+  const assignableUsers = useMemo(
+    () => (Array.isArray(options.assignableUsers) ? options.assignableUsers : []),
+    [options.assignableUsers],
+  );
+
+  const selectedLeadCount = selectedLeadIds.size;
+  const visibleLeadIds = useMemo(() => leads.map((lead) => lead.id).filter(Boolean), [leads]);
+  const allVisibleSelected = visibleLeadIds.length > 0 && visibleLeadIds.every((id) => selectedLeadIds.has(id));
 
   const loadLeads = useCallback(
     async (nextPage = 1) => {
@@ -215,6 +278,7 @@ export default function CrmLeadsPage({
 
         const nextLeads = Array.isArray(payload?.leads) ? payload.leads : [];
         setLeads(nextLeads);
+        setSelectedLeadIds(new Set());
         setPagination({
           page: Number(payload?.pagination?.page) || 1,
           totalPages: Number(payload?.pagination?.totalPages) || 1,
@@ -295,18 +359,22 @@ export default function CrmLeadsPage({
   }, [isClicksView, showManualForm]);
 
   useEffect(() => {
-    const defaultStatus = normalizeText(options?.defaults?.status) || statusOptions[0]?.key || "new";
-    const defaultQuality = normalizeText(options?.defaults?.quality) || qualityOptions[0]?.key || "warm";
+    setManualForm((previous) => {
+      const previousStatus = normalizeText(previous.leadStatus);
+      const previousQuality = normalizeText(previous.leadQuality);
+      const hasStatus = statusOptions.some((item) => item.key === previousStatus);
+      const hasQuality = qualityOptions.some((item) => item.key === previousQuality);
 
-    setManualForm((previous) => ({
-      ...previous,
-      leadSource: resolvedManualLeadSource || previous.leadSource || "phone_call",
-      leadStatus: previous.leadStatus || defaultStatus,
-      leadQuality: previous.leadQuality || defaultQuality,
-    }));
+      return {
+        ...previous,
+        leadSource: resolvedManualLeadSource || previous.leadSource || "phone_call",
+        leadStatus: hasStatus ? previousStatus : defaultStatusKey,
+        leadQuality: hasQuality ? previousQuality : defaultQualityKey,
+      };
+    });
   }, [
-    options?.defaults?.quality,
-    options?.defaults?.status,
+    defaultQualityKey,
+    defaultStatusKey,
     qualityOptions,
     resolvedManualLeadSource,
     statusOptions,
@@ -324,6 +392,7 @@ export default function CrmLeadsPage({
         body: JSON.stringify({
           leadStatus: lead.leadStatus,
           leadQuality: lead.leadQuality,
+          assignedUserId: lead.assignedUser?.id || "",
         }),
       });
       const body = await response.json().catch(() => ({}));
@@ -337,6 +406,112 @@ export default function CrmLeadsPage({
       setError("Failed to update lead.");
     } finally {
       setSavingId("");
+    }
+  }
+
+  function toggleLeadSelection(leadId) {
+    setSelectedLeadIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(leadId)) {
+        next.delete(leadId);
+      } else {
+        next.add(leadId);
+      }
+      return next;
+    });
+  }
+
+  function toggleAllVisibleLeads() {
+    setSelectedLeadIds((previous) => {
+      const next = new Set(previous);
+      if (allVisibleSelected) {
+        visibleLeadIds.forEach((id) => next.delete(id));
+      } else {
+        visibleLeadIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  }
+
+  async function handleBulkAssignment() {
+    if (selectedLeadIds.size === 0 || !bulkAssignedUserId) {
+      return;
+    }
+
+    setBulkSaving(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch("/api/admin/crm/leads/bulk", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          leadIds: Array.from(selectedLeadIds),
+          assignedUserId: bulkAssignedUserId,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload?.success) {
+        setError(normalizeText(payload?.message) || "Failed to bulk update leads.");
+        return;
+      }
+
+      const updatedCount = Number(payload?.updatedCount) || 0;
+      const skippedCount = Number(payload?.skippedCount) || 0;
+      setMessage(
+        skippedCount > 0
+          ? `${updatedCount} leads reassigned. ${skippedCount} leads skipped.`
+          : `${updatedCount} leads reassigned successfully.`,
+      );
+      setBulkAssignedUserId("");
+      setSelectedLeadIds(new Set());
+      await loadLeads(pagination.page);
+    } catch {
+      setError("Failed to bulk update leads.");
+    } finally {
+      setBulkSaving(false);
+    }
+  }
+
+  async function handleExportCsv() {
+    setExportingCsv(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const params = new URLSearchParams({ export: "csv" });
+      Object.entries({ ...filters, source: defaultSource || filters.source }).forEach(([key, value]) => {
+        if (normalizeText(value)) {
+          params.set(key, normalizeText(value));
+        }
+      });
+
+      const response = await fetch(`/api/admin/crm/leads?${params.toString()}`, {
+        method: "GET",
+        cache: "no-store",
+      });
+
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        setError(normalizeText(payload?.message) || "Failed to export CSV.");
+        return;
+      }
+
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `laptopex-leads-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.URL.revokeObjectURL(url);
+      setMessage("CSV export downloaded.");
+    } catch {
+      setError("Failed to export CSV.");
+    } finally {
+      setExportingCsv(false);
     }
   }
 
@@ -367,8 +542,8 @@ export default function CrmLeadsPage({
         rfid: "",
         pageUrl: "",
         leadSource: resolvedManualLeadSource || "phone_call",
-        leadStatus: normalizeText(options?.defaults?.status) || statusOptions[0]?.key || "new",
-        leadQuality: normalizeText(options?.defaults?.quality) || qualityOptions[0]?.key || "warm",
+        leadStatus: defaultStatusKey,
+        leadQuality: defaultQualityKey,
         assignedUserId: "",
       });
       await loadLeads(1);
@@ -415,7 +590,20 @@ export default function CrmLeadsPage({
           {allowManualEntry && !isClicksView ? (
             <button
               type="button"
-              onClick={() => setShowManualForm((previous) => !previous)}
+              onClick={() =>
+                setShowManualForm((previous) => {
+                  const next = !previous;
+                  if (next) {
+                    setManualForm((formPrevious) => ({
+                      ...formPrevious,
+                      leadSource: resolvedManualLeadSource || formPrevious.leadSource || "phone_call",
+                      leadStatus: defaultStatusKey,
+                      leadQuality: defaultQualityKey,
+                    }));
+                  }
+                  return next;
+                })
+              }
               className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
             >
               {showManualForm ? "Close Manual Entry" : "Add Manual Lead"}
@@ -437,114 +625,142 @@ export default function CrmLeadsPage({
           onSubmit={handleManualLeadSubmit}
           className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2"
         >
-          <input
-            type="text"
-            value={manualForm.name}
-            onChange={(event) => setManualForm((previous) => ({ ...previous, name: event.target.value }))}
-            placeholder="Name"
-            className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
-            required
-          />
-          <input
-            type="text"
-            value={manualForm.mobile}
-            onChange={(event) => setManualForm((previous) => ({ ...previous, mobile: event.target.value }))}
-            placeholder="Mobile Number"
-            className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
-            required
-          />
-          <input
-            type="email"
-            value={manualForm.email}
-            onChange={(event) => setManualForm((previous) => ({ ...previous, email: event.target.value }))}
-            placeholder="Email"
-            className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
-          />
-          <input
-            type="text"
-            value={manualForm.city}
-            onChange={(event) => setManualForm((previous) => ({ ...previous, city: event.target.value }))}
-            placeholder="City"
-            className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
-          />
-          {isManualSourceLocked ? (
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-600">Name</label>
             <input
               type="text"
-              value={manualForm.leadSource === "whatsapp_manual" ? "WhatsApp Manual Lead" : manualForm.leadSource}
-              readOnly
-              className="h-10 rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm"
+              value={manualForm.name}
+              onChange={(event) => setManualForm((previous) => ({ ...previous, name: event.target.value }))}
+              placeholder="Enter name"
+              className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
+              required
             />
-          ) : (
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-600">Mobile Number</label>
+            <input
+              type="text"
+              value={manualForm.mobile}
+              onChange={(event) => setManualForm((previous) => ({ ...previous, mobile: event.target.value }))}
+              placeholder="Enter mobile number"
+              className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
+              required
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-600">Email</label>
+            <input
+              type="email"
+              value={manualForm.email}
+              onChange={(event) => setManualForm((previous) => ({ ...previous, email: event.target.value }))}
+              placeholder="Enter email"
+              className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-600">City</label>
+            <input
+              type="text"
+              value={manualForm.city}
+              onChange={(event) => setManualForm((previous) => ({ ...previous, city: event.target.value }))}
+              placeholder="Enter city"
+              className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-600">Lead Source</label>
+            {isManualSourceLocked ? (
+              <input
+                type="text"
+                value={formatManualLeadSourceLabel(manualForm.leadSource)}
+                readOnly
+                className="h-10 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm"
+              />
+            ) : (
+              <select
+                value={manualForm.leadSource}
+                onChange={(event) => setManualForm((previous) => ({ ...previous, leadSource: event.target.value }))}
+                className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
+              >
+                <option value="phone_call">Phone Call Lead</option>
+                <option value="walk_in">Walk-in Lead</option>
+                <option value="whatsapp_manual">WhatsApp Manual Lead</option>
+              </select>
+            )}
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-600">RFID</label>
+            <input
+              type="text"
+              value={manualForm.rfid}
+              onChange={(event) => setManualForm((previous) => ({ ...previous, rfid: event.target.value }))}
+              placeholder="RFID (optional)"
+              className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-600">Page URL</label>
+            <input
+              type="text"
+              value={manualForm.pageUrl}
+              onChange={(event) => setManualForm((previous) => ({ ...previous, pageUrl: event.target.value }))}
+              placeholder="Page URL (optional)"
+              className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-600">Assign To</label>
             <select
-              value={manualForm.leadSource}
-              onChange={(event) => setManualForm((previous) => ({ ...previous, leadSource: event.target.value }))}
-              className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
+              value={manualForm.assignedUserId}
+              onChange={(event) => setManualForm((previous) => ({ ...previous, assignedUserId: event.target.value }))}
+              className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
             >
-              <option value="phone_call">Phone Call Lead</option>
-              <option value="walk_in">Walk-in Lead</option>
-              <option value="whatsapp_manual">WhatsApp Manual Lead</option>
+              <option value="">Auto Assign</option>
+              {assignableUsers.map((user) => (
+                <option key={user.id} value={user.id}>
+                  {user.name}
+                </option>
+              ))}
             </select>
-          )}
-          <input
-            type="text"
-            value={manualForm.rfid}
-            onChange={(event) => setManualForm((previous) => ({ ...previous, rfid: event.target.value }))}
-            placeholder={
-              manualForm.leadSource === "whatsapp_manual"
-                ? "RFID from WhatsApp message (required)"
-                : "RFID (optional)"
-            }
-            className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
-            required={manualForm.leadSource === "whatsapp_manual"}
-          />
-          <input
-            type="text"
-            value={manualForm.pageUrl}
-            onChange={(event) => setManualForm((previous) => ({ ...previous, pageUrl: event.target.value }))}
-            placeholder="Page URL (optional)"
-            className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
-          />
-          <select
-            value={manualForm.assignedUserId}
-            onChange={(event) => setManualForm((previous) => ({ ...previous, assignedUserId: event.target.value }))}
-            className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
-          >
-            <option value="">Auto Assign</option>
-            {(Array.isArray(options.assignableUsers) ? options.assignableUsers : []).map((user) => (
-              <option key={user.id} value={user.id}>
-                {user.name}
-              </option>
-            ))}
-          </select>
-          <select
-            value={manualForm.leadStatus}
-            onChange={(event) => setManualForm((previous) => ({ ...previous, leadStatus: event.target.value }))}
-            className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
-          >
-            {statusOptions.map((option) => (
-              <option key={option.key} value={option.key}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <select
-            value={manualForm.leadQuality}
-            onChange={(event) => setManualForm((previous) => ({ ...previous, leadQuality: event.target.value }))}
-            className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
-          >
-            {qualityOptions.map((option) => (
-              <option key={option.key} value={option.key}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <textarea
-            value={manualForm.requirement}
-            onChange={(event) => setManualForm((previous) => ({ ...previous, requirement: event.target.value }))}
-            placeholder="Requirement"
-            rows={3}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
-          />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-600">Lead Status</label>
+            <select
+              value={manualForm.leadStatus}
+              onChange={(event) => setManualForm((previous) => ({ ...previous, leadStatus: event.target.value }))}
+              className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
+            >
+              {statusOptions.map((option) => (
+                <option key={option.key} value={option.key}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-600">Lead Quality</label>
+            <select
+              value={manualForm.leadQuality}
+              onChange={(event) => setManualForm((previous) => ({ ...previous, leadQuality: event.target.value }))}
+              className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
+            >
+              {qualityOptions.map((option) => (
+                <option key={option.key} value={option.key}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1 sm:col-span-2">
+            <label className="text-xs font-semibold text-slate-600">Requirement</label>
+            <textarea
+              value={manualForm.requirement}
+              onChange={(event) => setManualForm((previous) => ({ ...previous, requirement: event.target.value }))}
+              placeholder="Enter requirement"
+              rows={3}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
           <div className="sm:col-span-2">
             <button
               type="submit"
@@ -685,16 +901,54 @@ export default function CrmLeadsPage({
           >
             Reset
           </button>
+          {!isClicksView ? (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={exportingCsv}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+            >
+              {exportingCsv ? "Exporting..." : "Export CSV"}
+            </button>
+          ) : null}
         </div>
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-slate-600">{activePagination.totalCount} {activeCountLabel} found</p>
           <p className="text-xs text-slate-500">
             Page {activePagination.page} of {activePagination.totalPages}
           </p>
         </div>
+
+        {!isClicksView && leads.length > 0 ? (
+          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <span className="text-xs font-semibold text-slate-700">
+              {selectedLeadCount} selected
+            </span>
+            <select
+              value={bulkAssignedUserId}
+              onChange={(event) => setBulkAssignedUserId(event.target.value)}
+              className="h-9 min-w-[220px] rounded-md border border-slate-300 bg-white px-2 text-xs"
+            >
+              <option value="">Select assigned user</option>
+              {assignableUsers.map((user) => (
+                <option key={user.id} value={user.id}>
+                  {user.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={handleBulkAssignment}
+              disabled={bulkSaving || selectedLeadCount === 0 || !bulkAssignedUserId}
+              className="rounded-md bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
+            >
+              {bulkSaving ? "Updating..." : "Bulk Update Assigned User"}
+            </button>
+          </div>
+        ) : null}
 
         {loading ? (
           <p className="text-sm text-slate-500">
@@ -769,9 +1023,18 @@ export default function CrmLeadsPage({
           <p className="text-sm text-slate-500">No leads found for selected filters.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-[1200px] divide-y divide-slate-200 text-sm">
+            <table className="min-w-[1350px] divide-y divide-slate-200 text-sm">
               <thead className="bg-slate-50">
                 <tr>
+                  <th className="w-10 px-3 py-2 text-left">
+                    <input
+                      type="checkbox"
+                      checked={allVisibleSelected}
+                      onChange={toggleAllVisibleLeads}
+                      aria-label="Select all visible leads"
+                      className="h-4 w-4 rounded border-slate-300"
+                    />
+                  </th>
                   <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Date</th>
                   <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Lead</th>
                   <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Source</th>
@@ -785,6 +1048,15 @@ export default function CrmLeadsPage({
               <tbody className="divide-y divide-slate-100">
                 {leads.map((lead) => (
                   <tr key={lead.id}>
+                    <td className="px-3 py-2 align-top">
+                      <input
+                        type="checkbox"
+                        checked={selectedLeadIds.has(lead.id)}
+                        onChange={() => toggleLeadSelection(lead.id)}
+                        aria-label={`Select lead ${lead.name || lead.mobile || lead.id}`}
+                        className="h-4 w-4 rounded border-slate-300"
+                      />
+                    </td>
                     <td className="px-3 py-2 text-xs text-slate-600">{formatDate(lead.createdAt)}</td>
                     <td className="px-3 py-2">
                       <p className="font-semibold text-slate-900">{lead.name || "Anonymous"}</p>
@@ -794,7 +1066,7 @@ export default function CrmLeadsPage({
                     </td>
                     <td className="px-3 py-2">
                       <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
-                        {lead.source || "-"}
+                        {formatLeadSourceLabel(lead.source, lead.manualLeadSource)}
                       </span>
                     </td>
                     <td className="px-3 py-2 text-xs text-slate-700">
@@ -802,8 +1074,37 @@ export default function CrmLeadsPage({
                       <p>{lead.attribution?.utmTerm || "-"}</p>
                     </td>
                     <td className="px-3 py-2 text-xs text-slate-700">
-                      <p>{lead.assignedUser?.name || "Unassigned"}</p>
-                      <p>{lead.assignedUser?.phone || "-"}</p>
+                      <select
+                        value={lead.assignedUser?.id || ""}
+                        onChange={(event) => {
+                          const selected = assignableUsers.find((user) => user.id === event.target.value);
+                          setLeads((previous) =>
+                            previous.map((item) =>
+                              item.id === lead.id
+                                ? {
+                                    ...item,
+                                    assignedUser: {
+                                      id: selected?.id || "",
+                                      name: selected?.name || "",
+                                      phone: selected?.phone || "",
+                                    },
+                                  }
+                                : item,
+                            ),
+                          );
+                        }}
+                        className="h-8 max-w-[170px] rounded-md border border-slate-300 px-2 text-xs"
+                      >
+                        <option value="" disabled>
+                          Select user
+                        </option>
+                        {assignableUsers.map((user) => (
+                          <option key={user.id} value={user.id}>
+                            {user.name}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="mt-1">{lead.assignedUser?.phone || "-"}</p>
                     </td>
                     <td className="px-3 py-2">
                       <select
@@ -888,36 +1189,20 @@ export default function CrmLeadsPage({
           </div>
         )}
 
-        <div className="mt-4 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => {
-              if (isClicksView) {
-                loadWhatsappClicks(Math.max(1, activePagination.page - 1));
-                return;
-              }
-              loadLeads(Math.max(1, activePagination.page - 1));
-            }}
-            disabled={activePagination.page <= 1 || loading}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-60"
-          >
-            Previous
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (isClicksView) {
-                loadWhatsappClicks(Math.min(activePagination.totalPages, activePagination.page + 1));
-                return;
-              }
-              loadLeads(Math.min(activePagination.totalPages, activePagination.page + 1));
-            }}
-            disabled={activePagination.page >= activePagination.totalPages || loading}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-60"
-          >
-            Next
-          </button>
-        </div>
+        <AdminPaginationControls
+          currentPage={activePagination.page}
+          totalPages={activePagination.totalPages}
+          disabled={loading}
+          size="xs"
+          className="mt-4 justify-between"
+          onPageChange={(nextPage) => {
+            if (isClicksView) {
+              loadWhatsappClicks(nextPage);
+              return;
+            }
+            loadLeads(nextPage);
+          }}
+        />
       </div>
     </section>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ensureRfidCookie } from "@/utils/rfidClient";
 import { getVisitorTrackingContext } from "@/utils/visitorTrackingClient";
 import { executeRecaptcha } from "@/utils/recaptchaClient";
@@ -10,6 +11,7 @@ import {
 } from "@/utils/formConfigurationClient";
 
 const VIDEO_CALL_FORM_KEY = "video-call-form";
+const CONTACT_FORM_REDIRECT_PATH = "/thank-you";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -46,6 +48,7 @@ function findFieldValueByPurpose(fields, values, purpose) {
 }
 
 export default function ProductVideoCallModal({ open = false, onClose, productTitle = "" }) {
+  const router = useRouter();
   const [formConfig, setFormConfig] = useState(() => getDefaultFormConfiguration(VIDEO_CALL_FORM_KEY));
   const [fieldValues, setFieldValues] = useState(() =>
     buildInitialValues(getDefaultFormConfiguration(VIDEO_CALL_FORM_KEY)?.fields || []),
@@ -63,6 +66,10 @@ export default function ProductVideoCallModal({ open = false, onClose, productTi
   );
 
   useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+
     let mounted = true;
 
     async function loadFormConfig() {
@@ -78,7 +85,7 @@ export default function ProductVideoCallModal({ open = false, onClose, productTi
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [open]);
 
   useEffect(() => {
     if (!open) {
@@ -206,6 +213,8 @@ export default function ProductVideoCallModal({ open = false, onClose, productTi
           "Our executive will call you back for confirmation of the video call.",
       );
       setFieldValues(buildInitialValues(activeFields));
+      router.push(CONTACT_FORM_REDIRECT_PATH);
+      router.refresh();
     } catch {
       setError("Failed to schedule video call.");
     } finally {

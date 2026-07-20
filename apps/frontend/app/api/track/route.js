@@ -86,26 +86,30 @@ export async function POST(request) {
       validEvents.push(normalized.event);
     }
 
-    if (validEvents.length === 0) {
+    const landingEvents = validEvents.filter((event) => event?.eventType === "landing_page_view");
+
+    if (landingEvents.length === 0) {
       return NextResponse.json(
         {
           success: true,
           accepted: 0,
-          rejected,
+          rejected: rejected + validEvents.length,
           queued: 0,
+          skipped: validEvents.length,
+          reason: "landing_page_only",
         },
         { status: 202 },
       );
     }
 
-    const enqueued = await enqueueTrackingEvents(validEvents);
+    const enqueued = await enqueueTrackingEvents(landingEvents);
     const isQueueFailure = Number(enqueued.failedCount || 0) > 0;
 
     return NextResponse.json(
       {
         success: !isQueueFailure,
-        accepted: validEvents.length,
-        rejected,
+        accepted: landingEvents.length,
+        rejected: rejected + (validEvents.length - landingEvents.length),
         queued: Number(enqueued.queuedCount) || 0,
         failed: Number(enqueued.failedCount) || 0,
       },

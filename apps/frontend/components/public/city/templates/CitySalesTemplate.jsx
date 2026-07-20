@@ -7,14 +7,12 @@ import BusinessQuoteSection from "@/components/public/home/BusinessQuoteSection"
 import CorporateBulkOfferSection from "@/components/public/home/CorporateBulkOfferSection";
 import HomeBlogsSection from "@/components/public/home/HomeBlogsSection";
 import HomeHeroSection from "@/components/public/home/HomeHeroSection";
+import HappyCustomersSection from "@/components/public/home/HappyCustomersSection";
+import GoogleReviewsSection from "@/components/public/home/GoogleReviewsSection";
 import PriceGuaranteeSection from "@/components/public/home/PriceGuaranteeSection";
 import ProductDataSetGridSection from "@/components/public/home/ProductDataSetGridSection";
 import ShopByBrandPriceSection from "@/components/public/home/ShopByBrandPriceSection";
 import WhyLaptopexSection from "@/components/public/home/WhyLaptopexSection";
-import DeferredClientMount from "@/components/public/layout/DeferredClientMount";
-import LazyProductDataSetGridSection from "@/components/public/home/LazyProductDataSetGridSection";
-import LazyHappyCustomersSection from "@/components/public/home/LazyHappyCustomersSection";
-import LazyGoogleReviewsSection from "@/components/public/home/LazyGoogleReviewsSection";
 import { resolveCityTemplateRuntimeData } from "@/components/public/city/templateRuntime";
 
 const ENABLE_PUBLIC_INLINE_EDIT = process.env.NEXT_PUBLIC_ENABLE_PUBLIC_INLINE_EDIT !== "false";
@@ -100,57 +98,51 @@ export default async function CitySalesTemplate({ cityPage }) {
 
       <PriceGuaranteeSection />
 
-      <DeferredClientMount delayMs={800}>
-        <LazyProductDataSetGridSection
-          dataSetSlug={premiumThreeYearSlug}
-          title={premiumThreeYearHeading}
-          warrantyLabel="3 Year Warranty"
-          limit={premiumThreeYearLimit}
-          inlineEdit={inlineEdit}
-          titleInline={{
-            scope: "content",
-            path: "premiumThreeYearHeading",
-            modalTitle: "Edit 3-Year warranty section heading",
-          }}
-          dataSetInline={{
-            scope: "datasets",
-            path: "premiumThreeYear",
-            modalTitle: "Edit 3-Year warranty product data set slug",
-          }}
-          limitInline={{
-            scope: "content",
-            path: "premiumThreeYearLimit",
-            modalTitle: "Select 3-Year section product limit",
-          }}
-        />
-      </DeferredClientMount>
+      <ProductDataSetGridSection
+        dataSetSlug={premiumThreeYearSlug}
+        title={premiumThreeYearHeading}
+        limit={premiumThreeYearLimit}
+        inlineEdit={inlineEdit}
+        titleInline={{
+          scope: "content",
+          path: "premiumThreeYearHeading",
+          modalTitle: "Edit 3-Year warranty section heading",
+        }}
+        dataSetInline={{
+          scope: "datasets",
+          path: "premiumThreeYear",
+          modalTitle: "Edit 3-Year warranty product data set slug",
+        }}
+        limitInline={{
+          scope: "content",
+          path: "premiumThreeYearLimit",
+          modalTitle: "Select 3-Year section product limit",
+        }}
+      />
 
       <CorporateBulkOfferSection />
 
-      <DeferredClientMount delayMs={1100}>
-        <LazyProductDataSetGridSection
-          dataSetSlug={premiumOneYearSlug}
-          title={premiumOneYearHeading}
-          warrantyLabel="1 Year Warranty"
-          limit={premiumOneYearLimit}
-          inlineEdit={inlineEdit}
-          titleInline={{
-            scope: "content",
-            path: "premiumOneYearHeading",
-            modalTitle: "Edit 1-Year warranty section heading",
-          }}
-          dataSetInline={{
-            scope: "datasets",
-            path: "premiumOneYear",
-            modalTitle: "Edit 1-Year warranty product data set slug",
-          }}
-          limitInline={{
-            scope: "content",
-            path: "premiumOneYearLimit",
-            modalTitle: "Select 1-Year section product limit",
-          }}
-        />
-      </DeferredClientMount>
+      <ProductDataSetGridSection
+        dataSetSlug={premiumOneYearSlug}
+        title={premiumOneYearHeading}
+        limit={premiumOneYearLimit}
+        inlineEdit={inlineEdit}
+        titleInline={{
+          scope: "content",
+          path: "premiumOneYearHeading",
+          modalTitle: "Edit 1-Year warranty section heading",
+        }}
+        dataSetInline={{
+          scope: "datasets",
+          path: "premiumOneYear",
+          modalTitle: "Edit 1-Year warranty product data set slug",
+        }}
+        limitInline={{
+          scope: "content",
+          path: "premiumOneYearLimit",
+          modalTitle: "Select 1-Year section product limit",
+        }}
+      />
 
       <CityTopDealsSection
         heading={content.topDealsHeading}
@@ -159,13 +151,9 @@ export default async function CitySalesTemplate({ cityPage }) {
         inlineEdit={inlineEdit}
       />
 
-      <DeferredClientMount delayMs={1300}>
-        <LazyHappyCustomersSection />
-      </DeferredClientMount>
+      <HappyCustomersSection />
       <BusinessQuoteSection />
-      <DeferredClientMount delayMs={1500}>
-        <LazyGoogleReviewsSection />
-      </DeferredClientMount>
+      <GoogleReviewsSection />
       <ShopByBrandPriceSection />
 
       <CityIntroSection

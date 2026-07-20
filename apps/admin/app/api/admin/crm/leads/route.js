@@ -8,6 +8,7 @@ import { getCrmConfig, isAllowedQuality, isAllowedStatus } from "@/utils/crmConf
 import {
   CRM_LEAD_SOURCE_OPTIONS,
   buildLeadQuery,
+  enrichCrmLeadsWithVisitorAttribution,
   escapeRegex,
   formatCrmLeadPayload,
   getCrmAssignableUsers,
@@ -47,6 +48,73 @@ function handleDatabaseError(error, fallbackMessage) {
   return NextResponse.json({ success: false, message: fallbackMessage }, { status: 500 });
 }
 
+function csvCell(value) {
+  const text = normalizeText(value);
+  if (/[",\n\r]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
+}
+
+function formatCsvDate(value) {
+  if (!value) {
+    return "";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  return date.toLocaleString("en-IN");
+}
+
+function buildLeadsCsv(leads = []) {
+  const headers = [
+    "Date",
+    "Name",
+    "Mobile",
+    "Email",
+    "RFID",
+    "Source",
+    "Manual Source",
+    "City",
+    "Campaign",
+    "Keyword",
+    "Assigned User",
+    "Assigned Phone",
+    "Status",
+    "Quality",
+    "Requirement",
+    "Notes",
+    "Product Sold",
+    "Page URL",
+    "Updated At",
+  ];
+
+  const rows = leads.map((lead) => [
+    formatCsvDate(lead?.createdAt),
+    lead?.name,
+    lead?.mobile,
+    lead?.email,
+    lead?.rfid,
+    lead?.source,
+    lead?.manualLeadSource,
+    lead?.location?.city,
+    lead?.attribution?.utmCampaign,
+    lead?.attribution?.utmTerm,
+    lead?.assignedUserName,
+    lead?.assignedUserPhone,
+    lead?.leadStatus,
+    lead?.leadQuality,
+    lead?.requirement,
+    lead?.notes,
+    lead?.productSold,
+    lead?.pageUrl,
+    formatCsvDate(lead?.updatedAt),
+  ]);
+
+  return [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
+}
+
 function normalizeManualSource(value) {
   const key = normalizeText(value).toLowerCase();
   if (!key) {
@@ -56,6 +124,20 @@ function normalizeManualSource(value) {
     return "phone_call";
   }
   return key;
+}
+
+function resolveLeadSourceFromManualSource(value) {
+  const manualSource = normalizeManualSource(value);
+  if (manualSource === "whatsapp_manual") {
+    return "whatsapp";
+  }
+  if (manualSource === "walk_in") {
+    return "walk_in";
+  }
+  if (manualSource === "phone_call") {
+    return "phone_call";
+  }
+  return "manual";
 }
 
 function isValidEmail(email) {
@@ -114,7 +196,7 @@ export async function GET(request) {
     const page = parsePositiveInt(searchParams.get("page"), 1, 1, 100000);
     const limit = parsePositiveInt(searchParams.get("limit"), 20, 1, 100);
     const skip = (page - 1) * limit;
-    const query = buildLeadQuery(searchParams);
+    const query = await buildLeadQuery(searchParams);
     if (shouldRestrictToOwnAssignments(auth?.admin)) {
       const ownAssignmentMatch = buildOwnAssignmentMatch(auth.admin);
       if (query?.$and && Array.isArray(query.$and)) {
@@ -128,6 +210,26 @@ export async function GET(request) {
       }
     }
 
+    const exportFormat = normalizeText(searchParams.get("export") || searchParams.get("format")).toLowerCase();
+    if (exportFormat === "csv") {
+      const exportLimit = parsePositiveInt(searchParams.get("exportLimit"), 10000, 1, 50000);
+      const leads = await CrmLead.find(query)
+        .sort({ createdAt: -1 })
+        .limit(exportLimit)
+        .lean();
+      const enrichedLeads = await enrichCrmLeadsWithVisitorAttribution(leads);
+      const csv = `\uFEFF${buildLeadsCsv(enrichedLeads)}`;
+      const today = new Date().toISOString().slice(0, 10);
+
+      return new NextResponse(csv, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="laptopex-leads-${today}.csv"`,
+        },
+      });
+    }
+
     const [leads, totalCount, assignableUsers, crmConfig] = await Promise.all([
       CrmLead.find(query)
         .sort({ createdAt: -1 })
@@ -138,13 +240,14 @@ export async function GET(request) {
       getCrmAssignableUsers(),
       getCrmConfig(),
     ]);
+    const enrichedLeads = await enrichCrmLeadsWithVisitorAttribution(leads);
 
     const totalPages = totalCount > 0 ? Math.ceil(totalCount / limit) : 1;
 
     return NextResponse.json(
       {
         success: true,
-        leads: leads.map(formatCrmLeadPayload),
+        leads: enrichedLeads.map(formatCrmLeadPayload),
         pagination: {
           page,
           limit,
@@ -155,7 +258,17 @@ export async function GET(request) {
           sources: CRM_LEAD_SOURCE_OPTIONS,
           statuses: (crmConfig?.leadStatuses || []).filter((item) => item.isActive !== false),
           qualities: (crmConfig?.leadQualities || []).filter((item) => item.isActive !== false),
-          defaults: crmConfig?.defaults || { status: "new", quality: "warm" },
+          clientTypeOptions: (crmConfig?.clientTypes || []).filter((item) => item.isActive !== false),
+          clientBudgetOptions: (crmConfig?.leadBudgets || []).filter((item) => item.isActive !== false),
+          shortNoteOptions: (crmConfig?.shortNoteOptions || []).filter((item) => item.isActive !== false),
+          lostReasonOptions: (crmConfig?.lostReasonOptions || []).filter((item) => item.isActive !== false),
+          defaults:
+            crmConfig?.defaults || {
+              status: "new",
+              quality: "warm",
+              budget: "budget_not_specified",
+              clientType: "not_specified",
+            },
           assignableUsers,
         },
       },
@@ -196,8 +309,8 @@ export async function POST(request) {
     const utmMedium = normalizeText(body?.utmMedium);
     const utmTerm = normalizeText(body?.utmTerm);
     const notes = normalizeText(body?.notes).slice(0, 5000);
-    const leadStatus = normalizeLeadStatus(body?.leadStatus, "new");
-    const leadQuality = normalizeLeadQuality(body?.leadQuality, "warm");
+    const leadStatus = normalizeLeadStatus(body?.leadStatus);
+    const leadQuality = normalizeLeadQuality(body?.leadQuality);
     const assignedUserIdInput = normalizeText(body?.assignedUserId || body?.assignedSalesUserId);
 
     if (!name) {
@@ -214,13 +327,6 @@ export async function POST(request) {
     if (!isValidEmail(email)) {
       return NextResponse.json(
         { success: false, message: "Please enter a valid email address." },
-        { status: 400 },
-      );
-    }
-
-    if (manualLeadSource === "whatsapp_manual" && !rfid) {
-      return NextResponse.json(
-        { success: false, message: "RFID is required for manual WhatsApp leads." },
         { status: 400 },
       );
     }
@@ -242,7 +348,7 @@ export async function POST(request) {
       isAllowedQuality(leadQuality, crmConfig)
         ? leadQuality
         : crmConfig?.defaults?.quality || "warm";
-    const source = manualLeadSource === "whatsapp_manual" ? "whatsapp" : "manual";
+    const source = resolveLeadSourceFromManualSource(manualLeadSource);
 
     const created = await createCrmLeadEntry({
       source,

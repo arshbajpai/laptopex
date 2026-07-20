@@ -36,6 +36,8 @@ export default function HomeHeroSection({
               alt={imageAlt}
               className="mx-auto h-auto max-h-[clamp(21.5rem,44svh,31.75rem)] w-full max-w-[clamp(18rem,89vw,26rem)] object-contain object-bottom sm:max-h-[clamp(23.5rem,47svh,34.5rem)] sm:max-w-[clamp(19rem,84vw,27rem)] md:mx-0 md:max-h-[410px] md:max-w-[410px] lg:max-h-[450px] lg:max-w-[460px] xl:max-h-[500px] xl:max-w-[500px]"
               wrapperClassName="flex w-full items-end justify-center md:justify-end"
+              width={400}
+              height={300}
               sizes="(max-width: 640px) 89vw, (max-width: 768px) 84vw, (max-width: 1024px) 410px, (max-width: 1280px) 460px, 500px"
               priority
               loading="eager"
@@ -115,7 +117,7 @@ export default function HomeHeroSection({
                 <span className="leading-none">Chat Now</span>
               </a>
               <a
-                href="#"
+                href="#enquire"
                 data-laptopex-enquiry-trigger="1"
                 className="inline-flex min-h-[54px] w-full min-w-0 items-center justify-center gap-2 rounded-md bg-slate-100 px-3.5 py-3 text-[15px] font-bold leading-none text-black transition hover:bg-white sm:px-5 sm:text-[16px] md:w-auto md:min-w-[152px]"
               >

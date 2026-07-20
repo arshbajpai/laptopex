@@ -16,6 +16,8 @@ import { getProductStaticPaths } from "@/utils/publicStaticPaths";
 import { revalidateAndWarmStaticPaths } from "@/utils/staticRevalidation";
 import { getProductDetailCacheTag } from "@/utils/cacheTags";
 
+const PRODUCT_LISTING_REVALIDATE_PATHS = ["/", "/store", "/search"];
+
 function resolveAllowedAttributeCodes(attributeSetDoc, activeAttributes = []) {
   const selectedIds = Array.isArray(attributeSetDoc?.attributes)
     ? attributeSetDoc.attributes.map((item) => String(item.attributeId || "")).filter(Boolean)
@@ -38,6 +40,119 @@ function resolveAllowedAttributeCodes(attributeSetDoc, activeAttributes = []) {
 
 function getProductId(params) {
   return typeof params?.id === "string" ? params.id.trim() : "";
+}
+
+function normalizeSlugForConflictResolution(value) {
+  return String(value || "")
+    .trim()
+    .replace(/^\/+|\/+$/g, "")
+    .toLowerCase();
+}
+
+function uniquePaths(paths = []) {
+  return Array.from(new Set((Array.isArray(paths) ? paths : []).filter(Boolean)));
+}
+
+function isDuplicateSlugError(error) {
+  if (!error || Number(error?.code) !== 11000) {
+    return false;
+  }
+  const keyPattern = error?.keyPattern && typeof error.keyPattern === "object" ? error.keyPattern : {};
+  const duplicateField = Object.keys(keyPattern)[0];
+  return duplicateField === "slug";
+}
+
+async function releaseSlugFromDeletedProducts(slug, excludeId) {
+  const normalizedSlug = normalizeSlugForConflictResolution(slug);
+  if (!normalizedSlug) {
+    return 0;
+  }
+
+  const conflictRows = await Product.find({
+    slug: normalizedSlug,
+    isDeleted: true,
+    ...(excludeId ? { _id: { $ne: excludeId } } : {}),
+  })
+    .select("_id slug")
+    .lean();
+
+  if (!Array.isArray(conflictRows) || conflictRows.length === 0) {
+    return 0;
+  }
+
+  let releasedCount = 0;
+  for (const row of conflictRows) {
+    const rowId = String(row?._id || "").trim();
+    if (!rowId) {
+      continue;
+    }
+
+    let candidate = `${normalizedSlug}-deleted-${rowId.slice(-6)}`;
+    let safetyCounter = 1;
+    while (
+      await Product.exists({
+        slug: candidate,
+        _id: { $ne: rowId },
+      })
+    ) {
+      candidate = `${normalizedSlug}-deleted-${rowId.slice(-6)}-${safetyCounter}`;
+      safetyCounter += 1;
+    }
+
+    await Product.updateOne(
+      { _id: rowId, isDeleted: true },
+      {
+        $set: {
+          slug: candidate,
+        },
+      },
+    );
+    releasedCount += 1;
+  }
+
+  return releasedCount;
+}
+
+async function upsertProductSlugRedirect(previousSlug, nextSlug) {
+  const fromSlug = normalizeSlugForConflictResolution(previousSlug);
+  const toSlug = normalizeSlugForConflictResolution(nextSlug);
+  if (!fromSlug || !toSlug || fromSlug === toSlug) {
+    return false;
+  }
+
+  const oldUrl = `/product/${fromSlug}`;
+  const existingRedirect = await Redirect.findOne({ oldUrl }).select("_id").lean();
+  const validation = await validateRedirectInput(
+    {
+      oldUrl,
+      newUrl: `/product/${toSlug}`,
+      redirectType: 301,
+      status: "active",
+    },
+    { excludeId: existingRedirect?._id?.toString?.() || "" },
+  );
+
+  if (validation.errors.length > 0) {
+    return false;
+  }
+
+  await Redirect.findOneAndUpdate(
+    { oldUrl: validation.value.oldUrl },
+    {
+      $set: {
+        newUrl: validation.value.newUrl,
+        redirectType: validation.value.redirectType,
+        status: "active",
+      },
+      $setOnInsert: {
+        oldUrl: validation.value.oldUrl,
+        hitsCount: 0,
+      },
+    },
+    { upsert: true, setDefaultsOnInsert: true },
+  );
+
+  return true;
 }
 
 async function getProductStaticPathSet(product) {
@@ -233,12 +348,38 @@ export async function PUT(request, { params }) {
     );
     Object.assign(product, sanitizedDynamic);
 
-    await product.save();
+    const requestedSlug =
+      Object.prototype.hasOwnProperty.call(nextPayload, "slug")
+        ? normalizeSlugForConflictResolution(nextPayload.slug)
+        : "";
+    if (requestedSlug) {
+      await releaseSlugFromDeletedProducts(requestedSlug, id);
+    }
+
+    try {
+      await product.save();
+    } catch (saveError) {
+      if (isDuplicateSlugError(saveError)) {
+        await releaseSlugFromDeletedProducts(product.slug, id);
+        await product.save();
+      } else {
+        throw saveError;
+      }
+    }
+
+    const redirectUpdated = await upsertProductSlugRedirect(previousSlug, product.slug);
     await revalidateAndWarmStaticPaths(request, {
-      paths: [...previousStaticPaths, ...(await getProductStaticPathSet(product.toObject()))],
+      paths: uniquePaths([
+        ...previousStaticPaths,
+        ...(await getProductStaticPathSet(product.toObject())),
+        ...PRODUCT_LISTING_REVALIDATE_PATHS,
+      ]),
       tags: [getProductDetailCacheTag(previousSlug), getProductDetailCacheTag(product.slug)],
       warm: false,
     });
+    if (redirectUpdated) {
+      invalidateRedirectCache();
+    }
 
     return NextResponse.json({
       success: true,
@@ -364,7 +505,7 @@ export async function DELETE(request, { params }) {
       await product.save();
     }
     await revalidateAndWarmStaticPaths(request, {
-      paths: previousStaticPaths,
+      paths: uniquePaths([...previousStaticPaths, ...PRODUCT_LISTING_REVALIDATE_PATHS]),
       tags: [getProductDetailCacheTag(previousSlug)],
       warm: false,
     });

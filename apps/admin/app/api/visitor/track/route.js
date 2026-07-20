@@ -37,6 +37,19 @@ export async function POST(request) {
     const eventType = normalizeText(body?.eventType || body?.event_type).toLowerCase() || "page_view";
     const sessionIdHint = normalizeText(body?.sessionId || body?.session_id).toUpperCase();
 
+    if (eventType !== "landing_page_view") {
+      return NextResponse.json(
+        {
+          success: true,
+          queued: false,
+          skipped: true,
+          reason: "landing_page_only",
+          sessionId: sessionIdHint || "",
+        },
+        { status: 202 },
+      );
+    }
+
     // Non-blocking tracking write: respond immediately, persist in background.
     setImmediate(async () => {
       try {

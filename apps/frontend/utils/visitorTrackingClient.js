@@ -89,6 +89,7 @@ function parseUtmFromCurrentUrl() {
     utmCampaign: normalizeText(params.get("utm_campaign")).toLowerCase(),
     utmTerm: normalizeText(params.get("utm_term")).toLowerCase(),
     utmContent: normalizeText(params.get("utm_content")).toLowerCase(),
+    gclid: normalizeText(params.get("gclid")),
   };
 
   const hasUtm = Boolean(
@@ -96,7 +97,8 @@ function parseUtmFromCurrentUrl() {
       result.utmMedium ||
       result.utmCampaign ||
       result.utmTerm ||
-      result.utmContent,
+      result.utmContent ||
+      result.gclid,
   );
   return hasUtm ? result : {};
 }
@@ -146,6 +148,7 @@ export function captureAttributionFromPage() {
     utmCampaign: normalizeText(utm.utmCampaign || stored?.utmCampaign).toLowerCase(),
     utmTerm: normalizeText(utm.utmTerm || stored?.utmTerm).toLowerCase(),
     utmContent: normalizeText(utm.utmContent || stored?.utmContent).toLowerCase(),
+    gclid: normalizeText(utm.gclid || stored?.gclid),
     referrerUrl: normalizeText(stored?.referrerUrl || referrer),
     landingPageUrl,
     lastPageUrl: currentUrl,
@@ -176,6 +179,7 @@ export function getVisitorTrackingContext() {
       utmCampaign: attribution?.utmCampaign || "",
       utmTerm: attribution?.utmTerm || "",
       utmContent: attribution?.utmContent || "",
+      gclid: attribution?.gclid || "",
       landingPageUrl: attribution?.landingPageUrl || "",
       referrerUrl: attribution?.referrerUrl || "",
     },
@@ -184,6 +188,9 @@ export function getVisitorTrackingContext() {
 
 export function sendVisitorTrackEvent(eventType, payload = {}) {
   if (!isBrowser()) {
+    return;
+  }
+  if (normalizeText(eventType).toLowerCase() !== "landing_page_view") {
     return;
   }
 

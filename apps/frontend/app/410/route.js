@@ -1,5 +1,25 @@
 const GONE_UI_PATH = "/410-gone";
 
+function getGoneUiFetchUrl(request) {
+  const configuredOrigin = String(process.env.SEO_REDIRECT_INTERNAL_ORIGIN || "").trim();
+  if (configuredOrigin) {
+    return new URL(GONE_UI_PATH, configuredOrigin);
+  }
+
+  const host = String(request.headers.get("host") || "").toLowerCase();
+  const isLoopbackHost =
+    host.startsWith("localhost") ||
+    host.startsWith("127.0.0.1") ||
+    host.startsWith("[::1]");
+
+  if (!isLoopbackHost) {
+    const internalPort = String(process.env.SEO_REDIRECT_INTERNAL_PORT || process.env.PORT || "3006");
+    return new URL(GONE_UI_PATH, `http://127.0.0.1:${internalPort}`);
+  }
+
+  return new URL(GONE_UI_PATH, request.url);
+}
+
 function goneHeaders(contentType = "text/html; charset=utf-8") {
   return {
     "Content-Type": contentType,
@@ -10,7 +30,12 @@ function goneHeaders(contentType = "text/html; charset=utf-8") {
 
 export async function GET(request) {
   try {
-    const uiUrl = new URL(GONE_UI_PATH, request.url);
+    const uiUrl = getGoneUiFetchUrl(request);
+    const gonePath = request.nextUrl.searchParams.get("gonePath");
+    if (gonePath) {
+      uiUrl.searchParams.set("gonePath", gonePath);
+    }
+
     const renderedPage = await fetch(uiUrl, {
       method: "GET",
       cache: "no-store",
@@ -37,4 +62,3 @@ export async function HEAD() {
     headers: goneHeaders("text/plain; charset=utf-8"),
   });
 }
-

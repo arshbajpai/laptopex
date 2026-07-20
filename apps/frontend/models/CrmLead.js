@@ -88,7 +88,7 @@ const crmLeadSchema = new mongoose.Schema(
   {
     source: {
       type: String,
-      enum: ["form", "whatsapp", "order", "manual"],
+      enum: ["form", "whatsapp", "order", "phone_call", "walk_in", "manual"],
       required: true,
       default: "form",
       index: true,
@@ -96,6 +96,9 @@ const crmLeadSchema = new mongoose.Schema(
     sourceRefId: { type: String, trim: true, default: "", index: true },
     leadAssignmentId: { type: mongoose.Schema.Types.ObjectId, ref: "LeadAssignment", default: null },
     rfid: { type: String, trim: true, default: "", index: true },
+    gclid: { type: String, trim: true, default: "" },
+    googleConversionSent: { type: Boolean, default: false },
+    googleConversionSentAt: { type: Date, default: null },
     sessionId: { type: String, trim: true, default: "", index: true },
     name: { type: String, trim: true, default: "" },
     mobile: { type: String, trim: true, default: "", index: true },

@@ -322,6 +322,7 @@ export function buildTrackingBootstrapScript(integrationsInput) {
     }
 
     var loadedMap = {};
+    var primaryBootstrapped = false;
     var bootstrapped = false;
     var scheduled = false;
     var interactionEvents = ["pointerdown", "keydown", "touchstart"];
@@ -393,28 +394,9 @@ export function buildTrackingBootstrapScript(integrationsInput) {
       }
       secondaryBootstrapped = true;
 
-      if (cfg.facebookPixelId) {
-        !(function (f, b, e, v, n, t, s) {
-          if (f.fbq) return;
-          n = f.fbq = function () {
-            n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments);
-          };
-          if (!f._fbq) f._fbq = n;
-          n.push = n;
-          n.loaded = true;
-          n.version = "2.0";
-          n.queue = [];
-          t = b.createElement(e);
-          t.async = true;
-          t.src = v;
-          s = b.getElementsByTagName(e)[0];
-          if (s && s.parentNode) {
-            s.parentNode.insertBefore(t, s);
-          }
-        })(window, document, "script", "https://connect.facebook.net/en_US/fbevents.js");
-        window.fbq("init", cfg.facebookPixelId);
-        window.fbq("track", "PageView");
-      }
+      // Meta Pixel is initialized by the "FB Pixel - HMT" tag inside GTM
+      // (same Pixel ID) - do not also init it here, that caused a
+      // duplicate-init warning and double-counted PageView.
 
       if (cfg.microsoftClarityId) {
         (function (c, l, a, r, i, t, y) {
@@ -466,11 +448,15 @@ export function buildTrackingBootstrapScript(integrationsInput) {
       }
     }
 
-    function bootstrapTracking() {
-      if (bootstrapped) {
+    // GTM/gtag base tag: eager, async, no interaction/idle gate, no jQuery
+    // dependency. This is the piece Google Ads tag diagnostics checks for
+    // ("page not tagged") - it must load right after window.load regardless
+    // of whether the visitor ever interacts with the page.
+    function bootstrapPrimaryTag() {
+      if (primaryBootstrapped) {
         return;
       }
-      bootstrapped = true;
+      primaryBootstrapped = true;
 
       if (cfg.googleTagManagerId) {
         window.dataLayer = window.dataLayer || [];
@@ -493,6 +479,29 @@ export function buildTrackingBootstrapScript(integrationsInput) {
           window.gtag("config", cfg.googleAdsId);
         }
       }
+    }
+
+    function schedulePrimaryTag() {
+      if (!cfg.googleTagManagerId && !cfg.googleAnalyticsId && !cfg.googleAdsId) {
+        return;
+      }
+
+      if (document.readyState === "complete") {
+        bootstrapPrimaryTag();
+        return;
+      }
+
+      window.addEventListener("load", bootstrapPrimaryTag, { once: true });
+    }
+
+    // Everything else (admin-configured custom scripts/inline body script,
+    // and secondary tracking - Pixel/Clarity) stays behind the existing
+    // interaction/idle-timeout gate exactly as before.
+    function bootstrapTracking() {
+      if (bootstrapped) {
+        return;
+      }
+      bootstrapped = true;
 
       var customUrls = Array.isArray(cfg.customScriptUrls) ? cfg.customScriptUrls : [];
       customUrls.forEach(loadScript);
@@ -510,11 +519,10 @@ export function buildTrackingBootstrapScript(integrationsInput) {
 
     function startBootstrap() {
       var customUrls = Array.isArray(cfg.customScriptUrls) ? cfg.customScriptUrls : [];
-      var needsJquery =
-        Boolean(cfg.googleTagManagerId) || customUrls.length > 0 || Boolean(cfg.customInlineBodyScript);
+      var needsJquery = customUrls.length > 0 || Boolean(cfg.customInlineBodyScript);
 
-      // Some migrated GTM tags from WordPress depend on global jQuery.
-      // Keep the compatibility path, but only pay its cost when tracking actually starts.
+      // Some legacy custom scripts depend on global jQuery.
+      // Keep the compatibility path, but only pay its cost when one is actually configured.
       if (needsJquery && !window.jQuery) {
         loadScript(
           "https://code.jquery.com/jquery-3.7.1.min.js",
@@ -548,6 +556,8 @@ export function buildTrackingBootstrapScript(integrationsInput) {
         window.addEventListener("load", startBootstrap, { once: true });
       });
     }
+
+    schedulePrimaryTag();
 
     if (document.readyState === "complete") {
       scheduleBootstrap();

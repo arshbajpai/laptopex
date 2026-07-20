@@ -443,6 +443,26 @@ export default function AuthModal({
     await applyAuthResponse(data);
   }
 
+  async function loginWithGoogleAccessToken(accessToken, rememberMe) {
+    const recaptchaToken = await executeRecaptcha("auth_google_login");
+    const response = await fetch("/api/auth/google", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        accessToken,
+        rememberMe,
+        recaptchaToken,
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok || !data?.success) {
+      throw new Error(normalizeErrorMessage(data?.message, "Google login failed."));
+    }
+
+    await applyAuthResponse(data);
+  }
+
   async function continueWithGoogle() {
     setError("");
     setSuccess("");
@@ -462,6 +482,59 @@ export default function AuthModal({
     try {
       await new Promise((resolve, reject) => {
         let resolved = false;
+        let oauthFallbackStarted = false;
+        const rememberMe =
+          activeMode === "register"
+            ? registerForm.rememberMe
+            : loginForm.rememberMe;
+
+        function launchOauthPopupFallback() {
+          if (resolved || oauthFallbackStarted) {
+            return;
+          }
+          oauthFallbackStarted = true;
+
+          if (!window.google?.accounts?.oauth2?.initTokenClient) {
+            resolved = true;
+            reject(new Error("Google sign-in is unavailable right now. Please try again."));
+            return;
+          }
+
+          const tokenClient = window.google.accounts.oauth2.initTokenClient({
+            client_id: googleClientId,
+            scope: "openid email profile",
+            prompt: "select_account",
+            callback: async (tokenResponse) => {
+              if (resolved) {
+                return;
+              }
+
+              const accessToken = String(tokenResponse?.access_token || "").trim();
+              if (!accessToken) {
+                resolved = true;
+                reject(new Error("Google sign-in was cancelled."));
+                return;
+              }
+
+              resolved = true;
+              try {
+                await loginWithGoogleAccessToken(accessToken, rememberMe);
+                resolve(true);
+              } catch (loginError) {
+                reject(loginError);
+              }
+            },
+            error_callback: () => {
+              if (resolved) {
+                return;
+              }
+              resolved = true;
+              reject(new Error("Google sign-in was closed."));
+            },
+          });
+
+          tokenClient.requestAccessToken();
+        }
 
         window.google.accounts.id.initialize({
           client_id: googleClientId,
@@ -478,10 +551,6 @@ export default function AuthModal({
             }
 
             try {
-              const rememberMe =
-                activeMode === "register"
-                  ? registerForm.rememberMe
-                  : loginForm.rememberMe;
               await loginWithGoogleCredential(response.credential, rememberMe);
               resolve(true);
             } catch (loginError) {
@@ -496,6 +565,11 @@ export default function AuthModal({
           }
 
           if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.()) {
+            launchOauthPopupFallback();
+            return;
+          }
+
+          if (notification?.isDismissedMoment?.()) {
             resolved = true;
             reject(new Error("Google sign-in was closed."));
           }

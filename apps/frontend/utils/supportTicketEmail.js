@@ -95,3 +95,16 @@ export async function sendSupportAgentReplyClientEmail(ticket, latestReplyMessag
     replyTo: ticket?.assignedUserEmail,
   });
 }
+
+export async function sendSupportCustomerTicketClosedEmail(ticket) {
+  const formConfig = await getFormConfigurationByKey("support-reply-form");
+  const context = buildSupportTicketContext(ticket);
+
+  return sendConfiguredEmailTemplate({
+    formConfig,
+    templateKey: "customer_ticket_closed",
+    context,
+    to: ticket?.customer?.email,
+    replyTo: ticket?.assignedUserEmail,
+  });
+}

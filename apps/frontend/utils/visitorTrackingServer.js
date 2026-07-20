@@ -1,5 +1,4 @@
 import mongoose from "mongoose";
-import VisitorSession from "@/models/VisitorSession";
 import VisitorEvent from "@/models/VisitorEvent";
 import { getRequestIp } from "@/utils/requestIp";
 import { normalizePincode } from "@/utils/checkoutRules";
@@ -24,6 +23,7 @@ const ALLOWED_EVENT_TYPES = new Set([
   "buy_click",
   "video_call_click",
   "whatsapp_click",
+  "call_click",
   "form_submit",
   "order_created",
   "sales_qualified",
@@ -33,6 +33,14 @@ const ALLOWED_EVENT_TYPES = new Set([
   "landing_page_view",
   "exit_page_view",
 ]);
+const PERSISTENT_EVENT_TYPES = new Set([
+  "landing_page_view",
+  "whatsapp_click",
+  "form_submit",
+  "order_created",
+  "sales_qualified",
+]);
+const REDUNDANT_METADATA_KEYS = new Set(["ipAddress", "userAgent", "visitor", "location"]);
 
 function normalizeRfid(value) {
   const text = normalizeText(value).toUpperCase();
@@ -205,6 +213,23 @@ function sanitizeMetadata(value) {
   return output;
 }
 
+function sanitizeMetadataForStorage(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+  const output = {};
+  Object.entries(value)
+    .slice(0, 25)
+    .forEach(([key, entryValue]) => {
+      const normalizedKey = normalizeText(key);
+      if (!normalizedKey || REDUNDANT_METADATA_KEYS.has(normalizedKey)) {
+        return;
+      }
+      output[normalizedKey] = entryValue;
+    });
+  return output;
+}
+
 export function normalizeTrackingPayload(payload = {}, request) {
   const pageUrl = normalizeUrl(payload?.pageUrl || payload?.page_url);
   const pathFromUrl = normalizePagePath(pageUrl);
@@ -264,6 +289,77 @@ function toObjectId(value) {
   return new mongoose.Types.ObjectId(text);
 }
 
+const ROLLING_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+function buildRollingWindowBounds(referenceDate) {
+  const referenceMs = referenceDate?.getTime?.();
+  const safeReferenceMs = Number.isFinite(referenceMs) ? referenceMs : Date.now();
+  return {
+    start: new Date(safeReferenceMs - ROLLING_WINDOW_MS),
+    end: new Date(safeReferenceMs + ROLLING_WINDOW_MS),
+    reference: new Date(safeReferenceMs),
+  };
+}
+
+async function hasFormOrOrderEventInPast24Hours(rfid, referenceDate) {
+  if (!rfid) {
+    return false;
+  }
+  const bounds = buildRollingWindowBounds(referenceDate);
+  const blocker = await VisitorEvent.findOne({
+    rfid,
+    eventType: { $in: ["form_submit", "order_created"] },
+    eventAt: { $gte: bounds.start, $lte: bounds.reference },
+  })
+    .select({ _id: 1 })
+    .lean();
+  return Boolean(blocker?._id);
+}
+
+async function hasCountableWhatsappClickInPast24Hours(rfid, referenceDate) {
+  if (!rfid) {
+    return false;
+  }
+  const bounds = buildRollingWindowBounds(referenceDate);
+  const existingClick = await VisitorEvent.findOne({
+    rfid,
+    eventType: "whatsapp_click",
+    eventAt: { $gte: bounds.start, $lte: bounds.reference },
+    "metadata.whatsappCountable": { $ne: false },
+  })
+    .select({ _id: 1 })
+    .lean();
+  return Boolean(existingClick?._id);
+}
+
+async function markWhatsappClicksAsNonCountableForFormOrOrder({
+  rfid = "",
+  referenceDate = new Date(),
+  blockerEventId = null,
+} = {}) {
+  if (!rfid) {
+    return;
+  }
+  const bounds = buildRollingWindowBounds(referenceDate);
+  const blockedByEventId = blockerEventId?.toString?.() || "";
+  await VisitorEvent.updateMany(
+    {
+      rfid,
+      eventType: "whatsapp_click",
+      eventAt: { $gte: bounds.start, $lte: bounds.end },
+      "metadata.whatsappCountable": { $ne: false },
+    },
+    {
+      $set: {
+        "metadata.whatsappCountable": false,
+        "metadata.whatsappCountingReason": "form_or_order_within_24h",
+        "metadata.whatsappBlockedByEventId": blockedByEventId,
+        "metadata.whatsappBlockedAt": bounds.reference.toISOString(),
+      },
+    },
+  );
+}
+
 export async function recordVisitorEvent({
   request,
   eventType = "page_view",
@@ -283,49 +379,35 @@ export async function recordVisitorEvent({
     };
   }
 
-  const sessionUpdate = {
-    $setOnInsert: {
-      sessionId: normalized.sessionId,
-      firstSeenAt: normalized.eventAt,
-      landingPageUrl: normalized.pageUrl || normalized.pagePath,
-      firstPageUrl: normalized.pageUrl || normalized.pagePath,
-      metrics: { pageViews: 0, totalTimeMs: 0, maxScrollDepth: 0 },
-    },
-    $set: {
-      lastSeenAt: normalized.eventAt,
-      lastPageUrl: normalized.pageUrl || normalized.pagePath,
-      pagePath: normalized.pagePath,
+  const eventMetadata =
+    normalized?.metadata && typeof normalized.metadata === "object" ? { ...normalized.metadata } : {};
+
+  if (!PERSISTENT_EVENT_TYPES.has(normalizedEventType)) {
+    return {
+      eventId: "",
+      skippedPersistence: true,
+      reason: "landing_page_only",
       rfid: normalized.rfid,
+      sessionId: normalized.sessionId,
       attribution: normalized.attribution,
       location: normalized.location,
       visitor: normalized.visitor,
-    },
-  };
-
-  if (normalizedEventType === "page_view") {
-    sessionUpdate.$inc = {
-      ...(sessionUpdate.$inc || {}),
-      "metrics.pageViews": 1,
-    };
-  }
-  if (normalized.durationMs > 0) {
-    sessionUpdate.$inc = {
-      ...(sessionUpdate.$inc || {}),
-      "metrics.totalTimeMs": normalized.durationMs,
-    };
-  }
-  if (normalized.scrollDepth > 0) {
-    sessionUpdate.$max = {
-      ...(sessionUpdate.$max || {}),
-      "metrics.maxScrollDepth": normalized.scrollDepth,
     };
   }
 
-  await VisitorSession.findOneAndUpdate(
-    { sessionId: normalized.sessionId },
-    sessionUpdate,
-    { upsert: true, returnDocument: "after" },
-  );
+  if (normalizedEventType === "whatsapp_click" && normalized.rfid) {
+    const [blockedByFormOrOrder, duplicateInWindow] = await Promise.all([
+      hasFormOrOrderEventInPast24Hours(normalized.rfid, normalized.eventAt),
+      hasCountableWhatsappClickInPast24Hours(normalized.rfid, normalized.eventAt),
+    ]);
+    const whatsappCountable = !blockedByFormOrOrder && !duplicateInWindow;
+    eventMetadata.whatsappCountable = whatsappCountable;
+    eventMetadata.whatsappCountingReason = whatsappCountable
+      ? "counted"
+      : blockedByFormOrOrder
+        ? "form_or_order_within_24h"
+        : "duplicate_click_within_24h";
+  }
 
   const eventDoc = await VisitorEvent.create({
     rfid: normalized.rfid,
@@ -340,8 +422,19 @@ export async function recordVisitorEvent({
     attribution: normalized.attribution,
     location: normalized.location,
     visitor: normalized.visitor,
-    metadata: normalized.metadata,
+    metadata: sanitizeMetadataForStorage(eventMetadata),
   });
+
+  if (
+    normalized.rfid &&
+    (normalizedEventType === "form_submit" || normalizedEventType === "order_created")
+  ) {
+    await markWhatsappClicksAsNonCountableForFormOrOrder({
+      rfid: normalized.rfid,
+      referenceDate: normalized.eventAt,
+      blockerEventId: eventDoc?._id || null,
+    });
+  }
 
   return {
     eventId: eventDoc?._id?.toString?.() || "",

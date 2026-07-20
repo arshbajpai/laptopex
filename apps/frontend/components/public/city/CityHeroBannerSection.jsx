@@ -24,6 +24,8 @@ export default function CityHeroBannerSection({
   inlineEdit = null,
 }) {
   const inlineEnabled = Boolean(inlineEdit?.enabled && inlineEdit?.cityPageId);
+  const resolvedCallbackHref =
+    callbackHref && callbackHref !== "#" && callbackHref !== "#callback" ? callbackHref : "#enquire";
 
   return (
     <section className="bg-black px-4 pb-8 pt-[calc(64px+22px)] font-['Lato',sans-serif] text-white md:pb-10 md:pt-[calc(64px+28px)]">
@@ -63,7 +65,7 @@ export default function CityHeroBannerSection({
 
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
               <a
-                href={callbackHref}
+                href={resolvedCallbackHref}
                 className="inline-flex items-center gap-2 rounded-[8px] border border-[#f8f9fa] bg-[#f8f9fa] px-4 py-2.5 text-[16px] font-semibold text-black transition hover:bg-white"
               >
                 <FaIcon iconClassName="fa-solid fa-phone" className="text-[15px]" aria-hidden="true" />
@@ -106,6 +108,13 @@ export default function CityHeroBannerSection({
             <CityInlineEditableImage
               src={imageUrl}
               alt={imageAlt}
+              width={407}
+              height={444}
+              sizes="(max-width: 1024px) 360px, 33vw"
+              priority
+              loading="eager"
+              fetchPriority="high"
+              optimizeImage
               className="mx-auto h-auto w-full max-w-[360px] rounded-[12px] object-contain shadow-[0_12px_30px_rgba(0,0,0,0.35)]"
               cityPageId={inlineEdit?.cityPageId}
               enabled={inlineEnabled}

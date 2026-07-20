@@ -542,7 +542,13 @@ const SUPPORT_REPLY_TEMPLATE_DEFINITIONS = [
     key: "agent_reply_client",
     title: "Agent Reply Email To Customer",
     note: "Sent when an admin/support agent replies from the admin panel.",
-    recipientMode: "submitted_email",
+    recipientMode: "customer_email",
+  }),
+  createTemplateDefinition({
+    key: "customer_ticket_closed",
+    title: "Customer Ticket Closed Email",
+    note: "Sent when the customer closes a resolved ticket from the support page.",
+    recipientMode: "customer_email",
   }),
 ];
 
@@ -575,7 +581,7 @@ const AUTH_RESET_TEMPLATE_DEFINITIONS = [
     key: "reset_success",
     title: "Reset Password Success Email",
     note: "Sent after the password has been reset successfully.",
-    recipientMode: "submitted_email",
+    recipientMode: "customer_email",
   }),
 ];
 
@@ -1156,6 +1162,16 @@ export const DEFAULT_FORM_CONFIGURATIONS = [
           "<p><strong>Latest Reply:</strong></p>",
           "<p>{{latest_reply_message}}</p>",
           "<p><strong>Current Status:</strong> {{ticket_status}}</p>",
+        ].join(""),
+      }),
+      customer_ticket_closed: createEmailTemplate({
+        enabled: true,
+        subject: "Ticket {{ticket_number}} closed successfully",
+        html: [
+          "<p>Hi {{customer_name}},</p>",
+          "<p>Your support ticket <strong>{{ticket_number}}</strong> has been marked as <strong>Closed</strong>.</p>",
+          "<p><strong>Subject:</strong> {{ticket_subject}}<br /><strong>Current Status:</strong> {{ticket_status}}</p>",
+          "<p>If you need more help, you can create a new support ticket from the support page.</p>",
         ].join(""),
       }),
     },

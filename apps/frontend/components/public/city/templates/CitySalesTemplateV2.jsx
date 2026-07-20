@@ -7,10 +7,9 @@ import CityQuoteFormSection from "@/components/public/city/CityQuoteFormSection"
 import CityTopDealsSection from "@/components/public/city/CityTopDealsSection";
 import { resolveCityTemplateRuntimeData } from "@/components/public/city/templateRuntime";
 import HomeBlogsSection from "@/components/public/home/HomeBlogsSection";
+import HappyCustomersSection from "@/components/public/home/HappyCustomersSection";
+import GoogleReviewsSection from "@/components/public/home/GoogleReviewsSection";
 import ProductDataSetGridSection from "@/components/public/home/ProductDataSetGridSection";
-import DeferredClientMount from "@/components/public/layout/DeferredClientMount";
-import LazyHappyCustomersSection from "@/components/public/home/LazyHappyCustomersSection";
-import LazyGoogleReviewsSection from "@/components/public/home/LazyGoogleReviewsSection";
 
 const ENABLE_PUBLIC_INLINE_EDIT = process.env.NEXT_PUBLIC_ENABLE_PUBLIC_INLINE_EDIT !== "false";
 
@@ -105,12 +104,8 @@ export default async function CitySalesTemplateV2({ cityPage }) {
         inlineEdit={inlineEdit}
       />
 
-      <DeferredClientMount delayMs={1300}>
-        <LazyHappyCustomersSection />
-      </DeferredClientMount>
-      <DeferredClientMount delayMs={1500}>
-        <LazyGoogleReviewsSection />
-      </DeferredClientMount>
+      <HappyCustomersSection />
+      <GoogleReviewsSection />
 
       <CityChannelPartnersSection
         heading={content.channelPartnersHeading}

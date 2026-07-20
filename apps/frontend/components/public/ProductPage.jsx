@@ -1,14 +1,30 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { addItemToCart } from "@/utils/cartClient";
 import { resolveImageAssetUrl } from "@/utils/assetUrl";
+import { canUseNextImageOptimization } from "@/utils/imageOptimization";
 import { sendVisitorTrackEvent } from "@/utils/visitorTrackingClient";
-import ProductReviewsSection from "@/components/public/ProductReviewsSection";
-import ProductVideoCallModal from "@/components/public/product/ProductVideoCallModal";
 import { usePublicAdminEdit } from "@/components/public/admin/PublicAdminEditProvider";
+
+const ProductReviewsSection = dynamic(
+  () => import("@/components/public/ProductReviewsSection"),
+  {
+    ssr: false,
+    loading: () => null,
+  },
+);
+
+const ProductVideoCallModal = dynamic(
+  () => import("@/components/public/product/ProductVideoCallModal"),
+  {
+    ssr: false,
+    loading: () => null,
+  },
+);
 
 const PRODUCT_BADGE_IMAGE_BY_FILE = {
   "1-year-warranty.webp": "/images/product-badges/1-year-warranty.webp",
@@ -250,21 +266,12 @@ function buildActiveVariantSchema({
     ? `${normalizeWhitespace(product?.title)} - ${variantNameParts.join(" / ")}`
     : normalizeWhitespace(product?.title);
 
-  const params = new URLSearchParams();
-  if (memoryValue) {
-    params.set("ram", memoryValue);
-  }
-  if (storageValue) {
-    params.set("storage", storageValue);
-  }
-  const offerUrl = params.toString() ? `${productUrl}?${params.toString()}` : productUrl;
-
   return {
     "@context": "https://schema.org",
     "@type": "Product",
     "@id": `${productUrl}#active-variant`,
     name: variantName,
-    url: offerUrl,
+    url: productUrl,
     sku: variantSku,
     mpn: variantSku,
     image: imageUrls,
@@ -291,7 +298,7 @@ function buildActiveVariantSchema({
         resolvedStockStatus === "in_stock"
           ? "https://schema.org/InStock"
           : "https://schema.org/OutOfStock",
-      url: offerUrl,
+      url: productUrl,
     },
   };
 }
@@ -782,6 +789,109 @@ function getStockState(stockStatus) {
   return { label: "Out of Stock", className: "text-rose-700" };
 }
 
+function ProductReviewsLoadingShell({ initialSummary, productTitle, containerRef }) {
+  const summary = initialSummary && typeof initialSummary === "object" ? initialSummary : {};
+  const averageRating = Number(summary?.averageRating) || 0;
+  const totalReviews = Number(summary?.totalReviews) || 0;
+  const averageLabel = totalReviews > 0 ? averageRating.toFixed(1) : "0.0";
+
+  return (
+    <section
+      id="product-reviews"
+      ref={containerRef}
+      className="mt-8 min-h-[980px] rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:min-h-[760px] sm:p-6 md:rounded-2xl md:p-8"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-semibold text-slate-900 sm:text-2xl">Ratings & Reviews</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Real buyer feedback for {productTitle || "this product"}.
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+          <p className="text-3xl font-bold text-slate-900">{averageLabel}</p>
+          <p className="mt-1 text-sm text-slate-600">({totalReviews} reviews)</p>
+        </div>
+      </div>
+      <div className="mt-5 grid gap-6 lg:grid-cols-[1fr_1fr]">
+        <div className="h-44 animate-pulse rounded-xl border border-slate-200 bg-slate-100" />
+        <div className="h-44 animate-pulse rounded-xl border border-slate-200 bg-slate-100" />
+      </div>
+      <div className="mt-7 grid gap-6 xl:grid-cols-[1.1fr_1fr]">
+        <div className="h-[520px] animate-pulse rounded-xl border border-slate-200 bg-slate-100" />
+        <div className="space-y-3">
+          <div className="h-10 animate-pulse rounded-lg bg-slate-100" />
+          <div className="h-32 animate-pulse rounded-xl border border-slate-200 bg-slate-100" />
+          <div className="h-32 animate-pulse rounded-xl border border-slate-200 bg-slate-100" />
+          <div className="h-32 animate-pulse rounded-xl border border-slate-200 bg-slate-100" />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function LazyProductReviewsSection({ productId, productTitle, initialSummary }) {
+  const [shouldLoad, setShouldLoad] = useState(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (shouldLoad) {
+      return undefined;
+    }
+
+    const loadReviews = () => setShouldLoad(true);
+    const target = containerRef.current;
+
+    if (typeof window !== "undefined" && window.location.hash === "#product-reviews") {
+      loadReviews();
+      return undefined;
+    }
+
+    window.addEventListener("laptopex:load-product-reviews", loadReviews);
+
+    if (!target || typeof IntersectionObserver === "undefined") {
+      const timeoutId = window.setTimeout(loadReviews, 2500);
+      return () => {
+        window.removeEventListener("laptopex:load-product-reviews", loadReviews);
+        window.clearTimeout(timeoutId);
+      };
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          loadReviews();
+        }
+      },
+      { rootMargin: "1200px 0px" },
+    );
+
+    observer.observe(target);
+    return () => {
+      window.removeEventListener("laptopex:load-product-reviews", loadReviews);
+      observer.disconnect();
+    };
+  }, [shouldLoad]);
+
+  if (shouldLoad) {
+    return (
+      <ProductReviewsSection
+        productId={productId}
+        productTitle={productTitle}
+        initialSummary={initialSummary}
+      />
+    );
+  }
+
+  return (
+    <ProductReviewsLoadingShell
+      containerRef={containerRef}
+      initialSummary={initialSummary}
+      productTitle={productTitle}
+    />
+  );
+}
+
 function ProductImageLightbox({
   open,
   images,
@@ -917,7 +1027,8 @@ function ProductImageLightbox({
               alt={activeAlt}
               width={1600}
               height={1600}
-              unoptimized
+              sizes="100vw"
+              unoptimized={!canUseNextImageOptimization(activeImage)}
               className="max-h-full w-auto max-w-full object-contain"
             />
           </div>
@@ -962,7 +1073,8 @@ function ProductImageLightbox({
                       `${productTitle || "Product"} thumbnail ${index + 1}`
                     }
                     fill
-                    unoptimized
+                    sizes="80px"
+                    unoptimized={!canUseNextImageOptimization(image)}
                     className="object-cover"
                   />
                 </button>
@@ -1049,21 +1161,30 @@ export default function ProductPage({
     }
     return product.variations.map((item, index) => normalizeVariation(item, index));
   }, [product?.variations]);
+  const initialVariationIndex = useMemo(() => {
+    if (variations.length === 0) {
+      return 0;
+    }
+    const firstAvailable = variations.findIndex((item) => item.stockStatus === "in_stock");
+    return firstAvailable >= 0 ? firstAvailable : 0;
+  }, [variations]);
 
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [isImageLightboxOpen, setIsImageLightboxOpen] = useState(false);
   const [isVideoCallModalOpen, setIsVideoCallModalOpen] = useState(false);
-  const [selectedVariationIndex, setSelectedVariationIndex] = useState(0);
+  const [selectedVariationIndex, setSelectedVariationIndex] = useState(initialVariationIndex);
   const [quantity, setQuantity] = useState(1);
   const [feedback, setFeedback] = useState("");
   const [feedbackTone, setFeedbackTone] = useState("neutral");
   const stickyGalleryColumnRef = useRef(null);
   const thumbnailStripRef = useRef(null);
+  const variantSchemaHydratedRef = useRef(false);
 
   useEffect(() => {
     setSelectedImageIndex(0);
     setIsImageLightboxOpen(false);
     setIsVideoCallModalOpen(false);
+    variantSchemaHydratedRef.current = false;
   }, [product?._id]);
 
   useEffect(() => {
@@ -1072,9 +1193,8 @@ export default function ProductPage({
       return;
     }
 
-    const firstAvailable = variations.findIndex((item) => item.stockStatus === "in_stock");
-    setSelectedVariationIndex(firstAvailable >= 0 ? firstAvailable : 0);
-  }, [variations]);
+    setSelectedVariationIndex(initialVariationIndex);
+  }, [initialVariationIndex, variations.length]);
 
   useEffect(() => {
     const container = stickyGalleryColumnRef.current;
@@ -1114,6 +1234,7 @@ export default function ProductPage({
   const selectedImageAsset = imageItems[selectedImageIndex] || imageItems[0] || null;
   const selectedImage = selectedImageAsset?.url || "";
   const selectedImageAlt = selectedImageAsset?.alt || product?.title || "Product image";
+  const selectedImageUnoptimized = !canUseNextImageOptimization(selectedImage);
 
   function openImageLightbox(index = selectedImageIndex) {
     if (!images.length) {
@@ -1176,6 +1297,11 @@ export default function ProductPage({
   const reviewSummary = useMemo(() => getNormalizedReviewSummary(product), [product]);
 
   useEffect(() => {
+    if (!variantSchemaHydratedRef.current) {
+      variantSchemaHydratedRef.current = true;
+      return;
+    }
+
     const payload = buildActiveVariantSchema({
       product,
       selectedVariation,
@@ -1262,6 +1388,15 @@ export default function ProductPage({
       return false;
     }
 
+    if (typeof window.dataLayer !== "undefined") {
+      window.dataLayer.push({
+        event: "add_to_cart",
+        value: Number(currentPrice) || 0,
+        currency: "INR",
+        items: [{ item_name: product?.title || "", item_id: String(product?._id || "") }],
+      });
+    }
+
     if (redirectToCheckout) {
       router.push("/checkout");
     } else {
@@ -1278,6 +1413,9 @@ export default function ProductPage({
   function scrollToReviews() {
     if (typeof document === "undefined") {
       return;
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("laptopex:load-product-reviews"));
     }
     const section = document.getElementById("product-reviews");
     if (!section) {
@@ -1369,7 +1507,9 @@ export default function ProductPage({
                       alt={selectedImageAlt}
                       width={860}
                       height={860}
-                      unoptimized
+                      sizes="(max-width: 1023px) calc(100vw - 48px), 520px"
+                      priority
+                      unoptimized={selectedImageUnoptimized}
                       className="h-[312px] w-full object-contain p-3 transition duration-200 group-hover:scale-[1.02] sm:h-[340px] sm:p-3 md:h-[430px]"
                     />
                   </button>
@@ -1419,7 +1559,8 @@ export default function ProductPage({
                       alt={imageItems[index]?.alt || `${product?.title || "Product"} ${index + 1}`}
                       width={96}
                       height={96}
-                      unoptimized
+                      sizes="80px"
+                      unoptimized={!canUseNextImageOptimization(image)}
                       className="h-full w-full object-cover"
                     />
                   </button>
@@ -1603,6 +1744,9 @@ export default function ProductPage({
             ) : null}
             <section className="flex flex-wrap items-stretch gap-3">
               <div className="inline-flex items-center overflow-hidden rounded-lg border border-slate-300">
+                <label htmlFor="product-quantity" className="sr-only">
+                  Quantity
+                </label>
                 <button
                   type="button"
                   onClick={() => updateQuantity(quantity - 1)}
@@ -1612,10 +1756,12 @@ export default function ProductPage({
                   -
                 </button>
                 <input
+                  id="product-quantity"
                   type="number"
                   min="1"
                   max={maxAllowedQuantity}
                   value={quantity}
+                  aria-label="Quantity"
                   onChange={(event) => updateQuantity(event.target.value)}
                   className="h-10 w-16 border-x border-slate-300 text-center text-sm font-semibold text-slate-900 focus:outline-none"
                 />
@@ -1686,7 +1832,8 @@ export default function ProductPage({
                       alt={item.title}
                       width={168}
                       height={168}
-                      unoptimized
+                      sizes="210px"
+                      unoptimized={!canUseNextImageOptimization(item.image)}
                       className="h-[196px] w-[196px] max-w-full object-contain sm:h-[210px] sm:w-[210px]"
                     />
                   </div>
@@ -1811,7 +1958,7 @@ export default function ProductPage({
         </section>
       ) : null}
 
-      <ProductReviewsSection
+      <LazyProductReviewsSection
         productId={String(product?._id || "")}
         productTitle={product?.title || "Product"}
         initialSummary={product?.reviewSummary}
@@ -1828,42 +1975,48 @@ export default function ProductPage({
         onNext={showNextImage}
         onSelect={setSelectedImageIndex}
       />
-      <ProductVideoCallModal
-        open={isVideoCallModalOpen}
-        onClose={() => setIsVideoCallModalOpen(false)}
-        productTitle={product?.title || ""}
-      />
+      {isVideoCallModalOpen ? (
+        <ProductVideoCallModal
+          open
+          onClose={() => setIsVideoCallModalOpen(false)}
+          productTitle={product?.title || ""}
+        />
+      ) : null}
 
       {relatedProducts.length > 0 ? (
         <section className="mt-10">
           <h2 className="text-xl font-semibold text-slate-900 sm:text-2xl">Related Products</h2>
           <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {relatedProducts.map((item) => (
-              <Link
-                key={item._id}
-                href={`/product/${item.slug}`}
-                className="group rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-              >
-                <div className="overflow-hidden rounded-lg bg-slate-50">
-                  {item.images?.[0] ? (
-                    <Image
-                      src={item.images[0]}
-                      alt={item.title}
-                      width={420}
-                      height={240}
-                      unoptimized
-                      className="h-56 w-full object-contain p-2 transition duration-300 group-hover:scale-105 sm:h-40 sm:p-0 sm:object-cover"
-                    />
-                  ) : (
-                    <div className="h-56 bg-slate-100 sm:h-40" />
-                  )}
-                </div>
-                <h3 className="mt-3 line-clamp-2 text-sm font-semibold text-slate-900">{item.title}</h3>
-                <p className="product-related-price mt-2 text-sm font-bold text-[#0B3C5D]">
-                  {formatCurrency(item.basePrice)}
-                </p>
-              </Link>
-            ))}
+            {relatedProducts.map((item) => {
+              const relatedImage = item.images?.[0] || "";
+              return (
+                <Link
+                  key={item._id}
+                  href={`/product/${item.slug}`}
+                  className="group rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                >
+                  <div className="overflow-hidden rounded-lg bg-slate-50">
+                    {relatedImage ? (
+                      <Image
+                        src={relatedImage}
+                        alt={item.title}
+                        width={420}
+                        height={240}
+                        sizes="(max-width: 640px) calc(100vw - 48px), (max-width: 1024px) 50vw, 260px"
+                        unoptimized={!canUseNextImageOptimization(relatedImage)}
+                        className="h-56 w-full object-contain p-2 transition duration-300 group-hover:scale-105 sm:h-40 sm:p-0 sm:object-cover"
+                      />
+                    ) : (
+                      <div className="h-56 bg-slate-100 sm:h-40" />
+                    )}
+                  </div>
+                  <h3 className="mt-3 line-clamp-2 text-sm font-semibold text-slate-900">{item.title}</h3>
+                  <p className="product-related-price mt-2 text-sm font-bold text-[#0B3C5D]">
+                    {formatCurrency(item.basePrice)}
+                  </p>
+                </Link>
+              );
+            })}
           </div>
         </section>
       ) : null}

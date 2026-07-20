@@ -5,11 +5,13 @@ import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
 import {
   normalizeText,
+  normalizeFollowUpStatus,
   parsePositiveInt,
   toEndOfDay,
   toObjectId,
-  toStartOfDay,
 } from "@/utils/adminCrm";
+
+const EXCLUDED_LEAD_STATUSES = ["lost", "sales_qualified"];
 
 function handleDatabaseError(error, fallbackMessage) {
   const isMongoSelectionError =
@@ -77,6 +79,9 @@ export async function GET(request) {
 
     const searchParams = request.nextUrl.searchParams;
     const view = normalizeText(searchParams.get("view")).toLowerCase() || "today";
+    const rawFollowUpStatus = normalizeText(searchParams.get("status")).toLowerCase();
+    const followUpStatus =
+      rawFollowUpStatus === "all" ? "all" : normalizeFollowUpStatus(rawFollowUpStatus, "pending");
     const assignedUserId = shouldRestrictToOwnAssignments(auth?.admin)
       ? null
       : toObjectId(searchParams.get("assignedUserId"));
@@ -85,21 +90,25 @@ export async function GET(request) {
     const skip = (page - 1) * limit;
 
     const now = new Date();
-    const startToday = toStartOfDay(now);
     const endToday = toEndOfDay(now);
 
-    const leadMatch = {};
+    const leadMatch = {
+      leadStatus: { $nin: EXCLUDED_LEAD_STATUSES },
+    };
     if (shouldRestrictToOwnAssignments(auth?.admin)) {
       Object.assign(leadMatch, buildOwnLeadMatch(auth.admin));
     } else if (assignedUserId) {
       leadMatch.assignedUserId = assignedUserId;
     }
 
-    const followUpMatch = { "followUps.status": "pending" };
+    const followUpMatch = {};
+    if (followUpStatus !== "all") {
+      followUpMatch["followUps.status"] = followUpStatus;
+    }
     if (view === "today") {
-      followUpMatch["followUps.nextFollowUpAt"] = { $gte: startToday, $lte: endToday };
+      followUpMatch["followUps.nextFollowUpAt"] = { $gte: now, $lte: endToday };
     } else if (view === "overdue") {
-      followUpMatch["followUps.nextFollowUpAt"] = { $lt: startToday };
+      followUpMatch["followUps.nextFollowUpAt"] = { $lt: now };
     } else if (view === "upcoming") {
       followUpMatch["followUps.nextFollowUpAt"] = { $gt: endToday };
     }
@@ -145,14 +154,14 @@ export async function GET(request) {
                   {
                     case: {
                       $and: [
-                        { $gte: ["$followUps.nextFollowUpAt", startToday] },
+                        { $gte: ["$followUps.nextFollowUpAt", now] },
                         { $lte: ["$followUps.nextFollowUpAt", endToday] },
                       ],
                     },
                     then: "today",
                   },
                   {
-                    case: { $lt: ["$followUps.nextFollowUpAt", startToday] },
+                    case: { $lt: ["$followUps.nextFollowUpAt", now] },
                     then: "overdue",
                   },
                   {
@@ -199,6 +208,7 @@ export async function GET(request) {
           leadStatus: normalizeText(item?.leadStatus) || "new",
           pageUrl: normalizeText(item?.pageUrl),
           followUpType: normalizeText(item?.followUp?.followUpType),
+          followUpStatus: normalizeText(item?.followUp?.status) || "pending",
           note: normalizeText(item?.followUp?.note),
           nextFollowUpAt: item?.followUp?.nextFollowUpAt
             ? new Date(item.followUp.nextFollowUpAt).toISOString()
@@ -211,6 +221,10 @@ export async function GET(request) {
           limit,
           totalCount,
           totalPages,
+        },
+        filters: {
+          view,
+          status: followUpStatus,
         },
       },
       { status: 200 },

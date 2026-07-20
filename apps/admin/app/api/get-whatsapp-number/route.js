@@ -6,6 +6,7 @@ import {
   normalizePhone,
   resolveFallbackWhatsAppPhone,
 } from "@/utils/whatsappDistribution";
+import { getRfidOwnership, normalizeRfid } from "@/utils/rfidOwnership";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -31,9 +32,24 @@ function getPreviewAssignment(configDoc, fallbackPhone) {
   };
 }
 
-export async function GET() {
+export async function GET(request) {
   try {
     await connectToDatabase();
+    const rfid = normalizeRfid(request?.nextUrl?.searchParams?.get("rfid"));
+    if (rfid) {
+      const ownership = await getRfidOwnership(rfid, { touch: true, source: "whatsapp" });
+      if (ownership) {
+        return NextResponse.json(
+          {
+            success: true,
+            phone: normalizePhone(ownership.assignedUserPhone) || DEFAULT_WHATSAPP_PHONE,
+            assignedUserName: normalizeText(ownership.assignedUserName),
+          },
+          { status: 200 },
+        );
+      }
+    }
+
     const configDoc = await getCurrentWhatsAppDistributionConfig();
     const fallbackPhone = await resolveFallbackWhatsAppPhone(configDoc);
     const assignment = getPreviewAssignment(configDoc, fallbackPhone);

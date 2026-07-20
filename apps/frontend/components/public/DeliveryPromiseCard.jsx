@@ -133,9 +133,6 @@ export default function DeliveryPromiseCard({ pincode = "", className = "" }) {
             </strong>{" "}
             to get delivery today.
           </p>
-          <p className="mt-1 text-xs text-sky-800">
-            Available for Delhi NCR & Bangalore orders placed before 12 PM.
-          </p>
         </>
       ) : (
         <>
@@ -156,10 +153,6 @@ export default function DeliveryPromiseCard({ pincode = "", className = "" }) {
         </>
       )}
 
-      <p className="mt-2 rounded-lg border border-sky-300 bg-white/70 px-2.5 py-2 text-xs text-sky-900">
-        After placing your order, our delivery team will confirm the exact delivery time after
-        coordinating with you.
-      </p>
     </div>
   );
 }

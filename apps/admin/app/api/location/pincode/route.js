@@ -20,6 +20,10 @@ function pickCity(postOffice) {
   );
 }
 
+function pickState(postOffice) {
+  return normalizeCity(postOffice?.State || postOffice?.Circle || "");
+}
+
 export async function GET(request) {
   const rawPincode = request.nextUrl.searchParams.get("pincode");
   const pincode = normalizePincode(rawPincode);
@@ -50,10 +54,11 @@ export async function GET(request) {
     const firstResult = Array.isArray(payload) ? payload[0] : null;
     const postOffice = Array.isArray(firstResult?.PostOffice) ? firstResult.PostOffice[0] : null;
     const city = pickCity(postOffice);
+    const state = pickState(postOffice);
 
-    if (!city) {
+    if (!city || !state) {
       return NextResponse.json(
-        { success: false, message: "City not found for this pincode." },
+        { success: false, message: "City or state not found for this pincode." },
         { status: 404 },
       );
     }
@@ -62,6 +67,7 @@ export async function GET(request) {
       {
         success: true,
         city,
+        state,
         pincode,
       },
       { status: 200 },

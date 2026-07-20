@@ -1,10 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ensureRfidCookie } from "@/utils/rfidClient";
 import { getVisitorTrackingContext } from "@/utils/visitorTrackingClient";
 import { executeRecaptcha } from "@/utils/recaptchaClient";
 
+const CONTACT_FORM_REDIRECT_PATH = "/thank-you";
 const DEFAULT_EMPLOYEES = 50;
 const DEFAULT_NEW_PRICE = 60000;
 const DEFAULT_REFURB_PRICE = 22000;
@@ -46,6 +48,7 @@ const INITIAL_FORM = {
 };
 
 export default function CorporateInteractiveSection() {
+  const router = useRouter();
   const [employees, setEmployees] = useState(DEFAULT_EMPLOYEES);
   const [newLaptopPrice, setNewLaptopPrice] = useState(DEFAULT_NEW_PRICE);
   const [laptopexPrice, setLaptopexPrice] = useState(DEFAULT_REFURB_PRICE);
@@ -169,6 +172,8 @@ export default function CorporateInteractiveSection() {
 
       setSuccess("Thank you. Our corporate team will contact you shortly.");
       setFormValues(INITIAL_FORM);
+      router.push(CONTACT_FORM_REDIRECT_PATH);
+      router.refresh();
     } catch {
       setError("Failed to submit request.");
     } finally {

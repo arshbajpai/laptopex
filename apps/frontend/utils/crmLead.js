@@ -5,6 +5,13 @@ import ContactLead from "@/models/ContactLead";
 import User from "@/models/User";
 import { FORM_SUBMISSION_DISTRIBUTION_ASSIGNABLE_ROLE_IDS } from "@/config/user-access";
 import { getCrmConfig, isAllowedQuality, isAllowedStatus } from "@/utils/crmConfig";
+import { resolveNextFormAssignee } from "@/utils/formSubmissionDistribution";
+import {
+  ensureRfidOwnership,
+  getRfidOwnership,
+  normalizeRfid as normalizeOwnershipRfid,
+} from "@/utils/rfidOwnership";
+import { enforceRfidOwnerAcrossLeads } from "@/utils/rfidOwnershipCleanup";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -40,14 +47,19 @@ function toObjectId(value) {
 }
 
 function normalizeRfid(value) {
-  const text = normalizeText(value).toUpperCase();
-  if (!text) {
-    return "";
+  return normalizeOwnershipRfid(value);
+}
+
+function normalizeOrderStatus(value) {
+  return normalizeText(value).toLowerCase();
+}
+
+export function isSalesQualifiedOrderStatus(value) {
+  const status = normalizeOrderStatus(value);
+  if (!status) {
+    return false;
   }
-  if (!/^LAPX-[A-Z0-9]{6,32}$/.test(text)) {
-    return "";
-  }
-  return text;
+  return status !== "pending" && status !== "cancelled";
 }
 
 function normalizeLocation(value = {}) {
@@ -164,11 +176,57 @@ async function resolveAssigneeFromSignals({ rfid = "", mobile = "" } = {}) {
   return resolveFallbackAssignee();
 }
 
+function normalizeAssigneePayload(value = {}) {
+  return {
+    assignedUserId: toObjectId(value?.assignedUserId || value?.userId),
+    assignedUserName: normalizeText(value?.assignedUserName || value?.name),
+    assignedUserPhone: normalizePhone(value?.assignedUserPhone || value?.phone),
+    assignedUserEmail: normalizeEmail(value?.assignedUserEmail || value?.email),
+  };
+}
+
+async function resolveOwnedAssignee({ rfid = "", source = "order" } = {}) {
+  const normalizedRfid = normalizeRfid(rfid);
+  if (!normalizedRfid) {
+    return null;
+  }
+  const owner = await getRfidOwnership(normalizedRfid, { touch: true, source });
+  if (!owner) {
+    return null;
+  }
+  return normalizeAssigneePayload(owner);
+}
+
+async function resolveNewOwnedAssignee({ rfid = "", source = "order" } = {}) {
+  const normalizedRfid = normalizeRfid(rfid);
+  if (!normalizedRfid) {
+    return null;
+  }
+
+  const distribution = await resolveNextFormAssignee({ incrementPointer: true });
+  const fallbackCandidate = normalizeAssigneePayload(distribution?.assigned);
+  const ownership = await ensureRfidOwnership({
+    rfid: normalizedRfid,
+    source,
+    candidate: fallbackCandidate,
+    metadata: {
+      queueIndex: Number.isFinite(distribution?.queueIndex) ? distribution.queueIndex : -1,
+      pointerBeforeIncrement: Number(distribution?.pointerBeforeIncrement) || 0,
+      fallback: Boolean(distribution?.fallback),
+    },
+  });
+  if (ownership?.owner) {
+    return normalizeAssigneePayload(ownership.owner);
+  }
+  return fallbackCandidate;
+}
+
 export async function createCrmLeadEntry({
   source = "form",
   sourceRefId = "",
   leadAssignmentId = null,
   rfid = "",
+  gclid = "",
   sessionId = "",
   name = "",
   mobile = "",
@@ -180,10 +238,10 @@ export async function createCrmLeadEntry({
   assignedUserName = "",
   assignedUserPhone = "",
   requirement = "",
-  leadQuality = "warm",
+  leadQuality = "",
   manualLeadSource = "",
   productSold = "",
-  leadStatus = "new",
+  leadStatus = "",
   conversion = {},
   metadata = {},
 } = {}) {
@@ -196,12 +254,41 @@ export async function createCrmLeadEntry({
   const normalizedQuality = isAllowedQuality(requestedQuality, crmConfig)
     ? requestedQuality
     : crmConfig?.defaults?.quality || "warm";
+  const normalizedRfid = normalizeRfid(rfid);
+
+  let normalizedAssignee = normalizeAssigneePayload({
+    assignedUserId,
+    assignedUserName,
+    assignedUserPhone,
+  });
+  if (normalizedRfid && (normalizedAssignee.assignedUserId || normalizedAssignee.assignedUserPhone)) {
+    const ownership = await ensureRfidOwnership({
+      rfid: normalizedRfid,
+      source,
+      candidate: normalizedAssignee,
+      metadata: {
+        sourceRefId: normalizeText(sourceRefId),
+      },
+    });
+    if (ownership?.owner) {
+      normalizedAssignee = normalizeAssigneePayload(ownership.owner);
+    }
+    try {
+      await enforceRfidOwnerAcrossLeads({
+        rfid: normalizedRfid,
+        owner: normalizedAssignee,
+      });
+    } catch {
+      // Do not block CRM lead creation on history sync failures.
+    }
+  }
 
   return CrmLead.create({
     source,
     sourceRefId: normalizeText(sourceRefId),
     leadAssignmentId: toObjectId(leadAssignmentId),
-    rfid: normalizeRfid(rfid),
+    rfid: normalizedRfid,
+    gclid: normalizeText(gclid).slice(0, 200),
     sessionId: normalizeText(sessionId),
     name: normalizeText(name),
     mobile: normalizePhone(mobile),
@@ -209,9 +296,9 @@ export async function createCrmLeadEntry({
     pageUrl: normalizeText(pageUrl),
     location: normalizeLocation(location),
     attribution: normalizeAttribution(attribution),
-    assignedUserId: toObjectId(assignedUserId),
-    assignedUserName: normalizeText(assignedUserName),
-    assignedUserPhone: normalizePhone(assignedUserPhone),
+    assignedUserId: normalizedAssignee.assignedUserId,
+    assignedUserName: normalizedAssignee.assignedUserName,
+    assignedUserPhone: normalizedAssignee.assignedUserPhone,
     requirement: normalizeText(requirement),
     leadQuality: normalizedQuality,
     manualLeadSource: normalizeText(manualLeadSource),
@@ -245,6 +332,7 @@ export async function upsertOrderCrmLead({
   orderId = null,
   orderNumber = "",
   orderValue = 0,
+  orderStatus = "",
   rfid = "",
   sessionId = "",
   name = "",
@@ -255,12 +343,32 @@ export async function upsertOrderCrmLead({
   attribution = {},
   metadata = {},
 } = {}) {
-  const assignee = await resolveAssigneeFromSignals({ rfid, mobile });
+  const normalizedRfid = normalizeRfid(rfid);
+  let assignee = await resolveOwnedAssignee({ rfid: normalizedRfid, source: "order" });
+  if (!assignee && normalizedRfid) {
+    assignee = await resolveNewOwnedAssignee({ rfid: normalizedRfid, source: "order" });
+  }
+  if (!assignee) {
+    assignee = await resolveAssigneeFromSignals({ rfid, mobile });
+  }
+  if (normalizedRfid) {
+    try {
+      await enforceRfidOwnerAcrossLeads({
+        rfid: normalizedRfid,
+        owner: assignee,
+      });
+    } catch {
+      // Do not block order flow on history sync failures.
+    }
+  }
+
   const normalizedOrderId = toObjectId(orderId);
   const normalizedSourceRefId = normalizeText(orderId || orderNumber);
+  const normalizedOrderStatus = normalizeOrderStatus(orderStatus) || "pending";
+  const isSalesQualified = isSalesQualifiedOrderStatus(normalizedOrderStatus);
   const orderLeadAssignment = await LeadAssignment.create({
     source: "order",
-    rfid: normalizeRfid(rfid),
+    rfid: normalizedRfid,
     pageUrl: normalizeText(pageUrl),
     assignedUserId: assignee.assignedUserId,
     assignedUserName: assignee.assignedUserName,
@@ -282,7 +390,7 @@ export async function upsertOrderCrmLead({
         source: "order",
         sourceRefId: normalizedSourceRefId,
         leadAssignmentId: orderLeadAssignment?._id || null,
-        rfid: normalizeRfid(rfid),
+        rfid: normalizedRfid,
         sessionId: normalizeText(sessionId),
         name: normalizeText(name),
         mobile: normalizePhone(mobile),
@@ -293,18 +401,21 @@ export async function upsertOrderCrmLead({
         assignedUserId: assignee.assignedUserId,
         assignedUserName: assignee.assignedUserName,
         assignedUserPhone: assignee.assignedUserPhone,
-        leadQuality: "hot",
-        leadStatus: "converted",
+        leadQuality: isSalesQualified ? "hot" : "warm",
+        leadStatus: isSalesQualified ? "sales_qualified" : "new",
         productSold: "",
         conversion: {
-          isConverted: true,
-          conversionType: "order",
+          isConverted: isSalesQualified,
+          conversionType: isSalesQualified ? "order" : "",
           orderId: normalizedOrderId,
           orderNumber: normalizeText(orderNumber),
           orderValue: Number(orderValue) || 0,
-          convertedAt: new Date(),
+          convertedAt: isSalesQualified ? new Date() : null,
         },
-        metadata: metadata && typeof metadata === "object" ? metadata : {},
+        metadata:
+          metadata && typeof metadata === "object"
+            ? { ...metadata, orderStatus: normalizedOrderStatus }
+            : { orderStatus: normalizedOrderStatus },
         timeline: [
           buildTimelineItem({
             actionType: "order_created",
@@ -329,7 +440,12 @@ export async function markRelatedLeadsConverted({
   orderId = null,
   orderNumber = "",
   orderValue = 0,
+  orderStatus = "",
 } = {}) {
+  if (!isSalesQualifiedOrderStatus(orderStatus)) {
+    return;
+  }
+
   const normalizedRfid = normalizeRfid(rfid);
   const normalizedMobile = normalizePhone(mobile);
 
@@ -351,7 +467,7 @@ export async function markRelatedLeadsConverted({
     },
     {
       $set: {
-        leadStatus: "converted",
+        leadStatus: "sales_qualified",
         conversion: {
           isConverted: true,
           conversionType: "order",
@@ -364,8 +480,8 @@ export async function markRelatedLeadsConverted({
       },
       $push: {
         timeline: buildTimelineItem({
-          actionType: "converted",
-          title: "Lead Converted",
+          actionType: "sales_qualified",
+          title: "Lead Sales Qualified",
           description: `Linked with order ${normalizeText(orderNumber) || "-"}.`,
           metadata: {
             orderNumber: normalizeText(orderNumber),
@@ -375,4 +491,77 @@ export async function markRelatedLeadsConverted({
       },
     },
   );
+}
+
+export async function syncOrderCrmQualification({
+  orderId = null,
+  orderNumber = "",
+  orderValue = 0,
+  orderStatus = "",
+  rfid = "",
+  mobile = "",
+} = {}) {
+  const normalizedOrderId = toObjectId(orderId);
+  const normalizedOrderNumber = normalizeText(orderNumber);
+  const normalizedOrderStatus = normalizeOrderStatus(orderStatus) || "pending";
+  const isSalesQualified = isSalesQualifiedOrderStatus(normalizedOrderStatus);
+  const sourceRefCandidates = [normalizeText(orderId), normalizedOrderNumber].filter(Boolean);
+  const orderLeadMatch =
+    sourceRefCandidates.length > 0
+      ? { source: "order", sourceRefId: { $in: sourceRefCandidates } }
+      : normalizedOrderId
+        ? { source: "order", "conversion.orderId": normalizedOrderId }
+        : null;
+
+  if (!orderLeadMatch && !normalizedOrderId) {
+    return;
+  }
+
+  const existingOrderLead = orderLeadMatch
+    ? await CrmLead.findOne(orderLeadMatch).select("rfid mobile").lean()
+    : null;
+
+  const conversion = isSalesQualified
+    ? {
+        isConverted: true,
+        conversionType: "order",
+        orderId: normalizedOrderId,
+        orderNumber: normalizedOrderNumber,
+        orderValue: Number(orderValue) || 0,
+        convertedAt: new Date(),
+      }
+    : {
+        isConverted: false,
+        conversionType: "",
+        orderId: normalizedOrderId,
+        orderNumber: normalizedOrderNumber,
+        orderValue: Number(orderValue) || 0,
+        convertedAt: null,
+      };
+
+  if (orderLeadMatch) {
+    await CrmLead.updateMany(
+      orderLeadMatch,
+      {
+        $set: {
+          leadQuality: isSalesQualified ? "hot" : "warm",
+          leadStatus: isSalesQualified ? "sales_qualified" : "new",
+          conversion,
+          "metadata.orderStatus": normalizedOrderStatus,
+          lastStatusUpdatedAt: new Date(),
+        },
+      },
+    );
+  }
+
+  if (isSalesQualified) {
+    await markRelatedLeadsConverted({
+      rfid: normalizeRfid(rfid || existingOrderLead?.rfid),
+      mobile: normalizePhone(mobile || existingOrderLead?.mobile),
+      orderId: normalizedOrderId ? normalizedOrderId.toString() : normalizeText(orderId),
+      orderNumber: normalizedOrderNumber,
+      orderValue: Number(orderValue) || 0,
+      orderStatus: normalizedOrderStatus,
+    });
+  }
 }

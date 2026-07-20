@@ -2,17 +2,29 @@ import Order from "@/models/Order";
 
 export async function generateOrderNumber() {
   const year = new Date().getFullYear();
-  const yearStart = new Date(year, 0, 1);
-  const nextYearStart = new Date(year + 1, 0, 1);
+  const orderNumberPattern = `^LTX-${year}-\\d+$`;
 
-  const count = await Order.countDocuments({
-    createdAt: {
-      $gte: yearStart,
-      $lt: nextYearStart,
+  const [latestOrder] = await Order.aggregate([
+    {
+      $match: {
+        orderNumber: { $regex: orderNumberPattern },
+      },
     },
-  });
+    {
+      $project: {
+        sequence: {
+          $toInt: {
+            $arrayElemAt: [{ $split: ["$orderNumber", "-"] }, 2],
+          },
+        },
+      },
+    },
+    { $sort: { sequence: -1 } },
+    { $limit: 1 },
+  ]);
 
-  const sequence = String(count + 1).padStart(4, "0");
+  const nextSequence = (Number(latestOrder?.sequence) || 0) + 1;
+  const sequence = String(nextSequence).padStart(4, "0");
   return `LTX-${year}-${sequence}`;
 }
 

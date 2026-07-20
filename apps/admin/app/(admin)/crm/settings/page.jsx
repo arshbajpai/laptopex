@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+const LOCKED_STATUS_KEY = "sales_qualified";
+
 function normalizeText(value) {
   return String(value || "").trim();
 }
@@ -38,7 +40,7 @@ function ensureOneDefault(items) {
   return next;
 }
 
-function normalizeOptions(list, fallbackPrefix) {
+function normalizeOptions(list, fallbackPrefix, { requireDefault = true } = {}) {
   const source = Array.isArray(list) ? list : [];
   const output = source.map((item, index) => {
     const key = normalizeKey(item?.key) || `${fallbackPrefix}_${index + 1}`;
@@ -50,7 +52,7 @@ function normalizeOptions(list, fallbackPrefix) {
       sortOrder: Number.isFinite(Number(item?.sortOrder)) ? Number(item.sortOrder) : index * 10,
     };
   });
-  return ensureOneDefault(output);
+  return requireDefault ? ensureOneDefault(output) : output;
 }
 
 function withSortOrder(items) {
@@ -79,10 +81,41 @@ function ConfigListEditor({
   onChange,
   addLabel,
   fallbackPrefix,
+  requireDefault = true,
+  lockedKeys = [],
 }) {
+  function isLockedItem(item) {
+    const key = normalizeKey(item?.key);
+    return Array.isArray(lockedKeys) && lockedKeys.includes(key);
+  }
+
+  function normalizeList(next) {
+    return requireDefault ? ensureOneDefault(next) : next;
+  }
+
   function updateItem(index, patch) {
-    onChange((previous) =>
-      ensureOneDefault(
+    onChange((previous) => {
+      const existingItem = previous[index] || {};
+      if (isLockedItem(existingItem)) {
+        const nextPatch = { ...patch };
+        if (Object.prototype.hasOwnProperty.call(nextPatch, "key")) {
+          delete nextPatch.key;
+        }
+        if (Object.prototype.hasOwnProperty.call(nextPatch, "isActive")) {
+          delete nextPatch.isActive;
+        }
+        return normalizeList(
+          previous.map((item, itemIndex) =>
+            itemIndex === index
+              ? {
+                  ...item,
+                  ...nextPatch,
+                }
+              : item,
+          ),
+        );
+      }
+      return normalizeList(
         previous.map((item, itemIndex) =>
           itemIndex === index
             ? {
@@ -91,11 +124,14 @@ function ConfigListEditor({
               }
             : item,
         ),
-      ),
-    );
+      );
+    });
   }
 
   function setDefault(index) {
+    if (!requireDefault) {
+      return;
+    }
     onChange((previous) =>
       previous.map((item, itemIndex) => ({
         ...item,
@@ -106,11 +142,26 @@ function ConfigListEditor({
 
   function removeItem(index) {
     onChange((previous) => {
+      if (isLockedItem(previous[index])) {
+        return previous;
+      }
       const next = previous.filter((_, itemIndex) => itemIndex !== index);
       if (next.length === 0) {
         return previous;
       }
-      return ensureOneDefault(next);
+      return normalizeList(next);
+    });
+  }
+
+  function moveItem(index, direction) {
+    onChange((previous) => {
+      const targetIndex = index + direction;
+      if (targetIndex < 0 || targetIndex >= previous.length) {
+        return previous;
+      }
+      const next = [...previous];
+      [next[index], next[targetIndex]] = [next[targetIndex], next[index]];
+      return normalizeList(next);
     });
   }
 
@@ -156,7 +207,8 @@ function ConfigListEditor({
                   })
                 }
                 placeholder="key_name"
-                className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs"
+                disabled={isLockedItem(item)}
+                className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs disabled:cursor-not-allowed disabled:bg-slate-100"
               />
               <input
                 type="text"
@@ -170,26 +222,52 @@ function ConfigListEditor({
                   type="checkbox"
                   checked={item.isActive !== false}
                   onChange={(event) => updateItem(index, { isActive: event.target.checked })}
+                  disabled={isLockedItem(item)}
                 />
                 Active
               </label>
-              <label className="inline-flex items-center gap-2 text-xs text-slate-700">
-                <input
-                  type="radio"
-                  name={`${fallbackPrefix}-default`}
-                  checked={Boolean(item.isDefault)}
-                  onChange={() => setDefault(index)}
-                />
-                Default
-              </label>
+              {requireDefault ? (
+                <label className="inline-flex items-center gap-2 text-xs text-slate-700">
+                  <input
+                    type="radio"
+                    name={`${fallbackPrefix}-default`}
+                    checked={Boolean(item.isDefault)}
+                    onChange={() => setDefault(index)}
+                  />
+                  Default
+                </label>
+              ) : (
+                <div />
+              )}
               <button
                 type="button"
                 onClick={() => removeItem(index)}
-                disabled={items.length <= 1}
+                disabled={items.length <= 1 || isLockedItem(item)}
                 className="h-9 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Remove
               </button>
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => moveItem(index, -1)}
+                disabled={index === 0}
+                className="rounded-md border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Up
+              </button>
+              <button
+                type="button"
+                onClick={() => moveItem(index, 1)}
+                disabled={index >= items.length - 1}
+                className="rounded-md border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Down
+              </button>
+              {isLockedItem(item) ? (
+                <span className="text-xs font-semibold text-indigo-700">Mandatory status</span>
+              ) : null}
             </div>
           </article>
         ))}
@@ -216,6 +294,10 @@ export default function AdminCrmSettingsPage() {
   const [updatedAt, setUpdatedAt] = useState("");
   const [statuses, setStatuses] = useState([]);
   const [qualities, setQualities] = useState([]);
+  const [budgets, setBudgets] = useState([]);
+  const [clientTypes, setClientTypes] = useState([]);
+  const [shortNoteOptions, setShortNoteOptions] = useState([]);
+  const [lostReasonOptions, setLostReasonOptions] = useState([]);
 
   useEffect(() => {
     let ignore = false;
@@ -236,6 +318,14 @@ export default function AdminCrmSettingsPage() {
         if (!ignore) {
           setStatuses(normalizeOptions(config?.leadStatuses, "status"));
           setQualities(normalizeOptions(config?.leadQualities, "quality"));
+          setBudgets(normalizeOptions(config?.leadBudgets, "budget"));
+          setClientTypes(normalizeOptions(config?.clientTypes, "client_type"));
+          setShortNoteOptions(
+            normalizeOptions(config?.shortNoteOptions, "short_note", { requireDefault: false }),
+          );
+          setLostReasonOptions(
+            normalizeOptions(config?.lostReasonOptions, "lost_reason", { requireDefault: false }),
+          );
           setUpdatedAt(normalizeText(config?.updatedAt));
         }
       } catch {
@@ -257,7 +347,17 @@ export default function AdminCrmSettingsPage() {
 
   const hasDuplicateStatus = useMemo(() => listHasDuplicates(statuses), [statuses]);
   const hasDuplicateQuality = useMemo(() => listHasDuplicates(qualities), [qualities]);
-  const hasInvalidConfig = hasDuplicateStatus || hasDuplicateQuality;
+  const hasDuplicateBudget = useMemo(() => listHasDuplicates(budgets), [budgets]);
+  const hasDuplicateClientType = useMemo(() => listHasDuplicates(clientTypes), [clientTypes]);
+  const hasDuplicateShortNote = useMemo(() => listHasDuplicates(shortNoteOptions), [shortNoteOptions]);
+  const hasDuplicateLostReason = useMemo(() => listHasDuplicates(lostReasonOptions), [lostReasonOptions]);
+  const hasInvalidConfig =
+    hasDuplicateStatus ||
+    hasDuplicateQuality ||
+    hasDuplicateBudget ||
+    hasDuplicateClientType ||
+    hasDuplicateShortNote ||
+    hasDuplicateLostReason;
 
   async function saveConfig(event) {
     event.preventDefault();
@@ -277,6 +377,10 @@ export default function AdminCrmSettingsPage() {
         body: JSON.stringify({
           leadStatuses: withSortOrder(ensureOneDefault(statuses)),
           leadQualities: withSortOrder(ensureOneDefault(qualities)),
+          leadBudgets: withSortOrder(ensureOneDefault(budgets)),
+          clientTypes: withSortOrder(ensureOneDefault(clientTypes)),
+          shortNoteOptions: withSortOrder(shortNoteOptions),
+          lostReasonOptions: withSortOrder(lostReasonOptions),
         }),
       });
       const payload = await response.json().catch(() => ({}));
@@ -288,6 +392,14 @@ export default function AdminCrmSettingsPage() {
       const config = payload?.config || {};
       setStatuses(normalizeOptions(config?.leadStatuses, "status"));
       setQualities(normalizeOptions(config?.leadQualities, "quality"));
+      setBudgets(normalizeOptions(config?.leadBudgets, "budget"));
+      setClientTypes(normalizeOptions(config?.clientTypes, "client_type"));
+      setShortNoteOptions(
+        normalizeOptions(config?.shortNoteOptions, "short_note", { requireDefault: false }),
+      );
+      setLostReasonOptions(
+        normalizeOptions(config?.lostReasonOptions, "lost_reason", { requireDefault: false }),
+      );
       setUpdatedAt(normalizeText(config?.updatedAt));
       setMessage("CRM settings updated successfully.");
     } catch {
@@ -324,6 +436,7 @@ export default function AdminCrmSettingsPage() {
             onChange={(updater) => setStatuses((previous) => ensureOneDefault(updater(previous)))}
             addLabel="Add Status"
             fallbackPrefix="status"
+            lockedKeys={[LOCKED_STATUS_KEY]}
           />
 
           <ConfigListEditor
@@ -333,6 +446,44 @@ export default function AdminCrmSettingsPage() {
             onChange={(updater) => setQualities((previous) => ensureOneDefault(updater(previous)))}
             addLabel="Add Quality"
             fallbackPrefix="quality"
+          />
+
+          <ConfigListEditor
+            title="Client Budget"
+            description="Manage budget ranges for CRM lead tagging. Default should be Budget Not Specified."
+            items={budgets}
+            onChange={(updater) => setBudgets((previous) => ensureOneDefault(updater(previous)))}
+            addLabel="Add Budget Range"
+            fallbackPrefix="budget"
+          />
+
+          <ConfigListEditor
+            title="Client Type"
+            description="Manage client type options used in lead details. Keep Not Specified as default."
+            items={clientTypes}
+            onChange={(updater) => setClientTypes((previous) => ensureOneDefault(updater(previous)))}
+            addLabel="Add Client Type"
+            fallbackPrefix="client_type"
+          />
+
+          <ConfigListEditor
+            title="Short Note Options"
+            description="Common short notes shown to all sales users for quick tagging."
+            items={shortNoteOptions}
+            onChange={(updater) => setShortNoteOptions((previous) => updater(previous))}
+            addLabel="Add Short Note Option"
+            fallbackPrefix="short_note"
+            requireDefault={false}
+          />
+
+          <ConfigListEditor
+            title="Reason For Lost Options"
+            description="Manage reusable lost reasons shown when status is changed to Lost."
+            items={lostReasonOptions}
+            onChange={(updater) => setLostReasonOptions((previous) => updater(previous))}
+            addLabel="Add Lost Reason"
+            fallbackPrefix="lost_reason"
+            requireDefault={false}
           />
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -352,4 +503,3 @@ export default function AdminCrmSettingsPage() {
     </section>
   );
 }
-

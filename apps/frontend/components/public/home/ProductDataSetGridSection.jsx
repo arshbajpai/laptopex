@@ -8,6 +8,8 @@ import { CityInlineEditableText } from "@/components/public/city/inline/CityInli
 import InlineProductDataSetControls from "@/components/public/home/InlineProductDataSetControls";
 import FaIcon from "@/components/shared/FaIcon";
 
+const PRODUCT_GRID_REVALIDATE_SECONDS = 60;
+
 function formatPrice(value) {
   const amount = Number(value);
   if (!Number.isFinite(amount)) {
@@ -41,7 +43,9 @@ export default async function ProductDataSetGridSection({
     inlineEdit?.enabled && (resourceType === "home-page" ? true : Boolean(resourceId)),
   );
   const safeLimit = Number.isFinite(Number(limit)) ? Math.min(Math.max(Number(limit), 1), 20) : 8;
-  const response = await fetchFromApi(`/api/product-datasets/${dataSetSlug}?limit=${safeLimit}`);
+  const response = await fetchFromApi(`/api/product-datasets/${dataSetSlug}?limit=${safeLimit}`, {
+    next: { revalidate: PRODUCT_GRID_REVALIDATE_SECONDS },
+  });
   const dataSetProducts = Array.isArray(response?.products) ? response.products : [];
   const selectedIds = new Set(dataSetProducts.map((item) => String(item?._id || "")));
 
@@ -49,6 +53,9 @@ export default async function ProductDataSetGridSection({
   if (response && products.length < safeLimit) {
     const fallbackResponse = await fetchFromApi(
       `/api/products?limit=${Math.min(safeLimit * 3, 50)}&sort=newest&fields=card`,
+      {
+        next: { revalidate: PRODUCT_GRID_REVALIDATE_SECONDS },
+      },
     );
     const fallbackProducts = Array.isArray(fallbackResponse?.products)
       ? fallbackResponse.products

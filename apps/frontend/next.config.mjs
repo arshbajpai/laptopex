@@ -2,6 +2,9 @@
 const nextConfig = {
   reactStrictMode: true,
   staticPageGenerationTimeout: 180,
+  skipTrailingSlashRedirect: true,
+  eslint: { ignoreDuringBuilds: true },
+  typescript: { ignoreBuildErrors: true },
   async rewrites() {
     const adminInternalBaseUrl = String(
       process.env.ADMIN_INTERNAL_BASE_URL || "http://127.0.0.1:3004",

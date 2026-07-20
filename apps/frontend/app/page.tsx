@@ -489,10 +489,15 @@ export async function generateMetadata() {
 
 export default async function HomePage() {
   const resolved = await getHomePageForRender();
-  const homeSchemaGraph = await buildHomeSchemaGraph({
-    homePage: resolved?.page || {},
-    settings: resolved?.settings || {},
-  });
+  let homeSchemaGraph = null;
+  try {
+    homeSchemaGraph = await buildHomeSchemaGraph({
+      homePage: resolved?.page || {},
+      settings: resolved?.settings || {},
+    });
+  } catch {
+    homeSchemaGraph = null;
+  }
   const inlineEdit = ENABLE_PUBLIC_INLINE_EDIT
     ? {
         enabled: true,
@@ -504,11 +509,13 @@ export default async function HomePage() {
 
   return (
     <>
-      <script
-        id="laptopex-home-schema"
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(homeSchemaGraph) }}
-      />
+      {homeSchemaGraph ? (
+        <script
+          id="laptopex-home-schema"
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(homeSchemaGraph) }}
+        />
+      ) : null}
       <WebsiteHeader />
       <PublicAdminEditLink href="/admin/pages/home" label="Edit Home Page" />
       <StaticHomeContent homePage={resolved?.page} inlineEdit={inlineEdit} />

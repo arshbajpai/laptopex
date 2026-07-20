@@ -3,11 +3,16 @@ import mongoose from "mongoose";
 import connectToDatabase from "@/lib/mongodb";
 import SupportTicket from "@/models/SupportTicket";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
-import { canAccessSupportDesk } from "@/config/user-access";
+import { ROLE_IDS, canAccessSupportDesk, normalizeRoleId } from "@/config/user-access";
 import { uploadBufferToS3 } from "@/utils/s3Storage";
 import {
+  canSetTicketStatus,
+  canViewSupportInternalConversation,
   DEFAULT_SUPPORT_SETTINGS,
+  getAutoTicketStatusForAgentReply,
   getSupportSettings,
+  isClosedTicketStatus,
+  normalizeConversationType,
   normalizeEmail,
   normalizeStatus,
   normalizeText,
@@ -19,6 +24,32 @@ import { sendSupportAgentReplyClientEmail } from "@/utils/supportTicketEmail";
 
 const SUPPORT_UPLOAD_FOLDER = "support/replies";
 
+function resolveAdminBaseRole(admin) {
+  return normalizeRoleId(admin?.role || admin?.roleId || admin?.accessRoleId);
+}
+
+function canViewAllSupportTickets(admin) {
+  const role = resolveAdminBaseRole(admin);
+  return (
+    admin?.isSuperAdmin ||
+    role === ROLE_IDS.superAdmin ||
+    role === ROLE_IDS.legacyAdmin ||
+    role === ROLE_IDS.manager
+  );
+}
+
+function isTicketVisibleToAdmin(ticketDoc, admin) {
+  if (canViewAllSupportTickets(admin)) {
+    return true;
+  }
+  const adminId = normalizeText(admin?.id);
+  const assignedUserId =
+    ticketDoc?.assignedUserId?._id?.toString?.() ||
+    ticketDoc?.assignedUserId?.toString?.() ||
+    normalizeText(ticketDoc?.assignedUserId);
+  return Boolean(adminId && assignedUserId && adminId === assignedUserId);
+}
+
 function normalizeFileExtension(fileName = "") {
   const lower = String(fileName || "").toLowerCase();
   const idx = lower.lastIndexOf(".");
@@ -26,6 +57,44 @@ function normalizeFileExtension(fileName = "") {
     return "";
   }
   return lower.slice(idx);
+}
+
+function parseDateTime(value) {
+  const text = normalizeText(value);
+  if (!text) {
+    return null;
+  }
+  const parsed = new Date(text);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return parsed;
+}
+
+function applyTicketStatusDates(ticket, previousStatus, nextStatus) {
+  const normalizedNextStatus = normalizeStatus(nextStatus, "");
+  if (!normalizedNextStatus) {
+    return;
+  }
+
+  const now = new Date();
+  const currentStatus = normalizeStatus(previousStatus);
+
+  if (normalizedNextStatus === "resolved") {
+    if (currentStatus !== "resolved" || !ticket.resolvedAt) {
+      ticket.resolvedAt = now;
+    }
+  } else {
+    ticket.resolvedAt = null;
+  }
+
+  if (normalizedNextStatus === "closed") {
+    if (currentStatus !== "closed" || !ticket.closedAt) {
+      ticket.closedAt = now;
+    }
+  } else {
+    ticket.closedAt = null;
+  }
 }
 
 async function uploadAttachments(files, supportSettings) {
@@ -107,13 +176,25 @@ export async function POST(request, { params }) {
     const supportSettings = await getSupportSettings();
     const formData = await request.formData();
     const message = sanitizeMessage(formData.get("message"), 5000);
+    const conversationType = normalizeConversationType(formData.get("conversationType"), "client");
+    const nextFollowUpAtInput = normalizeText(formData.get("nextFollowUpAt"));
+    const nextFollowUpMode = normalizeText(formData.get("nextFollowUpMode")).toLowerCase().slice(0, 40);
+    const nextFollowUpAction = sanitizeMessage(formData.get("nextFollowUpAction"), 500);
     const files = formData.getAll("attachments");
     const nextStatus = normalizeStatus(formData.get("status"), "");
     const attachments = await uploadAttachments(files, supportSettings);
+    const nextFollowUpAt = parseDateTime(nextFollowUpAtInput);
 
     if (!message) {
       return NextResponse.json(
         { success: false, message: "Reply message is required." },
+        { status: 400 },
+      );
+    }
+
+    if (nextFollowUpAtInput && !nextFollowUpAt) {
+      return NextResponse.json(
+        { success: false, message: "Invalid follow-up date and time." },
         { status: 400 },
       );
     }
@@ -126,53 +207,98 @@ export async function POST(request, { params }) {
         { status: 404 },
       );
     }
+    if (!isTicketVisibleToAdmin(ticket, auth?.admin)) {
+      return NextResponse.json({ success: false, message: "Forbidden." }, { status: 403 });
+    }
+    const canViewInternalConversation = canViewSupportInternalConversation(ticket, auth?.admin);
+    const currentStatus = normalizeStatus(ticket.status);
+
+    if (isClosedTicketStatus(currentStatus) && conversationType === "client") {
+      return NextResponse.json(
+        { success: false, message: "This ticket is closed and cannot be reopened." },
+        { status: 400 },
+      );
+    }
+
+    if (nextStatus && !canSetTicketStatus(currentStatus, nextStatus)) {
+      return NextResponse.json(
+        { success: false, message: "Invalid ticket status transition." },
+        { status: 400 },
+      );
+    }
+
+    let effectiveStatus = currentStatus;
+    if (nextStatus) {
+      effectiveStatus = nextStatus;
+    } else if (conversationType === "client") {
+      effectiveStatus = getAutoTicketStatusForAgentReply(currentStatus);
+    }
 
     ticket.replies.push({
+      conversationType,
       authorType: "agent",
       authorId: toObjectId(auth.admin?.id),
       authorName: normalizeText(auth.admin?.name),
       authorEmail: normalizeEmail(auth.admin?.email),
       message,
+      ticketStatus: effectiveStatus,
+      nextFollowUpAt: conversationType === "internal" ? nextFollowUpAt : null,
+      nextFollowUpMode: conversationType === "internal" ? nextFollowUpMode : "",
+      nextFollowUpAction: conversationType === "internal" ? nextFollowUpAction : "",
       attachments,
       source: "admin",
     });
 
-    if (nextStatus) {
-      ticket.status = nextStatus;
-      if (nextStatus === "resolved") {
-        ticket.resolvedAt = new Date();
-      }
-      if (nextStatus === "closed") {
-        ticket.closedAt = new Date();
-      }
-      if (nextStatus !== "resolved") {
-        ticket.resolvedAt = null;
-      }
-      if (nextStatus !== "closed") {
-        ticket.closedAt = null;
-      }
-    } else if (ticket.status === "new" || ticket.status === "open") {
-      ticket.status = "pending_customer";
-    }
+    const previousStatus = normalizeStatus(ticket.status);
+    ticket.status = effectiveStatus;
+    applyTicketStatusDates(ticket, previousStatus, effectiveStatus);
 
     const now = new Date();
     ticket.lastReplyAt = now;
     ticket.lastAgentReplyAt = now;
-    ticket.unreadForCustomer = true;
+    if (conversationType === "client") {
+      ticket.unreadForCustomer = true;
+    }
     ticket.unreadForAgent = false;
 
     await ticket.save();
 
-    try {
-      await sendSupportAgentReplyClientEmail(ticket.toObject(), message);
-    } catch {
-      // Do not block admin reply flow on email failures.
+    let emailDelivery = { attempted: false, sent: false, skipped: true, reason: "" };
+    if (conversationType === "client") {
+      try {
+        const emailResult = await sendSupportAgentReplyClientEmail(ticket.toObject(), message);
+        emailDelivery = {
+          attempted: true,
+          sent: Boolean(emailResult?.sent),
+          skipped: Boolean(emailResult?.skipped),
+          reason: normalizeText(emailResult?.reason),
+        };
+      } catch (emailError) {
+        emailDelivery = {
+          attempted: true,
+          sent: false,
+          skipped: false,
+          reason: normalizeText(emailError?.message) || "Email delivery failed.",
+        };
+      }
     }
+
+    const serializedTicket = serializeSupportTicket(ticket.toObject(), {
+      includeInternal: true,
+      canViewInternalConversation,
+    });
 
     return NextResponse.json({
       success: true,
-      message: "Reply added successfully.",
-      ticket: serializeSupportTicket(ticket.toObject(), { includeInternal: true }),
+      message:
+        conversationType === "internal"
+          ? "Internal conversation added successfully."
+          : emailDelivery.attempted && !emailDelivery.sent && !emailDelivery.skipped
+            ? "Reply added successfully, but email delivery failed."
+            : "Reply added successfully.",
+      emailDelivery,
+      ticket: serializedTicket,
+      permissions: serializedTicket.permissions,
     });
   } catch (error) {
     const message = normalizeText(error?.message);

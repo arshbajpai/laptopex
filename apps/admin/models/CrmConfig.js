@@ -15,6 +15,10 @@ const crmConfigSchema = new mongoose.Schema(
   {
     leadStatuses: { type: [crmOptionSchema], default: [] },
     leadQualities: { type: [crmOptionSchema], default: [] },
+    leadBudgets: { type: [crmOptionSchema], default: [] },
+    clientTypes: { type: [crmOptionSchema], default: [] },
+    shortNoteOptions: { type: [crmOptionSchema], default: [] },
+    lostReasonOptions: { type: [crmOptionSchema], default: [] },
     updatedByUserId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   },
   {

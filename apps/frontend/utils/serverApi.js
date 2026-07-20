@@ -174,10 +174,17 @@ export async function fetchFromApi(path, options = {}) {
   const baseUrl = getApiBaseUrl();
   const requestUrl = `${baseUrl}${endpoint}`;
   const method = String(options?.method || "GET").toUpperCase();
-  const requestOptions = {
-    ...options,
-    cache: options?.cache || (method === "GET" ? "force-cache" : "no-store"),
-  };
+  const requestOptions = { ...options };
+  const hasExplicitRevalidate =
+    typeof options?.next?.revalidate === "number" ||
+    options?.next?.revalidate === false;
+  if (!Object.prototype.hasOwnProperty.call(requestOptions, "cache")) {
+    if (method !== "GET") {
+      requestOptions.cache = "no-store";
+    } else if (!hasExplicitRevalidate) {
+      requestOptions.cache = "force-cache";
+    }
+  }
 
   try {
     const response = await fetch(requestUrl, requestOptions);

@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
+import { consumeRateLimit } from "./utils/rateLimit";
+import { getRequestIp } from "./utils/requestIp";
 
 const MIDDLEWARE_REDIRECT_CACHE_TTL_MS = 20 * 1000;
+const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const SECURITY_CSP = "base-uri 'self'; frame-ancestors 'self'; object-src 'none'";
+const REDIRECT_LOOKUP_EXTENSION_ALLOWLIST = new Set(["html", "pdf"]);
 
 function getAdminPublicBaseUrl() {
   const configured = String(process.env.ADMIN_PUBLIC_BASE_URL || "").trim().replace(/\/+$/, "");
@@ -9,6 +14,7 @@ function getAdminPublicBaseUrl() {
 
 function rewriteToGonePage(request) {
   const goneUrl = new URL("/410", request.url);
+  goneUrl.searchParams.set("gonePath", request.nextUrl.pathname);
   return NextResponse.rewrite(goneUrl);
 }
 
@@ -17,6 +23,221 @@ function redirectToAdminApp(request) {
   const targetUrl = new URL(strippedPath, getAdminPublicBaseUrl());
   targetUrl.search = request.nextUrl.search;
   return NextResponse.redirect(targetUrl, 301);
+}
+
+function normalizeOriginValue(value) {
+  const text = String(value || "").trim();
+  if (!text) {
+    return "";
+  }
+
+  try {
+    const parsed = new URL(text);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return "";
+    }
+    return parsed.origin;
+  } catch {
+    return "";
+  }
+}
+
+function addHostOriginCandidates(set, hostValue) {
+  const host = String(hostValue || "")
+    .trim()
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+  if (!host) {
+    return;
+  }
+  set.add(`https://${host}`);
+  set.add(`http://${host}`);
+}
+
+function getTrustedOrigins(request) {
+  const trusted = new Set();
+  const directOrigins = [
+    request.nextUrl.origin,
+    process.env.NEXT_PUBLIC_SITE_URL,
+    process.env.SITE_URL,
+    process.env.APP_URL,
+    process.env.ADMIN_PUBLIC_BASE_URL,
+  ];
+
+  for (const origin of directOrigins) {
+    const normalized = normalizeOriginValue(origin);
+    if (normalized) {
+      trusted.add(normalized);
+    }
+  }
+
+  const envTrustedOrigins = String(process.env.TRUSTED_ORIGINS || "")
+    .split(",")
+    .map((item) => normalizeOriginValue(item))
+    .filter(Boolean);
+  for (const origin of envTrustedOrigins) {
+    trusted.add(origin);
+  }
+
+  addHostOriginCandidates(trusted, request.headers.get("host"));
+  addHostOriginCandidates(trusted, request.headers.get("x-forwarded-host"));
+
+  return trusted;
+}
+
+function isCrossSiteApiWriteRequest(request) {
+  const method = String(request.method || "").toUpperCase();
+  if (!WRITE_METHODS.has(method)) {
+    return false;
+  }
+
+  const pathname = request.nextUrl.pathname || "";
+  if (!pathname.startsWith("/api/")) {
+    return false;
+  }
+
+  const origin = normalizeOriginValue(request.headers.get("origin"));
+  if (!origin) {
+    return false;
+  }
+
+  const trustedOrigins = getTrustedOrigins(request);
+  return !trustedOrigins.has(origin);
+}
+
+function getApiRateLimitPolicy(pathname, method) {
+  if (!pathname.startsWith("/api/")) {
+    return null;
+  }
+
+  if (pathname.startsWith("/api/auth/") && WRITE_METHODS.has(method)) {
+    return { key: "api-auth", limit: 50, windowMs: 60_000 };
+  }
+
+  if (
+    WRITE_METHODS.has(method) &&
+    (pathname.startsWith("/api/contact") ||
+      pathname.startsWith("/api/orders") ||
+      pathname.startsWith("/api/reviews") ||
+      pathname.startsWith("/api/support/") ||
+      pathname.startsWith("/api/account/support-tickets") ||
+      /^\/api\/blogs\/[^/]+\/comments(?:\/)?$/i.test(pathname))
+  ) {
+    return { key: "api-lead-submit", limit: 30, windowMs: 60_000 };
+  }
+
+  if (
+    pathname.startsWith("/api/visitor/track") ||
+    pathname.startsWith("/api/track") ||
+    pathname.startsWith("/api/whatsapp-click") ||
+    pathname.startsWith("/api/seo/404-log")
+  ) {
+    return { key: "api-telemetry", limit: 600, windowMs: 60_000 };
+  }
+
+  if (pathname.startsWith("/api/payments/phonepe/callback") && WRITE_METHODS.has(method)) {
+    return { key: "api-phonepe-callback", limit: 120, windowMs: 60_000 };
+  }
+
+  if (pathname.startsWith("/api/payments/phonepe/verify") && WRITE_METHODS.has(method)) {
+    return { key: "api-phonepe-verify", limit: 40, windowMs: 60_000 };
+  }
+
+  if (!WRITE_METHODS.has(method)) {
+    return null;
+  }
+
+  return { key: "api-write", limit: 120, windowMs: 60_000 };
+}
+
+function applyApiGuards(request) {
+  const pathname = request.nextUrl.pathname || "";
+  const method = String(request.method || "").toUpperCase();
+
+  if (!pathname.startsWith("/api/")) {
+    return null;
+  }
+
+  if (isCrossSiteApiWriteRequest(request)) {
+    return NextResponse.json(
+      {
+        success: false,
+        message: "Request origin is not allowed.",
+      },
+      { status: 403 },
+    );
+  }
+
+  const policy = getApiRateLimitPolicy(pathname, method);
+  if (!policy) {
+    return null;
+  }
+
+  const ip = getRequestIp(request);
+  const fallbackIdentity = String(request.headers.get("user-agent") || "unknown")
+    .trim()
+    .slice(0, 120);
+  const identity = ip !== "unknown" ? ip : fallbackIdentity || "unknown";
+
+  const limiter = consumeRateLimit({
+    key: `${policy.key}:${method}:${identity}`,
+    limit: policy.limit,
+    windowMs: policy.windowMs,
+  });
+
+  if (limiter.allowed) {
+    return null;
+  }
+
+  return NextResponse.json(
+    {
+      success: false,
+      message: "Too many requests. Please slow down and try again shortly.",
+    },
+    {
+      status: 429,
+      headers: {
+        "Retry-After": String(limiter.retryAfterSeconds),
+      },
+    },
+  );
+}
+
+function isSecureRequest(request) {
+  const forwardedProto = String(request.headers.get("x-forwarded-proto") || "")
+    .trim()
+    .toLowerCase();
+  if (forwardedProto === "https") {
+    return true;
+  }
+  return request.nextUrl.protocol === "https:";
+}
+
+function withSecurityHeaders(request, response) {
+  if (!response) {
+    return response;
+  }
+
+  response.headers.set("Content-Security-Policy", SECURITY_CSP);
+  response.headers.set("X-Frame-Options", "SAMEORIGIN");
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  response.headers.set("X-Permitted-Cross-Domain-Policies", "none");
+  response.headers.set(
+    "Permissions-Policy",
+    "camera=(), microphone=(), usb=(), interest-cohort=()",
+  );
+  response.headers.set("Origin-Agent-Cluster", "?1");
+
+  if (isSecureRequest(request)) {
+    response.headers.set(
+      "Strict-Transport-Security",
+      "max-age=31536000; includeSubDomains; preload",
+    );
+  }
+
+  return response;
 }
 
 function shouldSkipSeoRedirectLookup(request) {
@@ -37,8 +258,12 @@ function shouldSkipSeoRedirectLookup(request) {
     return true;
   }
 
-  if (/\.[a-zA-Z0-9]+$/.test(pathname)) {
-    return true;
+  const extensionMatch = pathname.match(/\.([a-zA-Z0-9]+)$/);
+  if (extensionMatch) {
+    const extension = extensionMatch[1].toLowerCase();
+    if (!REDIRECT_LOOKUP_EXTENSION_ALLOWLIST.has(extension)) {
+      return true;
+    }
   }
 
   const method = request.method?.toUpperCase();
@@ -93,6 +318,23 @@ function normalizeLookupPathname(pathname) {
   }
 
   return normalized;
+}
+
+function getTrailingSlashCanonicalPath(pathname) {
+  if (typeof pathname !== "string" || pathname.length <= 1 || pathname.endsWith("/")) {
+    return null;
+  }
+
+  const normalized = normalizeLookupPathname(pathname);
+  if (!normalized || normalized === "/") {
+    return null;
+  }
+
+  if (/\.[a-zA-Z0-9]+$/.test(normalized)) {
+    return null;
+  }
+
+  return `${normalized}/`;
 }
 
 function getSeoResolveLookupUrl(request) {
@@ -162,17 +404,22 @@ async function lookupSeoRedirect(request) {
 export async function middleware(request) {
   const { pathname } = request.nextUrl;
 
+  const guardResponse = applyApiGuards(request);
+  if (guardResponse) {
+    return withSecurityHeaders(request, guardResponse);
+  }
+
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
-    return redirectToAdminApp(request);
+    return withSecurityHeaders(request, redirectToAdminApp(request));
   }
 
   if (shouldSkipSeoRedirectLookup(request)) {
-    return NextResponse.next();
+    return withSecurityHeaders(request, NextResponse.next());
   }
 
   const redirectMatch = await lookupSeoRedirect(request);
   if (redirectMatch?.redirectType === 410) {
-    return rewriteToGonePage(request);
+    return withSecurityHeaders(request, rewriteToGonePage(request));
   }
 
   if (
@@ -185,12 +432,23 @@ export async function middleware(request) {
     if (!targetUrl.search && request.nextUrl.search) {
       targetUrl.search = request.nextUrl.search;
     }
-    return NextResponse.redirect(targetUrl, redirectMatch.redirectType);
+    return withSecurityHeaders(
+      request,
+      NextResponse.redirect(targetUrl, redirectMatch.redirectType),
+    );
   }
 
-  return NextResponse.next();
+  // Enforce canonical trailing-slash URLs with permanent redirects.
+  const canonicalPath = getTrailingSlashCanonicalPath(pathname);
+  if (canonicalPath) {
+    const targetUrl = new URL(request.url);
+    targetUrl.pathname = canonicalPath;
+    return withSecurityHeaders(request, NextResponse.redirect(targetUrl, 301));
+  }
+
+  return withSecurityHeaders(request, NextResponse.next());
 }
 
 export const config = {
-  matcher: ["/((?!api|_next|favicon.ico|.*\\..*).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };

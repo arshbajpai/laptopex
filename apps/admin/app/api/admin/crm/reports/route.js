@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import CrmLead from "@/models/CrmLead";
-import VisitorSession from "@/models/VisitorSession";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { canAccessCrm } from "@/config/user-access";
 import {
@@ -9,7 +8,6 @@ import {
   normalizeDateRangeFromParams,
   normalizeText,
   toEndOfDay,
-  toStartOfDay,
 } from "@/utils/adminCrm";
 
 function toPercent(value, total) {
@@ -62,72 +60,76 @@ export async function GET(request) {
     const toDate = explicitRange?.to || toEndOfDay(new Date());
 
     const leadDateMatch = { createdAt: { $gte: fromDate, $lte: toDate } };
-    const visitorDateMatch = { firstSeenAt: { $gte: fromDate, $lte: toDate } };
 
-    const [
-      campaignVisitorRows,
-      campaignLeadRows,
-      locationVisitorRows,
-      locationLeadRows,
-      salesRows,
-      sourceRows,
-      dailyRows,
-    ] = await Promise.all([
-      VisitorSession.aggregate([
-        { $match: visitorDateMatch },
-        { $group: { _id: "$attribution.utmCampaign", visitors: { $sum: 1 } } },
-      ]),
+    const [salesRows, sourceRows] = await Promise.all([
       CrmLead.aggregate([
         { $match: leadDateMatch },
         {
-          $group: {
-            _id: "$attribution.utmCampaign",
-            leads: { $sum: 1 },
-            conversions: {
-              $sum: {
-                $cond: [
-                  {
+          $addFields: {
+            normalizedSource: { $toLower: { $ifNull: ["$source", ""] } },
+            normalizedLeadStatus: { $toLower: { $ifNull: ["$leadStatus", ""] } },
+            normalizedConversionType: {
+              $toLower: { $ifNull: ["$conversion.conversionType", ""] },
+            },
+            sourceRefOrderId: {
+              $cond: [
+                {
+                  $regexMatch: {
+                    input: { $ifNull: ["$sourceRefId", ""] },
+                    regex: /^[a-fA-F0-9]{24}$/,
+                  },
+                },
+                { $toObjectId: "$sourceRefId" },
+                null,
+              ],
+            },
+          },
+        },
+        {
+          $lookup: {
+            from: "orders",
+            let: {
+              conversionOrderId: "$conversion.orderId",
+              sourceOrderId: "$sourceRefOrderId",
+            },
+            pipeline: [
+              {
+                $match: {
+                  $expr: {
                     $or: [
-                      { $eq: ["$leadStatus", "converted"] },
-                      { $eq: ["$conversion.isConverted", true] },
+                      { $eq: ["$_id", "$$conversionOrderId"] },
+                      { $eq: ["$_id", "$$sourceOrderId"] },
                     ],
                   },
-                  1,
-                  0,
-                ],
+                },
               },
-            },
+              { $project: { _id: 1, orderStatus: 1 } },
+              { $limit: 1 },
+            ],
+            as: "linkedOrderDocs",
           },
         },
-      ]),
-      VisitorSession.aggregate([
-        { $match: visitorDateMatch },
-        { $group: { _id: "$location.city", visitors: { $sum: 1 } } },
-        { $sort: { visitors: -1 } },
-      ]),
-      CrmLead.aggregate([
-        { $match: leadDateMatch },
         {
-          $group: {
-            _id: "$location.city",
-            leads: { $sum: 1 },
-            orders: {
-              $sum: {
-                $cond: [
-                  {
-                    $or: [{ $eq: ["$source", "order"] }, { $eq: ["$conversion.isConverted", true] }],
-                  },
-                  1,
-                  0,
-                ],
+          $addFields: {
+            linkedOrderStatus: {
+              $toLower: {
+                $ifNull: [{ $first: "$linkedOrderDocs.orderStatus" }, ""],
               },
+            },
+            isOrderRelatedLead: {
+              $or: [
+                { $eq: ["$normalizedSource", "order"] },
+                { $eq: ["$normalizedConversionType", "order"] },
+              ],
+            },
+            isSalesQualifiedStatus: {
+              $or: [
+                { $eq: ["$normalizedLeadStatus", "sales_qualified"] },
+                { $eq: ["$normalizedLeadStatus", "converted"] },
+              ],
             },
           },
         },
-        { $sort: { leads: -1 } },
-      ]),
-      CrmLead.aggregate([
-        { $match: leadDateMatch },
         {
           $group: {
             _id: "$assignedUserName",
@@ -137,12 +139,13 @@ export async function GET(request) {
                 $cond: [
                   {
                     $in: [
-                      "$leadStatus",
+                      "$normalizedLeadStatus",
                       [
                         "contacted",
                         "interested",
                         "follow_up",
                         "negotiation",
+                        "sales_qualified",
                         "converted",
                         "not_interested",
                         "lost",
@@ -154,13 +157,25 @@ export async function GET(request) {
                 ],
               },
             },
-            leadsConverted: {
+            salesQualified: {
               $sum: {
                 $cond: [
                   {
                     $or: [
-                      { $eq: ["$leadStatus", "converted"] },
-                      { $eq: ["$conversion.isConverted", true] },
+                      {
+                        $and: [
+                          { $eq: ["$isOrderRelatedLead", true] },
+                          { $ne: ["$linkedOrderStatus", ""] },
+                          { $ne: ["$linkedOrderStatus", "pending"] },
+                          { $ne: ["$linkedOrderStatus", "cancelled"] },
+                        ],
+                      },
+                      {
+                        $and: [
+                          { $eq: ["$isOrderRelatedLead", false] },
+                          { $eq: ["$isSalesQualifiedStatus", true] },
+                        ],
+                      },
                     ],
                   },
                   1,
@@ -177,106 +192,18 @@ export async function GET(request) {
         { $group: { _id: "$source", count: { $sum: 1 } } },
         { $sort: { count: -1 } },
       ]),
-      CrmLead.aggregate([
-        { $match: leadDateMatch },
-        {
-          $group: {
-            _id: {
-              $dateToString: {
-                format: "%Y-%m-%d",
-                date: "$createdAt",
-                timezone: "Asia/Kolkata",
-              },
-            },
-            leads: { $sum: 1 },
-            conversions: {
-              $sum: {
-                $cond: [
-                  {
-                    $or: [
-                      { $eq: ["$leadStatus", "converted"] },
-                      { $eq: ["$conversion.isConverted", true] },
-                    ],
-                  },
-                  1,
-                  0,
-                ],
-              },
-            },
-          },
-        },
-        { $sort: { _id: 1 } },
-      ]),
     ]);
-
-    const campaignVisitorMap = new Map();
-    campaignVisitorRows.forEach((item) => {
-      const key = normalizeText(item?._id).toLowerCase();
-      if (key) {
-        campaignVisitorMap.set(key, Number(item?.visitors) || 0);
-      }
-    });
-
-    const campaignPerformance = campaignLeadRows
-      .map((item) => {
-        const campaign = normalizeText(item?._id);
-        if (!campaign) {
-          return null;
-        }
-        const visitors = campaignVisitorMap.get(campaign.toLowerCase()) || 0;
-        const leads = Number(item?.leads) || 0;
-        const conversions = Number(item?.conversions) || 0;
-        return {
-          campaign,
-          visitors,
-          leads,
-          conversions,
-          conversionRate: toPercent(conversions, leads || 1),
-        };
-      })
-      .filter(Boolean)
-      .sort((a, b) => b.leads - a.leads)
-      .slice(0, 20);
-
-    const locationVisitorMap = new Map();
-    locationVisitorRows.forEach((item) => {
-      const key = normalizeText(item?._id).toLowerCase();
-      if (key) {
-        locationVisitorMap.set(key, Number(item?.visitors) || 0);
-      }
-    });
-
-    const locationPerformance = locationLeadRows
-      .map((item) => {
-        const city = normalizeText(item?._id);
-        if (!city) {
-          return null;
-        }
-        const visitors = locationVisitorMap.get(city.toLowerCase()) || 0;
-        const leads = Number(item?.leads) || 0;
-        const orders = Number(item?.orders) || 0;
-        return {
-          city,
-          visitors,
-          leads,
-          orders,
-          conversionRate: toPercent(orders, leads || 1),
-        };
-      })
-      .filter(Boolean)
-      .sort((a, b) => b.leads - a.leads)
-      .slice(0, 20);
 
     const salesPerformance = salesRows.map((item) => {
       const leadsAssigned = Number(item?.leadsAssigned) || 0;
       const leadsContacted = Number(item?.leadsContacted) || 0;
-      const leadsConverted = Number(item?.leadsConverted) || 0;
+      const salesQualified = Number(item?.salesQualified) || 0;
       return {
         salesPerson: normalizeText(item?._id) || "Unassigned",
         leadsAssigned,
         leadsContacted,
-        leadsConverted,
-        conversionRate: toPercent(leadsConverted, leadsAssigned || 1),
+        salesQualified,
+        conversionRate: toPercent(salesQualified, leadsAssigned || 1),
       };
     });
 
@@ -287,31 +214,6 @@ export async function GET(request) {
       percentage: toPercent(Number(item?.count) || 0, totalLeads || 1),
     }));
 
-    const start = toStartOfDay(fromDate);
-    const end = toStartOfDay(toDate);
-    const dayMap = new Map(
-      dailyRows.map((item) => [
-        normalizeText(item?._id),
-        {
-          leads: Number(item?.leads) || 0,
-          conversions: Number(item?.conversions) || 0,
-        },
-      ]),
-    );
-
-    const timeline = [];
-    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-        d.getDate(),
-      ).padStart(2, "0")}`;
-      const row = dayMap.get(key) || { leads: 0, conversions: 0 };
-      timeline.push({
-        date: key,
-        leads: row.leads,
-        conversions: row.conversions,
-      });
-    }
-
     return NextResponse.json(
       {
         success: true,
@@ -319,11 +221,8 @@ export async function GET(request) {
           from: fromDate.toISOString(),
           to: toDate.toISOString(),
         },
-        campaignPerformance,
-        locationPerformance,
         salesPerformance,
         leadSourceDistribution,
-        timeline,
       },
       { status: 200 },
     );

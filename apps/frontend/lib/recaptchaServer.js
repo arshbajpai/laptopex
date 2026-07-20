@@ -1,14 +1,18 @@
 import { NextResponse } from "next/server";
+import connectToDatabase from "@/lib/mongodb";
+import SeoSettings from "@/models/SeoSettings";
 import { getRequestIp } from "@/utils/requestIp";
 
 const RECAPTCHA_VERIFY_URL = "https://www.google.com/recaptcha/api/siteverify";
 const DEFAULT_MIN_SCORE = 0.3;
+const STORED_SECRET_CACHE_MS = 60_000;
+let storedSecretCache = { value: "", loadedAt: 0 };
 
 function normalizeText(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function resolveRecaptchaSecret() {
+function resolveEnvRecaptchaSecret() {
   const candidates = [
     process.env.RECAPTCHA_SECRET_KEY,
     process.env.GOOGLE_RECAPTCHA_SECRET_KEY,
@@ -23,6 +27,54 @@ function resolveRecaptchaSecret() {
   }
 
   return "";
+}
+
+async function resolveStoredRecaptchaSecret() {
+  const now = Date.now();
+  if (now - storedSecretCache.loadedAt < STORED_SECRET_CACHE_MS) {
+    return storedSecretCache.value;
+  }
+
+  try {
+    await connectToDatabase();
+    const settings = await SeoSettings.findOne({})
+      .sort({ updatedAt: -1 })
+      .select("+recaptchaSecretKey")
+      .lean();
+    storedSecretCache = {
+      value: normalizeText(settings?.recaptchaSecretKey),
+      loadedAt: now,
+    };
+  } catch {
+    storedSecretCache = { value: "", loadedAt: now };
+  }
+
+  return storedSecretCache.value;
+}
+
+async function resolveRecaptchaSecret() {
+  return resolveEnvRecaptchaSecret() || (await resolveStoredRecaptchaSecret());
+}
+
+function isTruthy(value) {
+  const normalized = normalizeText(value).toLowerCase();
+  return normalized === "1" || normalized === "true" || normalized === "yes" || normalized === "on";
+}
+
+function isFalsy(value) {
+  const normalized = normalizeText(value).toLowerCase();
+  return normalized === "0" || normalized === "false" || normalized === "no" || normalized === "off";
+}
+
+function isRecaptchaBypassAllowed() {
+  const explicit = process.env.RECAPTCHA_ALLOW_BYPASS;
+  if (isTruthy(explicit)) {
+    return true;
+  }
+  if (isFalsy(explicit)) {
+    return false;
+  }
+  return process.env.NODE_ENV !== "production";
 }
 
 function parseMinScore(value) {
@@ -44,8 +96,8 @@ function buildCaptchaErrorResponse(message, status = 400) {
   );
 }
 
-export function isRecaptchaEnforced() {
-  return Boolean(resolveRecaptchaSecret());
+export async function isRecaptchaEnforced() {
+  return Boolean(await resolveRecaptchaSecret()) || !isRecaptchaBypassAllowed();
 }
 
 export async function verifyRecaptchaToken({
@@ -54,8 +106,14 @@ export async function verifyRecaptchaToken({
   action = "",
   minScore = process.env.RECAPTCHA_MIN_SCORE,
 }) {
-  const secret = resolveRecaptchaSecret();
+  const secret = await resolveRecaptchaSecret();
   if (!secret) {
+    if (!isRecaptchaBypassAllowed()) {
+      return buildCaptchaErrorResponse(
+        "Captcha is unavailable due to server configuration. Please try again later.",
+        503,
+      );
+    }
     return null;
   }
 
@@ -92,6 +150,11 @@ export async function verifyRecaptchaToken({
 
     const data = await response.json().catch(() => ({}));
     if (!data?.success) {
+      console.warn("[recaptcha] verification failed", {
+        action,
+        errors: Array.isArray(data?.["error-codes"]) ? data["error-codes"] : [],
+        hostname: data?.hostname || "",
+      });
       return buildCaptchaErrorResponse("Captcha verification failed. Please try again.");
     }
 

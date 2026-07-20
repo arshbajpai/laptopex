@@ -42,7 +42,7 @@ export function PublicAdminEditProvider({ children }) {
 
     async function resolveAdminAccess() {
       try {
-        const response = await fetch("/api/admin/profile", {
+        const response = await fetch("/api/public-admin/profile", {
           method: "GET",
           cache: "no-store",
         });

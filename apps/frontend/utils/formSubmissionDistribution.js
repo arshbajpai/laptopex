@@ -3,6 +3,12 @@ import User from "@/models/User";
 import LeadAssignment from "@/models/LeadAssignment";
 import FormSubmissionDistributionConfig from "@/models/FormSubmissionDistributionConfig";
 import { FORM_SUBMISSION_DISTRIBUTION_ASSIGNABLE_ROLE_IDS } from "@/config/user-access";
+import {
+  ensureRfidOwnership,
+  getRfidOwnership,
+  normalizeRfid as normalizeOwnershipRfid,
+} from "@/utils/rfidOwnership";
+import { enforceRfidOwnerAcrossLeads } from "@/utils/rfidOwnershipCleanup";
 
 export const FORM_DISTRIBUTION_METHOD = "weighted_round_robin";
 
@@ -169,14 +175,7 @@ function pickDefaultAssignee(configDoc, assignableUsers) {
 }
 
 function normalizeRfid(value) {
-  const text = normalizeText(value).toUpperCase();
-  if (!text) {
-    return "";
-  }
-  if (!/^LAPX-[A-Z0-9]{6,32}$/.test(text)) {
-    return "";
-  }
-  return text;
+  return normalizeOwnershipRfid(value);
 }
 
 export async function getCurrentFormDistributionConfig() {
@@ -221,13 +220,16 @@ export async function getCurrentFormDistributionConfig() {
   };
 }
 
-export async function assignNextFormLead({
-  rfid = "",
-  pageUrl = "",
-  timestamp = "",
-  source = "contact-page",
-  metadata = {},
-} = {}) {
+function toAssigneePayload(value = {}) {
+  return {
+    userId: normalizeText(value?.userId || value?.assignedUserId),
+    name: normalizeText(value?.name || value?.assignedUserName),
+    email: normalizeEmail(value?.email || value?.assignedUserEmail),
+    phone: normalizePhone(value?.phone || value?.assignedUserPhone),
+  };
+}
+
+export async function resolveNextFormAssignee({ incrementPointer = true } = {}) {
   const [baseConfig, assignableUsers] = await Promise.all([
     getCurrentFormDistributionConfig(),
     getAssignableFormUsers(),
@@ -261,13 +263,15 @@ export async function assignNextFormLead({
   let fallback = true;
 
   if (baseConfig?.enabled !== false && queue.length > 0 && participants.length > 0) {
-    const previousConfig = await FormSubmissionDistributionConfig.findOneAndUpdate(
-      baseConfig?._id ? { _id: baseConfig._id } : {},
-      { $inc: { pointer: 1 } },
-      { returnDocument: "before" },
-    ).lean();
+    if (incrementPointer) {
+      const previousConfig = await FormSubmissionDistributionConfig.findOneAndUpdate(
+        baseConfig?._id ? { _id: baseConfig._id } : {},
+        { $inc: { pointer: 1 } },
+        { returnDocument: "before" },
+      ).lean();
+      pointerBeforeIncrement = Number(previousConfig?.pointer) || 0;
+    }
 
-    pointerBeforeIncrement = Number(previousConfig?.pointer) || 0;
     queueIndex = ((pointerBeforeIncrement % queue.length) + queue.length) % queue.length;
     const assignedUserId = normalizeText(queue[queueIndex]);
     const candidate = participants.find((item) => item.userId === assignedUserId);
@@ -277,9 +281,81 @@ export async function assignNextFormLead({
     }
   }
 
+  return {
+    assigned: toAssigneePayload(assigned),
+    queueIndex,
+    pointerBeforeIncrement,
+    fallback,
+  };
+}
+
+export async function assignNextFormLead({
+  rfid = "",
+  pageUrl = "",
+  timestamp = "",
+  source = "contact-page",
+  metadata = {},
+} = {}) {
+  const normalizedRfid = normalizeRfid(rfid);
+  let ownershipReused = false;
+  let assigned = null;
+  let queueIndex = -1;
+  let pointerBeforeIncrement = 0;
+  let fallback = true;
+
+  if (normalizedRfid) {
+    const owned = await getRfidOwnership(normalizedRfid, { touch: true, source: "form" });
+    if (owned) {
+      ownershipReused = true;
+      assigned = toAssigneePayload(owned);
+      fallback = !normalizeText(assigned?.userId);
+    }
+  }
+
+  if (!assigned) {
+    const distribution = await resolveNextFormAssignee({ incrementPointer: true });
+    assigned = distribution.assigned;
+    queueIndex = distribution.queueIndex;
+    pointerBeforeIncrement = distribution.pointerBeforeIncrement;
+    fallback = distribution.fallback;
+
+    if (normalizedRfid) {
+      const ownership = await ensureRfidOwnership({
+        rfid: normalizedRfid,
+        source: "form",
+        candidate: assigned,
+        metadata: {
+          queueIndex,
+          pointerBeforeIncrement,
+        },
+      });
+      if (ownership?.owner) {
+        assigned = toAssigneePayload(ownership.owner);
+        ownershipReused = !ownership.created;
+        fallback = !normalizeText(assigned?.userId);
+      }
+    }
+  }
+
+  if (normalizedRfid && assigned) {
+    try {
+      await enforceRfidOwnerAcrossLeads({
+        rfid: normalizedRfid,
+        owner: {
+          assignedUserId: assigned.userId,
+          assignedUserName: assigned.name,
+          assignedUserEmail: assigned.email,
+          assignedUserPhone: assigned.phone,
+        },
+      });
+    } catch {
+      // Do not block lead assignment on history sync failures.
+    }
+  }
+
   const leadAssignmentDoc = await LeadAssignment.create({
     source: "form",
-    rfid: normalizeRfid(rfid),
+    rfid: normalizedRfid,
     pageUrl: normalizeText(pageUrl),
     assignedUserId: toObjectId(assigned?.userId),
     assignedUserName: normalizeText(assigned?.name),
@@ -291,6 +367,7 @@ export async function assignNextFormLead({
       pointerBeforeIncrement,
       assignedAtClientTimestamp: normalizeText(timestamp),
       fallback,
+      ownershipReused,
       ...metadata,
     },
   });
@@ -302,6 +379,7 @@ export async function assignNextFormLead({
     assignedUserEmail: normalizeEmail(assigned?.email),
     assignedUserPhone: normalizePhone(assigned?.phone),
     fallback,
+    ownershipReused,
   };
 }
 

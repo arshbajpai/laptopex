@@ -173,7 +173,10 @@ function buildClicksQuery(searchParams, ownAssignmentScope = null) {
     andConditions.push(ownAssignmentScope);
   }
 
-  const query = { eventType: "whatsapp_click" };
+  const query = {
+    eventType: "whatsapp_click",
+    "metadata.whatsappCountable": { $ne: false },
+  };
   if (andConditions.length > 0) {
     query.$and = andConditions;
   }

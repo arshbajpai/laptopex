@@ -37,16 +37,25 @@ function normalizeScriptUrls(value) {
   );
 }
 
-function InputField({ label, value, onChange, placeholder, disabled = false }) {
+function InputField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  disabled = false,
+  type = "text",
+  autoComplete,
+}) {
   return (
     <label className="space-y-1">
       <span className="block text-sm font-medium text-slate-700">{label}</span>
       <input
-        type="text"
+        type={type}
         value={value}
         onChange={onChange}
         placeholder={placeholder}
         disabled={disabled}
+        autoComplete={autoComplete}
         className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:cursor-not-allowed disabled:opacity-60"
       />
     </label>
@@ -57,6 +66,8 @@ export default function AdminSeoPage() {
   const [robotsContent, setRobotsContent] = useState("");
   const [defaults, setDefaults] = useState(DEFAULT_GLOBAL_DEFAULTS);
   const [integrations, setIntegrations] = useState(DEFAULT_INTEGRATIONS);
+  const [recaptchaSecretKey, setRecaptchaSecretKey] = useState("");
+  const [recaptchaSecretConfigured, setRecaptchaSecretConfigured] = useState(false);
   const [scriptUrlsText, setScriptUrlsText] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -124,6 +135,8 @@ export default function AdminSeoPage() {
           setDefaults(nextDefaults);
           setRobotsContent(data?.settings?.robotsContent || "");
           setIntegrations(nextIntegrations);
+          setRecaptchaSecretConfigured(Boolean(data?.settings?.recaptcha?.secretConfigured));
+          setRecaptchaSecretKey("");
           setScriptUrlsText((nextIntegrations.customScriptUrls || []).join("\n"));
         }
       } catch {
@@ -203,6 +216,9 @@ export default function AdminSeoPage() {
           customScriptUrls: normalizeScriptUrls(scriptUrlsText),
         },
       };
+      if (normalizeText(recaptchaSecretKey)) {
+        payload.recaptchaSecretKey = normalizeText(recaptchaSecretKey);
+      }
 
       const response = await fetch("/api/admin/seo", {
         method: "PUT",
@@ -230,6 +246,8 @@ export default function AdminSeoPage() {
       };
       setDefaults(nextDefaults);
       setIntegrations(nextIntegrations);
+      setRecaptchaSecretConfigured(Boolean(data?.settings?.recaptcha?.secretConfigured));
+      setRecaptchaSecretKey("");
       setScriptUrlsText((nextIntegrations.customScriptUrls || []).join("\n"));
       setSuccess("SEO settings saved successfully.");
     } catch {
@@ -451,6 +469,26 @@ export default function AdminSeoPage() {
               placeholder="6LXXXXXXXXXXXXXX"
               disabled={disabled}
             />
+            <div className="space-y-1">
+              <InputField
+                label="reCAPTCHA Secret Key"
+                type="password"
+                autoComplete="new-password"
+                value={recaptchaSecretKey}
+                onChange={(event) => setRecaptchaSecretKey(event.target.value)}
+                placeholder={
+                  recaptchaSecretConfigured
+                    ? "Secret configured. Enter a new key to replace it."
+                    : "Enter private secret key"
+                }
+                disabled={disabled}
+              />
+              <p className="text-xs text-slate-500">
+                {recaptchaSecretConfigured
+                  ? "Server verification is configured. The secret is not displayed."
+                  : "Required for server-side captcha verification."}
+              </p>
+            </div>
             <InputField
               label="Search Console Verification"
               value={integrations.googleSearchConsoleVerification}

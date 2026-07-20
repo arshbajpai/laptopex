@@ -5,6 +5,7 @@ import {
   sendPaymentStatusUpdateEmail,
 } from "@/utils/orderNotificationEmail";
 import { checkPhonePeStatus } from "@/utils/phonepe";
+import { syncOrderCrmQualification } from "@/utils/crmLead";
 
 function normalizeText(value) {
   return typeof value === "string" ? value.trim() : "";
@@ -81,6 +82,17 @@ export async function syncPhonePeOrderStatus({ merchantTransactionId, settingsDo
     order.phonePeTransactionId = providerTransactionId;
   }
   await order.save();
+  try {
+    await syncOrderCrmQualification({
+      orderId: order?._id?.toString?.() || "",
+      orderNumber: order?.orderNumber || "",
+      orderValue: Number(order?.totalAmount) || 0,
+      orderStatus: nextOrderStatus,
+      mobile: order?.customerDetails?.phone || "",
+    });
+  } catch {
+    // Do not block payment sync on CRM sync failures.
+  }
 
   try {
     if (nextPaymentStatus !== previousPaymentStatus) {

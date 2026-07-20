@@ -4,6 +4,7 @@ import CrmLead from "@/models/CrmLead";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
 import { getCrmConfig, isAllowedStatus } from "@/utils/crmConfig";
+import { sendGoogleAdsConversion } from "@/utils/googleAdsConversion";
 import {
   escapeRegex,
   normalizeLeadStatus,
@@ -216,6 +217,8 @@ export async function PATCH(request) {
       return NextResponse.json({ success: true, message: "No changes detected." }, { status: 200 });
     }
 
+    const becameSalesQualified = nextStatus === "sales_qualified" && previousStatus !== "sales_qualified";
+
     lead.leadStatus = nextStatus;
     lead.lastStatusUpdatedAt = new Date();
     lead.lastStatusUpdatedBy = auth.admin.id || null;
@@ -244,6 +247,14 @@ export async function PATCH(request) {
     }
 
     await lead.save();
+
+    if (becameSalesQualified) {
+      try {
+        await sendGoogleAdsConversion(lead);
+      } catch {
+        // Do not block the pipeline stage update on Google Ads conversion failures.
+      }
+    }
 
     return NextResponse.json(
       {

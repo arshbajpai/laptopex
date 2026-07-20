@@ -15,9 +15,16 @@ import { sendOrderConfirmationEmails } from "@/utils/orderNotificationEmail";
 import { normalizeCrmTrackingContext, recordVisitorEvent } from "@/utils/visitorTrackingServer";
 import { getSiteBaseUrl } from "@/utils/siteBaseUrl";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
+import { consumeRateLimit } from "@/utils/rateLimit";
+import { getRequestIp } from "@/utils/requestIp";
 
 const VARIATION_MATCH_KEYS = ["combinationKey", "sku", "ram", "storage"];
 const PAYMENT_METHODS = ["phonepe", "cod", "pay_after_delivery"];
+const MAX_ORDER_ITEMS = 25;
+const MAX_QUANTITY_PER_ITEM = 20;
+const MAX_NAME_LENGTH = 120;
+const MAX_CITY_LENGTH = 120;
+const MAX_ADDRESS_LENGTH = 500;
 
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -48,11 +55,25 @@ function normalizeEmail(value) {
 
 function normalizeQuantity(value, index) {
   const quantity = Number(value);
-  if (!Number.isInteger(quantity) || quantity < 1) {
-    return { error: `products[${index}].quantity must be a positive integer.` };
+  if (
+    !Number.isInteger(quantity) ||
+    quantity < 1 ||
+    quantity > MAX_QUANTITY_PER_ITEM
+  ) {
+    return {
+      error: `products[${index}].quantity must be between 1 and ${MAX_QUANTITY_PER_ITEM}.`,
+    };
   }
 
   return { value: quantity };
+}
+
+function normalizePhone(value) {
+  const digits = String(value || "").replace(/\D+/g, "");
+  if (!/^\d{10,15}$/.test(digits)) {
+    return { error: "customerDetails.phone must be a valid phone number." };
+  }
+  return { value: digits };
 }
 
 function normalizeVariationCode(value) {
@@ -131,6 +152,9 @@ function normalizeProducts(products) {
   if (!Array.isArray(products) || products.length === 0) {
     return { error: "products must be a non-empty array." };
   }
+  if (products.length > MAX_ORDER_ITEMS) {
+    return { error: `products cannot exceed ${MAX_ORDER_ITEMS} items.` };
+  }
 
   const normalized = [];
 
@@ -178,13 +202,16 @@ function normalizeCustomerDetails(customerDetails) {
   if (nameResult.error) {
     return nameResult;
   }
+  if (nameResult.value.length > MAX_NAME_LENGTH) {
+    return { error: `customerDetails.name must be at most ${MAX_NAME_LENGTH} characters.` };
+  }
 
   const emailResult = normalizeEmail(customerDetails.email);
   if (emailResult.error) {
     return emailResult;
   }
 
-  const phoneResult = normalizeStringField(customerDetails.phone, "customerDetails.phone");
+  const phoneResult = normalizePhone(customerDetails.phone);
   if (phoneResult.error) {
     return phoneResult;
   }
@@ -196,10 +223,18 @@ function normalizeCustomerDetails(customerDetails) {
   if (addressResult.error) {
     return addressResult;
   }
+  if (addressResult.value.length > MAX_ADDRESS_LENGTH) {
+    return {
+      error: `customerDetails.address must be at most ${MAX_ADDRESS_LENGTH} characters.`,
+    };
+  }
 
   const cityResult = normalizeStringField(customerDetails.city, "customerDetails.city");
   if (cityResult.error) {
     return cityResult;
+  }
+  if (cityResult.value.length > MAX_CITY_LENGTH) {
+    return { error: `customerDetails.city must be at most ${MAX_CITY_LENGTH} characters.` };
   }
 
   const pincodeResult = normalizeStringField(
@@ -431,6 +466,7 @@ async function attachCheckoutAccount({ order, customerDetails, shouldCreateAccou
 export async function POST(request) {
   try {
     const body = await request.json();
+    const ip = getRequestIp(request);
     const rfid = normalizeRfid(body?.rfid);
     const recaptchaToken = typeof body?.recaptchaToken === "string" ? body.recaptchaToken.trim() : "";
     const trackingPayload = normalizeTrackingPayload(body?.tracking);
@@ -451,12 +487,28 @@ export async function POST(request) {
         { status: 400 },
       );
     }
+    const customerDetails = customerDetailsResult.value;
 
     const paymentMethodResult = normalizePaymentMethod(body?.paymentMethod);
     if (paymentMethodResult.error) {
       return NextResponse.json(
         { success: false, message: paymentMethodResult.error },
         { status: 400 },
+      );
+    }
+
+    const limiter = consumeRateLimit({
+      key: `order-submit:${ip}:${customerDetails.email}:${customerDetails.phone}`,
+      limit: 12,
+      windowMs: 60_000,
+    });
+    if (!limiter.allowed) {
+      return NextResponse.json(
+        { success: false, message: "Too many checkout attempts. Please try again shortly." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limiter.retryAfterSeconds) },
+        },
       );
     }
 
@@ -486,7 +538,6 @@ export async function POST(request) {
     const settingsDoc = await Settings.findOne({}).sort({ updatedAt: -1 }).lean();
     const checkoutSettings = toServerCheckoutSettings(settingsDoc);
     const paymentMethod = paymentMethodResult.value;
-    const customerDetails = customerDetailsResult.value;
     const shouldCreateAccount = requestedCreateAccount && !authUser;
 
     if (authUser) {
@@ -641,6 +692,7 @@ export async function POST(request) {
       customerDetails,
       customerUserId: authUser?._id || null,
       accountCreatedOnCheckout: Boolean(authUser?._id),
+      rfid: trackingContext.rfid || rfid,
     });
 
     const normalizedTrackingPayload = {
@@ -679,6 +731,7 @@ export async function POST(request) {
           orderId: order?._id?.toString?.() || "",
           orderNumber: order.orderNumber,
           orderValue: order.totalAmount,
+          orderStatus: order.orderStatus,
           rfid: trackingContext.rfid || rfid,
           sessionId: trackingContext.sessionId,
           name: customerDetails.name,
@@ -698,6 +751,7 @@ export async function POST(request) {
           orderId: order?._id?.toString?.() || "",
           orderNumber: order.orderNumber,
           orderValue: order.totalAmount,
+          orderStatus: order.orderStatus,
         });
       } catch {
         // Do not block order flow on CRM failures.
@@ -799,6 +853,13 @@ export async function POST(request) {
       { status: 201 },
     );
   } catch (error) {
+    console.error("[checkout] Failed to create order", {
+      name: error?.name,
+      message: error?.message,
+      stack: error?.stack,
+      code: error?.code,
+    });
+
     if (error instanceof SyntaxError) {
       return NextResponse.json(
         { success: false, message: "Invalid JSON payload." },

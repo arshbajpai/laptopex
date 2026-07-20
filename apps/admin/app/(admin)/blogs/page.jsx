@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import AdminPaginationControls from "@/components/admin/AdminPaginationControls";
 
 const INITIAL_FILTERS = {
   search: "",
@@ -448,25 +449,14 @@ export default function AdminBlogsPage() {
 
         {!loading && totalPages > 1 ? (
           <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-sm">
-            <button
-              type="button"
-              onClick={() => handlePageChange(currentPage - 1)}
-              disabled={currentPage <= 1}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Previous
-            </button>
             <span className="text-slate-600">
               Page {currentPage} of {totalPages}
             </span>
-            <button
-              type="button"
-              onClick={() => handlePageChange(currentPage + 1)}
-              disabled={currentPage >= totalPages}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Next
-            </button>
+            <AdminPaginationControls
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={handlePageChange}
+            />
           </div>
         ) : null}
       </div>

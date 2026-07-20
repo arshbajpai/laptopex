@@ -12,6 +12,15 @@ import {
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 200;
+const CSV_EXPORT_COLUMNS = [
+  "old_url",
+  "new_url",
+  "redirect_type",
+  "status",
+  "hits_count",
+  "created_at",
+  "updated_at",
+];
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -32,6 +41,63 @@ function parsePositiveInt(value, fallback, fieldName) {
   }
 
   return { value: parsed };
+}
+
+function buildRedirectQuery(searchParams) {
+  const search = normalizeText(searchParams.get("search"));
+  const status = normalizeText(searchParams.get("status")).toLowerCase();
+  const type = Number.parseInt(String(searchParams.get("type") || ""), 10);
+
+  const query = {};
+  if (search) {
+    const regex = new RegExp(escapeRegex(search), "i");
+    query.$or = [{ oldUrl: regex }, { newUrl: regex }];
+  }
+  if (status === "active" || status === "inactive") {
+    query.status = status;
+  }
+  if ([301, 302, 410].includes(type)) {
+    query.redirectType = type;
+  }
+
+  return query;
+}
+
+function csvEscape(value) {
+  const normalized = String(value ?? "");
+  if (/[",\r\n]/.test(normalized)) {
+    return `"${normalized.replace(/"/g, '""')}"`;
+  }
+  return normalized;
+}
+
+function toCsvDate(value) {
+  if (!value) {
+    return "";
+  }
+  return new Date(value).toISOString();
+}
+
+function redirectsToCsv(docs) {
+  const lines = [CSV_EXPORT_COLUMNS.join(",")];
+  for (const doc of docs) {
+    const row = toRedirectPayload(doc);
+    lines.push(
+      [
+        row.oldUrl,
+        row.redirectType === 410 ? "" : row.newUrl,
+        row.redirectType,
+        row.status,
+        row.hitsCount,
+        toCsvDate(row.createdAt),
+        toCsvDate(row.updatedAt),
+      ]
+        .map(csvEscape)
+        .join(","),
+    );
+  }
+
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
 }
 
 function ensureSeoPermission(auth) {
@@ -256,6 +322,24 @@ export async function GET(request) {
 
   try {
     const searchParams = request.nextUrl.searchParams;
+    const query = buildRedirectQuery(searchParams);
+
+    if (normalizeText(searchParams.get("export")).toLowerCase() === "csv") {
+      await connectToDatabase();
+      const docs = await Redirect.find(query).sort({ createdAt: -1 }).lean();
+      const csv = redirectsToCsv(docs);
+      const today = new Date().toISOString().slice(0, 10);
+
+      return new NextResponse(csv, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="redirects-${today}.csv"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
     const pageResult = parsePositiveInt(searchParams.get("page"), 1, "page");
     const limitResult = parsePositiveInt(searchParams.get("limit"), DEFAULT_LIMIT, "limit");
     if (pageResult.error || limitResult.error) {
@@ -268,21 +352,6 @@ export async function GET(request) {
     const page = pageResult.value;
     const limit = Math.min(limitResult.value, MAX_LIMIT);
     const skip = (page - 1) * limit;
-    const search = normalizeText(searchParams.get("search"));
-    const status = normalizeText(searchParams.get("status")).toLowerCase();
-    const type = Number.parseInt(String(searchParams.get("type") || ""), 10);
-
-    const query = {};
-    if (search) {
-      const regex = new RegExp(escapeRegex(search), "i");
-      query.$or = [{ oldUrl: regex }, { newUrl: regex }];
-    }
-    if (status === "active" || status === "inactive") {
-      query.status = status;
-    }
-    if ([301, 302, 410].includes(type)) {
-      query.redirectType = type;
-    }
 
     await connectToDatabase();
     const [docs, totalCount] = await Promise.all([

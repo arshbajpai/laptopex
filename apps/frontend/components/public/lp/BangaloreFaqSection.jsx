@@ -1,0 +1,103 @@
+const FAQS = [
+  {
+    question: "What is the difference between a refurbished laptop and a second hand laptop?",
+    answer:
+      "A refurbished laptop is professionally inspected, tested and restored before sale, while a typical second hand laptop is often sold in its existing condition without detailed quality checks or warranty.",
+  },
+  {
+    question: "Where can I buy a reliable refurbished laptop in Bangalore?",
+    answer:
+      "LaptopEx offers a wide range of refurbished laptops in Bangalore, including Dell, HP, Lenovo, Apple and other leading brands. Visit our HSR Layout store or order online for doorstep delivery across Bangalore.",
+  },
+  {
+    question: "Do you provide delivery across Bangalore?",
+    answer:
+      "We do. Same-day delivery covers HSR Layout, Koramangala, Indiranagar and BTM Layout. Whitefield, Electronic City, Marathahalli and Jayanagar usually get next-day delivery. For anywhere else in Bangalore, our team can confirm timelines when you enquire.",
+  },
+  {
+    question: "Do you provide same-day delivery for refurbished laptops in Bangalore?",
+    answer:
+      "In HSR Layout, Koramangala, Indiranagar and BTM Layout — yes, subject to stock. The rest of Bangalore typically gets next-day delivery.",
+  },
+  {
+    question: "Can I check the laptop before making the payment?",
+    answer:
+      "You can — our Pay After Delivery option lets you inspect the laptop first at eligible locations, and you only pay once you're satisfied.",
+  },
+  {
+    question: "Which refurbished laptop is best for students and professionals in Bangalore?",
+    answer:
+      "It depends on your usage and budget. We offer Dell, HP, Lenovo and Apple laptops suitable for students, software professionals, designers, freelancers and business users. Our team can help you choose the right configuration.",
+  },
+  {
+    question: "Can I buy refurbished laptops in bulk for my company in Bangalore?",
+    answer:
+      "We do — LaptopEx supplies bulk refurbished laptops for startups, SMEs, educational institutions and corporate offices across Bangalore, along with GST billing and dedicated business support.",
+  },
+  {
+    question: "Do you have a refurbished laptop store in Bangalore?",
+    answer:
+      "We do — our HSR Layout store is open for walk-ins if you'd like to compare models and get expert advice in person.",
+  },
+  {
+    question: "Do refurbished laptops come with a warranty?",
+    answer:
+      "Every refurbished laptop from LaptopEx comes with a 3-Year On-Site Warranty, so you're covered well beyond the purchase.",
+  },
+];
+
+const FAQ_SCHEMA = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: FAQS.map((item) => ({
+    "@type": "Question",
+    name: item.question,
+    acceptedAnswer: {
+      "@type": "Answer",
+      text: item.answer,
+    },
+  })),
+};
+
+export default function BangaloreFaqSection() {
+  return (
+    <section id="faq" className="bg-[#f3f5f8] px-4 py-14 md:py-20">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(FAQ_SCHEMA) }}
+      />
+      <div className="mx-auto max-w-[960px]">
+        <div className="mb-8 text-center">
+          <p className="mb-3.5 text-xs font-extrabold uppercase tracking-[2.2px] text-[#22b34e]">
+            Got Questions?
+          </p>
+          <h2 className="text-2xl font-bold text-[#070d25] md:text-[30px]">
+            Frequently Asked Questions About Refurbished Laptops in Bangalore
+          </h2>
+        </div>
+
+        <div className="grid gap-3.5">
+          {FAQS.map((item) => (
+            <details
+              key={item.question}
+              className="group overflow-hidden rounded-lg border border-[#d8dde6] bg-white"
+            >
+              <summary className="flex min-h-[64px] cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-[17px] font-bold text-[#070d25] md:px-7">
+                {item.question}
+                <span className="flex-none text-2xl font-normal leading-none text-[#22b34e] group-open:hidden">
+                  +
+                </span>
+                <span className="hidden flex-none text-2xl font-normal leading-none text-[#22b34e] group-open:inline">
+                  −
+                </span>
+              </summary>
+              <div className="border-t border-[#e5e7eb] px-5 pb-6 pt-4 text-[15px] leading-[1.75] text-[#4b5563] md:px-7">
+                {item.answer}
+              </div>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}

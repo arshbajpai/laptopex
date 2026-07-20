@@ -38,6 +38,8 @@ export async function POST(request) {
       paymentStatus: syncResult.paymentStatus,
       orderStatus: syncResult.orderStatus,
       orderNumber: syncResult.order?.orderNumber || "",
+      totalAmount: Number(syncResult.order?.totalAmount) || 0,
+      currency: "INR",
     });
   } catch (error) {
     if (error instanceof SyntaxError) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import AdminPaginationControls from "@/components/admin/AdminPaginationControls";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "All" },
@@ -48,9 +49,6 @@ export default function AdminBlogCommentsPage() {
     search: "",
   });
   const [searchInput, setSearchInput] = useState("");
-
-  const canGoPrev = pagination.page > 1;
-  const canGoNext = pagination.totalPages > 0 && pagination.page < pagination.totalPages;
 
   const activeStatusLabel = useMemo(() => {
     return STATUS_OPTIONS.find((item) => item.value === filters.status)?.label || "All";
@@ -353,24 +351,12 @@ export default function AdminBlogCommentsPage() {
           <p className="text-slate-600">
             Page {pagination.totalPages === 0 ? 0 : pagination.page} of {pagination.totalPages}
           </p>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={!canGoPrev || loading}
-              onClick={() => loadComments(filters, pagination.page - 1)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              disabled={!canGoNext || loading}
-              onClick={() => loadComments(filters, pagination.page + 1)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              Next
-            </button>
-          </div>
+          <AdminPaginationControls
+            currentPage={pagination.page}
+            totalPages={pagination.totalPages}
+            disabled={loading}
+            onPageChange={(nextPage) => loadComments(filters, nextPage)}
+          />
         </div>
       </div>
     </section>

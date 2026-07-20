@@ -11,10 +11,14 @@ export default function CityQuoteFormSection({
   return (
     <section className="bg-[#f3f3f3] px-4 py-10">
       <div className="mx-auto grid max-w-[1200px] gap-5 md:grid-cols-2">
-        <div className="overflow-hidden rounded-[10px] shadow-[0_0_20px_rgba(0,0,0,0.2)]">
+        <div className="aspect-[4/3] min-h-[260px] overflow-hidden rounded-[10px] shadow-[0_0_20px_rgba(0,0,0,0.2)] md:min-h-[420px]">
           <CityInlineEditableImage
             src={imageUrl}
             alt={imageAlt}
+            width={576}
+            height={786}
+            sizes="(max-width: 768px) calc(100vw - 32px), 590px"
+            optimizeImage
             className="h-full w-full object-cover"
             cityPageId={inlineEdit?.cityPageId}
             enabled={inlineEnabled}

@@ -66,10 +66,66 @@ async function verifyGoogleIdToken(idToken) {
   };
 }
 
+async function verifyGoogleAccessToken(accessToken) {
+  const token = normalizeText(accessToken);
+  if (!token) {
+    return null;
+  }
+
+  const [tokenInfoResponse, userInfoResponse] = await Promise.all([
+    fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(token)}`, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    }),
+    fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      cache: "no-store",
+    }),
+  ]);
+
+  if (!userInfoResponse.ok) {
+    return null;
+  }
+
+  const userPayload = await userInfoResponse.json().catch(() => ({}));
+  const tokenInfo = tokenInfoResponse.ok
+    ? await tokenInfoResponse.json().catch(() => ({}))
+    : {};
+
+  const email = normalizeEmail(userPayload?.email);
+  const name = normalizeText(userPayload?.name);
+  const picture = normalizeText(userPayload?.picture);
+  const googleId = normalizeText(userPayload?.sub);
+  const emailVerified = String(userPayload?.email_verified || "").toLowerCase() === "true";
+  const audience = normalizeText(tokenInfo?.aud);
+  const expectedAudience =
+    normalizeText(process.env.GOOGLE_CLIENT_ID) ||
+    normalizeText(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
+
+  if (!email || !googleId || !emailVerified) {
+    return null;
+  }
+
+  if (expectedAudience && audience && audience !== expectedAudience) {
+    return null;
+  }
+
+  return {
+    email,
+    name: name || email.split("@")[0],
+    picture,
+    googleId,
+  };
+}
+
 export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
     const idToken = normalizeText(body?.idToken);
+    const accessToken = normalizeText(body?.accessToken);
     const rememberMe = Boolean(body?.rememberMe);
     const recaptchaToken = String(body?.recaptchaToken || body?.captchaToken || "").trim();
     const ip = getRequestIp(request);
@@ -99,14 +155,16 @@ export async function POST(request) {
       return captchaError;
     }
 
-    if (!idToken) {
+    if (!idToken && !accessToken) {
       return NextResponse.json(
         { success: false, message: "Google credential is missing." },
         { status: 400 },
       );
     }
 
-    const googleProfile = await verifyGoogleIdToken(idToken);
+    const googleProfile = idToken
+      ? await verifyGoogleIdToken(idToken)
+      : await verifyGoogleAccessToken(accessToken);
     if (!googleProfile) {
       return NextResponse.json(
         { success: false, message: "Google sign-in could not be verified." },

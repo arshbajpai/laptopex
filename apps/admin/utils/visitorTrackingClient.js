@@ -186,6 +186,9 @@ export function sendVisitorTrackEvent(eventType, payload = {}) {
   if (!isBrowser()) {
     return;
   }
+  if (normalizeText(eventType).toLowerCase() !== "landing_page_view") {
+    return;
+  }
 
   const base = getVisitorTrackingContext();
   const body = {

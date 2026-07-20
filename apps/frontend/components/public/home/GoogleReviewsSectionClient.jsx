@@ -76,6 +76,8 @@ export default function GoogleReviewsSectionClient() {
           <img
             src={reviewLogoUrl}
             alt="Google Reviews"
+            width={940}
+            height={387}
             className="mx-auto h-auto w-[210px] object-contain"
             loading="lazy"
           />

@@ -70,7 +70,7 @@ export async function GET() {
         return;
       }
       entries.push({
-        loc: `${siteUrl}/product/${item.slug}`,
+        loc: `${siteUrl}/product/${item.slug}/`,
         updatedAt: item.updatedAt || null,
       });
     });
@@ -80,7 +80,7 @@ export async function GET() {
         return;
       }
       entries.push({
-        loc: `${siteUrl}/${item.slug}`,
+        loc: `${siteUrl}/${item.slug}/`,
         updatedAt: item.updatedAt || null,
       });
     });
@@ -90,7 +90,7 @@ export async function GET() {
         return;
       }
       entries.push({
-        loc: `${siteUrl}/${item.slug}`,
+        loc: `${siteUrl}/${item.slug}/`,
         updatedAt: item.publishedAt || item.updatedAt || null,
       });
     });
@@ -117,14 +117,14 @@ export async function GET() {
 
     blogTagSlugs.forEach((slug) => {
       entries.push({
-        loc: `${siteUrl}/tag/${slug}`,
+        loc: `${siteUrl}/tag/${slug}/`,
         updatedAt: null,
       });
     });
 
     productTagSlugs.forEach((slug) => {
       entries.push({
-        loc: `${siteUrl}/product-tag/${slug}`,
+        loc: `${siteUrl}/product-tag/${slug}/`,
         updatedAt: null,
       });
     });
@@ -134,7 +134,7 @@ export async function GET() {
         return;
       }
       entries.push({
-        loc: `${siteUrl}/${item.slug}`,
+        loc: `${siteUrl}/${item.slug}/`,
         updatedAt: item.updatedAt || null,
       });
     });
@@ -144,7 +144,7 @@ export async function GET() {
         return;
       }
       entries.push({
-        loc: `${siteUrl}/${item.slug}`,
+        loc: `${siteUrl}/${item.slug}/`,
         updatedAt: item.updatedAt || null,
       });
     });
@@ -155,7 +155,7 @@ export async function GET() {
         return;
       }
       entries.push({
-        loc: `${siteUrl}/${item.slug}`,
+        loc: `${siteUrl}/${item.slug}/`,
         updatedAt: null,
       });
     });

@@ -7,6 +7,7 @@ import { getCrmConfig } from "@/utils/crmConfig";
 import {
   countFollowUpBuckets,
   getRangeStart,
+  IST_OFFSET_MINUTES,
   normalizeText,
   toStartOfDay,
 } from "@/utils/adminCrm";
@@ -37,6 +38,98 @@ function handleDatabaseError(error, fallbackMessage) {
   return NextResponse.json({ success: false, message: fallbackMessage }, { status: 500 });
 }
 
+function buildSalesQualifiedEnrichmentPipeline() {
+  return [
+    {
+      $addFields: {
+        normalizedSource: { $toLower: { $ifNull: ["$source", ""] } },
+        normalizedLeadStatus: { $toLower: { $ifNull: ["$leadStatus", ""] } },
+        normalizedConversionType: {
+          $toLower: { $ifNull: ["$conversion.conversionType", ""] },
+        },
+        sourceRefOrderId: {
+          $cond: [
+            {
+              $regexMatch: {
+                input: { $ifNull: ["$sourceRefId", ""] },
+                regex: /^[a-fA-F0-9]{24}$/,
+              },
+            },
+            { $toObjectId: "$sourceRefId" },
+            null,
+          ],
+        },
+      },
+    },
+    {
+      $lookup: {
+        from: "orders",
+        let: {
+          conversionOrderId: "$conversion.orderId",
+          sourceOrderId: "$sourceRefOrderId",
+        },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $or: [
+                  { $eq: ["$_id", "$$conversionOrderId"] },
+                  { $eq: ["$_id", "$$sourceOrderId"] },
+                ],
+              },
+            },
+          },
+          { $project: { _id: 1, orderStatus: 1 } },
+          { $limit: 1 },
+        ],
+        as: "linkedOrderDocs",
+      },
+    },
+    {
+      $addFields: {
+        linkedOrderStatus: {
+          $toLower: {
+            $ifNull: [{ $first: "$linkedOrderDocs.orderStatus" }, ""],
+          },
+        },
+        isOrderRelatedLead: {
+          $or: [
+            { $eq: ["$normalizedSource", "order"] },
+            { $eq: ["$normalizedConversionType", "order"] },
+          ],
+        },
+      },
+    },
+    {
+      $addFields: {
+        isSalesQualifiedLead: {
+          $or: [
+            {
+              $and: [
+                { $eq: ["$isOrderRelatedLead", true] },
+                { $ne: ["$linkedOrderStatus", ""] },
+                { $ne: ["$linkedOrderStatus", "pending"] },
+                { $ne: ["$linkedOrderStatus", "cancelled"] },
+              ],
+            },
+            {
+              $and: [
+                { $eq: ["$isOrderRelatedLead", false] },
+                {
+                  $or: [
+                    { $eq: ["$normalizedLeadStatus", "sales_qualified"] },
+                    { $eq: ["$normalizedLeadStatus", "converted"] },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    },
+  ];
+}
+
 export async function GET(request) {
   const auth = await authorizeAdminRequest(request);
   if (auth.error) {
@@ -63,21 +156,21 @@ export async function GET(request) {
     const now = new Date();
     const startToday = toStartOfDay(now);
     const startWeek = new Date(startToday);
-    startWeek.setDate(startWeek.getDate() - 6);
-    const startMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+    startWeek.setUTCDate(startWeek.getUTCDate() - 6);
+    const istNow = new Date(now.getTime() + IST_OFFSET_MINUTES * 60_000);
+    const startMonth = new Date(
+      Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), 1, 0, 0, 0, 0) -
+        IST_OFFSET_MINUTES * 60_000,
+    );
 
     const totalLeadsQuery = { createdAt: { $gte: rangeStart } };
-    const convertedQuery = {
-      createdAt: { $gte: rangeStart },
-      $or: [{ leadStatus: "converted" }, { "conversion.isConverted": true }],
-    };
 
     const [
       todayLeads,
       weekLeads,
       monthLeads,
       totalLeads,
-      convertedLeads,
+      salesQualifiedRows,
       sourceRows,
       salesRows,
       statusRows,
@@ -90,7 +183,12 @@ export async function GET(request) {
       CrmLead.countDocuments({ createdAt: { $gte: startWeek } }),
       CrmLead.countDocuments({ createdAt: { $gte: startMonth } }),
       CrmLead.countDocuments(totalLeadsQuery),
-      CrmLead.countDocuments(convertedQuery),
+      CrmLead.aggregate([
+        { $match: { createdAt: { $gte: rangeStart } } },
+        ...buildSalesQualifiedEnrichmentPipeline(),
+        { $match: { isSalesQualifiedLead: true } },
+        { $count: "count" },
+      ]),
       CrmLead.aggregate([
         { $match: { createdAt: { $gte: rangeStart } } },
         { $group: { _id: "$source", count: { $sum: 1 } } },
@@ -98,19 +196,15 @@ export async function GET(request) {
       ]),
       CrmLead.aggregate([
         { $match: { createdAt: { $gte: rangeStart } } },
+        ...buildSalesQualifiedEnrichmentPipeline(),
         {
           $group: {
             _id: "$assignedUserName",
             leadsAssigned: { $sum: 1 },
-            leadsConverted: {
+            leadsSalesQualified: {
               $sum: {
                 $cond: [
-                  {
-                    $or: [
-                      { $eq: ["$leadStatus", "converted"] },
-                      { $eq: ["$conversion.isConverted", true] },
-                    ],
-                  },
+                  { $eq: ["$isSalesQualifiedLead", true] },
                   1,
                   0,
                 ],
@@ -139,7 +233,7 @@ export async function GET(request) {
         followUps: {
           $elemMatch: {
             status: "pending",
-            nextFollowUpAt: { $gte: startToday, $lt: new Date(startToday.getTime() + 86400000) },
+            nextFollowUpAt: { $gte: now, $lt: new Date(startToday.getTime() + 86400000) },
           },
         },
       }),
@@ -148,7 +242,7 @@ export async function GET(request) {
         followUps: {
           $elemMatch: {
             status: "pending",
-            nextFollowUpAt: { $lt: startToday },
+            nextFollowUpAt: { $lt: now },
           },
         },
       }),
@@ -158,6 +252,8 @@ export async function GET(request) {
       }),
     ]);
 
+    const salesQualifiedLeads = Number(salesQualifiedRows?.[0]?.count) || 0;
+
     const sourceDistribution = sourceRows.map((item) => ({
       source: normalizeText(item?._id) || "unknown",
       count: Number(item?.count) || 0,
@@ -166,7 +262,7 @@ export async function GET(request) {
 
     const salesPerformance = salesRows.map((item) => {
       const leadsAssigned = Number(item?.leadsAssigned) || 0;
-      const leadsConverted = Number(item?.leadsConverted) || 0;
+      const leadsConverted = Number(item?.leadsSalesQualified) || 0;
       const leadsContacted = Number(item?.leadsContacted) || 0;
       return {
         salesPerson: normalizeText(item?._id) || "Unassigned",
@@ -204,8 +300,9 @@ export async function GET(request) {
         },
         conversionStats: {
           totalLeads: Number(totalLeads) || 0,
-          convertedLeads: Number(convertedLeads) || 0,
-          conversionRate: toPercent(convertedLeads, totalLeads || 1),
+          salesQualifiedLeads: Number(salesQualifiedLeads) || 0,
+          convertedLeads: Number(salesQualifiedLeads) || 0,
+          conversionRate: toPercent(salesQualifiedLeads, totalLeads || 1),
         },
         leadSourceDistribution: sourceDistribution,
         salesTeamPerformance: salesPerformance,

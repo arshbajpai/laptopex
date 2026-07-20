@@ -17,6 +17,7 @@ const INITIAL_FORM = {
   targetCategoryPages: true,
   targetProductPages: true,
   urlContainsRulesText: "",
+  excludeUrlContainsRulesText: "",
 };
 
 function listToTextarea(value) {
@@ -49,6 +50,7 @@ function toFormSettings(settings) {
     targetCategoryPages: settings?.targetCategoryPages !== false,
     targetProductPages: settings?.targetProductPages !== false,
     urlContainsRulesText: listToTextarea(settings?.urlContainsRules),
+    excludeUrlContainsRulesText: listToTextarea(settings?.excludeUrlContainsRules),
   };
 }
 
@@ -62,6 +64,10 @@ export default function AdminPopupSettingsPage() {
   const ruleCount = useMemo(
     () => textareaToList(form.urlContainsRulesText).length,
     [form.urlContainsRulesText],
+  );
+  const excludeRuleCount = useMemo(
+    () => textareaToList(form.excludeUrlContainsRulesText).length,
+    [form.excludeUrlContainsRulesText],
   );
 
   async function loadSettings() {
@@ -114,6 +120,7 @@ export default function AdminPopupSettingsPage() {
           targetCategoryPages: form.targetCategoryPages,
           targetProductPages: form.targetProductPages,
           urlContainsRules: textareaToList(form.urlContainsRulesText),
+          excludeUrlContainsRules: textareaToList(form.excludeUrlContainsRulesText),
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -372,6 +379,27 @@ export default function AdminPopupSettingsPage() {
                 placeholder="/dell&#10;/hp&#10;/product"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
               />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">
+                Exclude URL rules ({excludeRuleCount})
+              </label>
+              <textarea
+                rows={4}
+                value={form.excludeUrlContainsRulesText}
+                onChange={(event) =>
+                  setForm((previous) => ({
+                    ...previous,
+                    excludeUrlContainsRulesText: event.target.value,
+                  }))
+                }
+                placeholder="/checkout&#10;/support"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                These paths will never show popup, even if All pages is enabled.
+              </p>
             </div>
           </section>
 

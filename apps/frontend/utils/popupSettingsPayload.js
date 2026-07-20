@@ -218,6 +218,7 @@ function toServerPopupSettings(settingsDoc) {
       DEFAULT_POPUP_SETTINGS.targetProductPages,
     ),
     urlContainsRules: normalizeUrlContainsRules(settingsDoc?.popupUrlContainsRules),
+    excludeUrlContainsRules: normalizeUrlContainsRules(settingsDoc?.popupExcludeUrlContainsRules),
     heading: normalizeText(settingsDoc?.popupHeading) || DEFAULT_POPUP_SETTINGS.heading,
     description: normalizeText(settingsDoc?.popupDescription) || DEFAULT_POPUP_SETTINGS.description,
     formHeading: normalizeText(settingsDoc?.popupFormHeading) || DEFAULT_POPUP_SETTINGS.formHeading,
@@ -294,6 +295,7 @@ export function buildPopupSettingsPayload(body) {
     DEFAULT_POPUP_SETTINGS.targetProductPages,
   );
   const urlContainsRules = normalizeUrlContainsRules(body?.urlContainsRules);
+  const excludeUrlContainsRules = normalizeUrlContainsRules(body?.excludeUrlContainsRules);
   const heading = normalizeText(body?.heading) || DEFAULT_POPUP_SETTINGS.heading;
   const description = normalizeText(body?.description) || DEFAULT_POPUP_SETTINGS.description;
   const formHeading = normalizeText(body?.formHeading) || DEFAULT_POPUP_SETTINGS.formHeading;
@@ -339,6 +341,7 @@ export function buildPopupSettingsPayload(body) {
       popupTargetCategoryPages: targetCategoryPages,
       popupTargetProductPages: targetProductPages,
       popupUrlContainsRules: urlContainsRules,
+      popupExcludeUrlContainsRules: excludeUrlContainsRules,
       popupHeading: heading,
       popupDescription: description,
       popupFormHeading: formHeading,

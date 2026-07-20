@@ -80,6 +80,36 @@ function buildOrdersHref(filters, page) {
   return query ? `/orders?${query}` : "/orders";
 }
 
+function buildPageItems(currentPage, totalPages) {
+  if (totalPages <= 1) {
+    return [1];
+  }
+
+  const items = [];
+  const start = Math.max(1, currentPage - 1);
+  const end = Math.min(totalPages, currentPage + 1);
+
+  if (start > 1) {
+    items.push(1);
+  }
+  if (start > 2) {
+    items.push("ellipsis-left");
+  }
+
+  for (let page = start; page <= end; page += 1) {
+    items.push(page);
+  }
+
+  if (end < totalPages - 1) {
+    items.push("ellipsis-right");
+  }
+  if (end < totalPages) {
+    items.push(totalPages);
+  }
+
+  return items;
+}
+
 function capitalize(value) {
   if (!value) {
     return "";
@@ -157,6 +187,8 @@ export default async function AdminOrdersPage({ searchParams }) {
 
   const previousPage = safeCurrentPage > 1 ? safeCurrentPage - 1 : null;
   const nextPage = safeCurrentPage < totalPages ? safeCurrentPage + 1 : null;
+  const hasMultiplePages = totalPages > 1;
+  const pageItems = buildPageItems(safeCurrentPage, Math.max(1, totalPages));
 
   return (
     <section className="space-y-4">
@@ -339,7 +371,20 @@ export default async function AdminOrdersPage({ searchParams }) {
         <p className="text-sm text-slate-600">
           Page {totalPages === 0 ? 0 : safeCurrentPage} of {totalPages}
         </p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {hasMultiplePages ? (
+            <Link
+              href={buildOrdersHref(filters, 1)}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              First
+            </Link>
+          ) : (
+            <span className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-400">
+              First
+            </span>
+          )}
+
           {previousPage ? (
             <Link
               href={buildOrdersHref(filters, previousPage)}
@@ -353,6 +398,35 @@ export default async function AdminOrdersPage({ searchParams }) {
             </span>
           )}
 
+          {hasMultiplePages ? (
+            <div className="flex flex-wrap items-center gap-1">
+              {pageItems.map((item, index) =>
+                typeof item === "number" ? (
+                  item === safeCurrentPage ? (
+                    <span
+                      key={`active-page-${item}`}
+                      className="rounded-lg border border-slate-900 bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white"
+                    >
+                      {item}
+                    </span>
+                  ) : (
+                    <Link
+                      key={`page-${item}`}
+                      href={buildOrdersHref(filters, item)}
+                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      {item}
+                    </Link>
+                  )
+                ) : (
+                  <span key={`${item}-${index}`} className="px-2 py-1.5 text-sm text-slate-500">
+                    ...
+                  </span>
+                ),
+              )}
+            </div>
+          ) : null}
+
           {nextPage ? (
             <Link
               href={buildOrdersHref(filters, nextPage)}
@@ -363,6 +437,19 @@ export default async function AdminOrdersPage({ searchParams }) {
           ) : (
             <span className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-400">
               Next
+            </span>
+          )}
+
+          {hasMultiplePages ? (
+            <Link
+              href={buildOrdersHref(filters, totalPages)}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Last
+            </Link>
+          ) : (
+            <span className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-400">
+              Last
             </span>
           )}
         </div>

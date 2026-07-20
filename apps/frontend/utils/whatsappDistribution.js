@@ -2,6 +2,12 @@ import mongoose from "mongoose";
 import Settings from "@/models/Settings";
 import LeadAssignment from "@/models/LeadAssignment";
 import WhatsAppDistributionConfig from "@/models/WhatsAppDistributionConfig";
+import {
+  ensureRfidOwnership,
+  getRfidOwnership,
+  normalizeRfid as normalizeOwnershipRfid,
+} from "@/utils/rfidOwnership";
+import { enforceRfidOwnerAcrossLeads } from "@/utils/rfidOwnershipCleanup";
 
 export const DEFAULT_WHATSAPP_PHONE = "917983990134";
 export const WHATSAPP_DISTRIBUTION_METHOD = "weighted_round_robin";
@@ -98,6 +104,23 @@ function normalizeQueue(queue) {
   return queue.map((item) => normalizeText(item)).filter(Boolean);
 }
 
+function normalizeRfid(value) {
+  return normalizeOwnershipRfid(value);
+}
+
+function normalizeEmail(value) {
+  return normalizeText(value).toLowerCase();
+}
+
+function toOwnershipCandidate(value = {}) {
+  return {
+    assignedUserId: normalizeText(value?.assignedUserId || value?.userId),
+    assignedUserName: normalizeText(value?.assignedUserName || value?.name),
+    assignedUserEmail: normalizeEmail(value?.assignedUserEmail || value?.email),
+    assignedUserPhone: normalizePhone(value?.assignedUserPhone || value?.phone),
+  };
+}
+
 function queuesMatch(leftQueue, rightQueue) {
   if (leftQueue.length !== rightQueue.length) {
     return false;
@@ -192,15 +215,36 @@ export async function assignNextWhatsAppLead({
   pageUrl = "",
   timestamp = "",
 } = {}) {
+  const normalizedRfid = normalizeRfid(rfid);
   const baseConfig = await getCurrentWhatsAppDistributionConfig();
   const fallbackPhone = await resolveFallbackWhatsAppPhone(baseConfig);
   const queue = normalizeQueue(baseConfig?.queue);
   const participants = Array.isArray(baseConfig?.participants) ? baseConfig.participants : [];
 
+  if (normalizedRfid) {
+    const ownership = await getRfidOwnership(normalizedRfid, { touch: true, source: "whatsapp" });
+    if (ownership) {
+      try {
+        await enforceRfidOwnerAcrossLeads({ rfid: normalizedRfid, owner: ownership });
+      } catch {
+        // Do not block WhatsApp flow on history sync failures.
+      }
+      return {
+        leadAssignmentId: "",
+        phone: normalizePhone(ownership.assignedUserPhone) || fallbackPhone,
+        assignedUserId: normalizeText(ownership.assignedUserId),
+        assignedUserName: normalizeText(ownership.assignedUserName),
+        fallback: !normalizeText(ownership.assignedUserId),
+        ownershipReused: true,
+        assignmentCreated: false,
+      };
+    }
+  }
+
   if (queue.length === 0 || participants.length === 0 || baseConfig?.enabled === false) {
     const fallbackAssignmentDoc = await LeadAssignment.create({
       source: "whatsapp",
-      rfid: normalizeText(rfid),
+      rfid: normalizedRfid,
       pageUrl: normalizeText(pageUrl),
       assignedPhone: fallbackPhone,
       metadata: {
@@ -211,12 +255,25 @@ export async function assignNextWhatsAppLead({
       },
     });
 
+    if (normalizedRfid) {
+      await ensureRfidOwnership({
+        rfid: normalizedRfid,
+        source: "whatsapp",
+        candidate: toOwnershipCandidate({ phone: fallbackPhone }),
+        metadata: {
+          fallback: true,
+        },
+      });
+    }
+
     return {
       leadAssignmentId: fallbackAssignmentDoc?._id?.toString?.() || "",
       phone: fallbackPhone,
       assignedUserId: "",
       assignedUserName: "",
       fallback: true,
+      ownershipReused: false,
+      assignmentCreated: true,
     };
   }
 
@@ -239,7 +296,7 @@ export async function assignNextWhatsAppLead({
 
   const assignmentDoc = await LeadAssignment.create({
     source: "whatsapp",
-    rfid: normalizeText(rfid),
+    rfid: normalizedRfid,
     pageUrl: normalizeText(pageUrl),
     assignedUserId: assignedUserObjectId,
     assignedUserName: normalizeText(assignedParticipant?.name),
@@ -253,12 +310,53 @@ export async function assignNextWhatsAppLead({
     },
   });
 
+  let finalAssignee = toOwnershipCandidate({
+    userId: assignedUserId,
+    name: assignedParticipant?.name,
+    phone: assignedPhone,
+  });
+  let ownershipReused = false;
+  if (normalizedRfid) {
+    const ownership = await ensureRfidOwnership({
+      rfid: normalizedRfid,
+      source: "whatsapp",
+      candidate: finalAssignee,
+      metadata: {
+        queueIndex,
+        pointerBeforeIncrement: pointer,
+      },
+    });
+    if (ownership?.owner) {
+      finalAssignee = toOwnershipCandidate(ownership.owner);
+      ownershipReused = !ownership.created;
+      await LeadAssignment.updateOne(
+        { _id: assignmentDoc._id },
+        {
+          $set: {
+            assignedUserId: toObjectId(finalAssignee.assignedUserId),
+            assignedUserName: finalAssignee.assignedUserName,
+            assignedPhone: normalizePhone(finalAssignee.assignedUserPhone) || assignedPhone,
+            "metadata.ownershipReused": ownershipReused,
+          },
+        },
+      );
+      try {
+        await enforceRfidOwnerAcrossLeads({ rfid: normalizedRfid, owner: ownership.owner });
+      } catch {
+        // Do not block WhatsApp flow on history sync failures.
+      }
+    }
+  }
+
+  const finalPhone = normalizePhone(finalAssignee.assignedUserPhone) || assignedPhone;
   return {
     leadAssignmentId: assignmentDoc?._id?.toString?.() || "",
-    phone: assignedPhone,
-    assignedUserId,
-    assignedUserName: normalizeText(assignedParticipant?.name),
-    fallback: assignedPhone === fallbackPhone && !normalizePhone(assignedParticipant?.phone),
+    phone: finalPhone,
+    assignedUserId: normalizeText(finalAssignee.assignedUserId),
+    assignedUserName: normalizeText(finalAssignee.assignedUserName),
+    fallback: !normalizeText(finalAssignee.assignedUserId),
+    ownershipReused,
+    assignmentCreated: true,
   };
 }
 

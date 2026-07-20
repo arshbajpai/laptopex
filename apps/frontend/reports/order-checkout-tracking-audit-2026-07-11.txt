@@ -1,0 +1,352 @@
+LAPTOPEX FRONTEND — ORDER/CHECKOUT COMPLETION TRACKING AUDIT
+Date: 2026-07-11
+Scope: /var/www/laptopex/apps/frontend (Next.js App Router site)
+Context: ~99% of real orders are placed manually by sales executives over
+call/WhatsApp (bypassing website checkout entirely). This audit covers the
+rare-but-real case where a customer places an order themselves via the
+website (Buy Now / Cart -> Checkout), which an executive still follows up
+and confirms afterward.
+
+============================================================
+1. CHECKOUT / ORDER FLOW — LOCATIONS
+============================================================
+- Checkout page: app/checkout/page.jsx -> renders <CartPageClient />
+- Checkout client: components/public/cart/CartPageClient.jsx (926 lines)
+- "Buy Now" button: components/public/ProductPage.jsx:1400 (buyNow()),
+  adds to cart then router.push("/checkout") at line 1392 -- converges
+  into the SAME CartPageClient flow as normal Add-to-Cart. There is no
+  separate direct-buy order path to audit separately.
+- Order creation API: app/api/orders/route.js (POST, lines 466-867)
+- PhonePe payment: app/api/payments/phonepe/callback/route.js,
+  app/api/payments/phonepe/verify/route.js, shared logic in
+  utils/phonepeOrderSync.js; return page
+  app/checkout/phonepe-return/page.jsx ->
+  components/public/checkout/PhonePeReturnClient.jsx
+- Thank-you page: app/thank-you/page.jsx EXISTS but is a generic
+  lead-form thank-you page (uses getFormConfigurationByKey
+  ("thank-you-page")), NOT order-specific -- takes no order
+  number/params and is NOT linked from the order-creation success path
+  at all.
+- On successful COD / pay-after-delivery order: CartPageClient.jsx:604-618
+  just clears the cart and shows an inline success message on the SAME
+  /checkout page -- it never redirects to /thank-you or any order
+  confirmation route.
+- On PhonePe orders: CartPageClient.jsx:607-613 redirects straight to
+  PhonePe's hosted payment page (window.location.href =
+  data.phonePeRedirectUrl), then PhonePe redirects back to
+  /checkout/phonepe-return.
+
+============================================================
+2. TRACKING AT ORDER SUCCESS -- dataLayer / gtag / fbq
+============================================================
+Ran across the whole tree (app, components, utils, lib):
+  grep -rn "dataLayer.push"
+  grep -rn "gtag("
+  grep -rn "fbq("
+
+Only 4 hits total, NONE order-related:
+- components/public/whatsapp/WhatsAppLeadClient.jsx:253
+    dataLayer.push({ event: "whatsapp_chat" })
+- components/public/call/CallClickTrackingClient.jsx:39
+    dataLayer.push({ event: "call_click" })
+- utils/seoIntegrations.js:477/486 -- GTM bootstrap only
+- utils/seoIntegrations.js:488-493 -- gtag("js",...), gtag("config",
+  cfg.googleAnalyticsId), gtag("config", cfg.googleAdsId) -- init/config
+  calls only, NO event/conversion/purchase calls anywhere
+- utils/seoIntegrations.js:415-416 -- fbq("init",...), fbq("track",
+  "PageView") -- init only
+
+CONFIRMED: no dataLayer.push for a purchase/order event, no
+gtag('event','conversion'|'purchase',...), and no fbq('track',
+'Purchase',...) anywhere in the codebase. Specifically checked and empty
+in:
+- CartPageClient.jsx order-submit success handler (lines 534-624) -- no
+  tracking call.
+- PhonePeReturnClient.jsx payment-verified handler (lines 16-64) -- no
+  tracking call.
+- app/api/orders/route.js -- server-side, doesn't fire client dataLayer
+  anyway, and doesn't either.
+- app/thank-you/page.jsx -- server component, no client tracking
+  script, and isn't even reached by the order flow.
+
+THIS IS A HARD GAP: neither Google Ads conversion (AW-673493595), GA4
+(not configured anyway), nor Meta Pixel (876094356961364) ever fires a
+purchase/conversion event for a completed order, on either the
+COD/pay-after-delivery path or the PhonePe path.
+
+============================================================
+3. ORDER VALUE/AMOUNT AVAILABILITY
+============================================================
+No tracking exists today, so this is N/A for "does it pass amount" -- but
+the data is readily available and clean, ready to wire up:
+- app/api/orders/route.js:843-853 JSON response on success includes
+  totalAmount: order.totalAmount (also orderNumber, paymentMethod,
+  payableNow).
+- PhonePe branch response (route.js:821-833) also includes totalAmount:
+  order.totalAmount.
+- models/Order.js:30 -- totalAmount: { type: Number, min: 0, required:
+  true }, plus subtotal (28) and tax (29). Currency is implicitly INR --
+  no explicit currency field on the model or in the API response; would
+  need to be hardcoded "INR" if added to a purchase event.
+- PhonePeReturnClient.jsx's verify response surfaces orderNumber (line
+  44-46) but /api/payments/phonepe/verify's response body (route.js:36-41)
+  does NOT include totalAmount -- only paymentStatus, orderStatus,
+  orderNumber. If a purchase event is added at the PhonePe-return point,
+  totalAmount isn't currently returned by the verify endpoint and would
+  need to be added there (it IS present server-side in
+  utils/phonepeOrderSync.js:108-114, just not serialized to the client
+  response today).
+
+============================================================
+4. RFID ASSOCIATION WITH ORDERS
+============================================================
+Full hop traced:
+
+a) Client sends rfid --
+   CartPageClient.jsx:30 imports ensureRfidCookie from @/utils/rfidClient
+   CartPageClient.jsx:573:
+     rfid: ensureRfidCookie(),
+   included directly in the order POST body. Confirmed against the ACTUAL
+   live/deployed frontend file (not the separate admin-app copy) -- rfid
+   inclusion logic is present and working here.
+
+b) API reads rfid --
+   app/api/orders/route.js:470:
+     const rfid = normalizeRfid(body?.rfid);
+   normalizeRfid() (365-374) validates format ^LAPX-[A-Z0-9]{6,32}$.
+   Folded into trackingContext via normalizeCrmTrackingContext(...) at
+   528-536.
+
+c) Order model -- RFID IS NOT PERSISTED ON THE ORDER DOCUMENT.
+   Full orderSchema in models/Order.js (lines 18-66) has NO rfid field
+   anywhere (grep -n "rfid" models/Order.js returns zero matches).
+   orderData passed into createOrderWithUniqueNumber() (route.js:682-695)
+   never sets rfid -- and the schema has strict: true (line 63), so even
+   if it were passed it would be silently stripped by Mongoose.
+   >> The Order collection itself carries NO rfid attribution field at
+      all. This is a real gap if anyone ever wants to query "which
+      orders came from rfid X" directly against the Order collection.
+
+d) RFID -> CrmLead linkage (the actual mechanism that DOES preserve
+   attribution) -- instead of storing rfid on the Order, the code links
+   via CrmLead:
+   - app/api/orders/route.js:727-758 persistCrmConversion() calls:
+     - upsertOrderCrmLead({..., rfid: trackingContext.rfid || rfid, ...})
+       (utils/crmLead.js:329) -- upserts a CrmLead doc keyed on
+       {source:"order", sourceRefId: orderId/orderNumber}, setting
+       rfid: normalizedRfid (crmLead.js:391) and a conversion sub-object
+       with orderId, orderNumber, orderValue, convertedAt
+       (crmLead.js:405-412). Directly analogous to what
+       app/api/contact/route.js does for form leads.
+     - markRelatedLeadsConverted({rfid, mobile, orderId, orderNumber,
+       orderValue, orderStatus}) (crmLead.js:435) -- marks any OTHER
+       pre-existing CrmLead records matching the same rfid or mobile as
+       converted, but ONLY if isSalesQualifiedOrderStatus(orderStatus)
+       (line 443) -- see section 6, this is timing-gated correctly.
+   - models/CrmLead.js:98: rfid: { type: String, trim: true, default:
+     "", index: true } -- CrmLead DOES have and index an rfid field,
+     unlike Order.
+
+e) Persistence confirmed: YES, rfid does reach the database -- via
+   CrmLead.rfid, NOT Order.rfid. LeadAssignment docs also get
+   rfid: normalizedRfid (crmLead.js:367-379) for CRM routing/ownership
+   purposes.
+
+VERDICT on user's stated understanding ("cart mein add karke order place
+karne par RFID aa jaata hai order ke saath"): partially true. RFID DOES
+get captured and reliably linked to the customer via CrmLead (which is
+what the sales team actually uses for follow-up), but it does NOT live on
+the Order document itself. Anyone looking at the raw Order collection in
+isolation will NOT see an rfid field -- they'd need to cross-reference
+CrmLead by orderId/orderNumber to recover attribution.
+
+============================================================
+5. VISITOREVENT FOR ORDER COMPLETION
+============================================================
+app/api/orders/route.js:717-725:
+    try {
+      await recordVisitorEvent({
+        request,
+        eventType: "order_created",
+        payload: normalizedTrackingPayload,
+      });
+    } catch {
+      // Do not block order flow on tracking failures.
+    }
+
+This IS called on every successful order creation (both COD and PhonePe
+branches reach this before the payment-method branching at line 760).
+
+"order_created" IS present in ALLOWED_EVENT_TYPES in
+utils/visitorTrackingServer.js:29 and also in the EVENT_TYPES enum in
+models/VisitorEvent.js:19 -- so it is NOT silently downgraded to
+"page_view". This part is implemented correctly.
+
+Payload includes metadata: { orderNumber, paymentMethod, totalAmount }
+(route.js:704-708), plus rfid/sessionId/location/attribution -- so the
+VisitorEvent record DOES carry order value internally (just not surfaced
+to any ad-platform tracking pixel).
+
+============================================================
+6. PAYMENT FLOW TIMING RISK -- CONFIRMED, REAL ISSUE
+============================================================
+The order_created VisitorEvent and the upsertOrderCrmLead CRM-lead
+upsert BOTH fire AT ORDER CREATION, BEFORE PAYMENT CONFIRMATION, for the
+PhonePe path:
+
+- route.js:717-725 (recordVisitorEvent order_created) executes
+  unconditionally, before the "if (paymentMethod === 'phonepe')" branch
+  at line 760.
+- route.js:811 "await persistCrmConversion();" is called inside the
+  PhonePe branch IMMEDIATELY AFTER initiatePhonePePayment succeeds
+  (line 784-794) and BEFORE the user has actually completed payment on
+  PhonePe's page -- the order at this point has paymentStatus:"pending",
+  orderStatus:"pending" (set at creation, line 690-691) and stays that
+  way until the async callback/verify flow runs.
+- Actual payment confirmation only happens later in
+  utils/phonepeOrderSync.js:79-84, inside syncPhonePeOrderStatus(),
+  called from either app/api/payments/phonepe/callback/route.js:58
+  (server-to-server PhonePe webhook) or
+  app/api/payments/phonepe/verify/route.js:24 (client-triggered from
+  PhonePeReturnClient.jsx on page load). This is where
+  order.paymentStatus/order.orderStatus actually transition
+  (mapOrderStatusFromPaymentStatus, lines 14-22): paid->confirmed,
+  failed->cancelled, else pending.
+
+MITIGATING FACTOR: markRelatedLeadsConverted (the piece that flips CRM
+leads to "converted") correctly gates on isSalesQualifiedOrderStatus
+(orderStatus) and receives orderStatus: order.orderStatus which is still
+"pending" at that call site (route.js:753, called before payment) -- so
+it's a no-op at order-creation time for PhonePe orders. It only actually
+marks leads converted LATER via syncOrderCrmQualification() called from
+phonepeOrderSync.js:86-92 once payment status is known. Similarly,
+upsertOrderCrmLead computes conversion.isConverted from the pre-payment
+orderStatus:"pending", so isConverted:false at creation time -- correct,
+not prematurely marked qualified.
+
+BUT: the order_created VisitorEvent (section 5) is NOT payment-status-
+gated at all -- it fires once per order-creation ATTEMPT regardless of
+whether the customer ever completes PhonePe payment, ever abandons the
+PhonePe redirect, or the payment ultimately fails. Anyone building a
+"purchases/revenue" report off the VisitorEvent collection filtering by
+eventType:"order_created" would DOUBLE-COUNT abandoned/failed PhonePe
+attempts as conversions, since there's no corresponding
+"payment_confirmed" event type in the enum and no separate event fired
+from the callback/verify routes.
+
+CONCLUSION FOR FUTURE IMPLEMENTATION: if/when a purchase/conversion
+dataLayer event is added, it must NOT be fired from CartPageClient.jsx's
+order-submit success handler for the PhonePe path (that only means
+"redirecting to gateway," not "paid"). It should fire from
+PhonePeReturnClient.jsx ONLY after verify returns status==="paid" --
+that boolean already exists client-side:
+  PhonePeReturnClient.jsx:66  const isPaid = status === "paid";
+it's just not wired to any tracking call today. For COD/pay-after-
+delivery orders (no online payment step), firing at the order-creation
+success message in CartPageClient.jsx (lines 615-618) is appropriate
+since there's no separate payment-confirmation step for those orders.
+
+============================================================
+7. THANK-YOU / ORDER-CONFIRMATION PAGE TRACKING ON MOUNT
+============================================================
+- app/thank-you/page.jsx (35-125): server component, generic enquiry
+  thank-you page, NOT order-aware (no orderNumber/status param
+  handling), fires no tracking, and is not reached by the order flow at
+  all (see section 1).
+- components/public/checkout/PhonePeReturnClient.jsx (7-114): the ONLY
+  "order confirmation" client component in the flow. Its useEffect
+  (16-64) calls /api/payments/phonepe/verify, sets status from the
+  response, and computes isPaid = status === "paid" (line 66) -- but
+  NOTHING in this component calls dataLayer.push, gtag(, or fbq( on any
+  state transition, paid or otherwise. This is the single most natural,
+  ALREADY-CORRECTLY-GATED place to add a purchase event, and it
+  currently does nothing beyond rendering a status message.
+- COD/pay-after-delivery success path never reaches a dedicated
+  confirmation page/component at all (stays on /checkout, per section
+  1), so there is no "on mount" tracking opportunity there -- tracking
+  for that path would need to be added inline in CartPageClient.jsx's
+  success branch (615-618) instead.
+
+============================================================
+SUMMARY -- WHAT EXISTS vs WHAT'S MISSING (priority order)
+============================================================
+
+EXISTS / WORKS CORRECTLY:
+- rfid capture and propagation client -> API -> CrmLead (not Order) is
+  implemented and functional (section 4).
+- order_created VisitorEvent recording is implemented and correctly
+  whitelisted in the enum (section 5).
+- CRM lead upsert/conversion logic (upsertOrderCrmLead,
+  markRelatedLeadsConverted, syncOrderCrmQualification) is timing-aware
+  -- correctly gates conversion marking on non-pending order status
+  (section 6).
+- Order API response and Order model both expose clean
+  totalAmount/subtotal/tax fields, ready to feed a purchase event
+  (section 3).
+- PhonePe payment confirmation already computes a clean isPaid boolean
+  client-side at exactly the right point in the flow (section 7).
+
+MISSING (priority order):
+
+1. [HIGHEST] No dataLayer.push, gtag('event',...), or fbq('track',
+   'Purchase',...) ANYWHERE for order completion. Google Ads conversion
+   (AW-673493595) and Meta Pixel (876094356961364) purchase/conversion
+   tracking are entirely unimplemented for the rare self-checkout path.
+   Where to add:
+     - PhonePe path: components/public/checkout/PhonePeReturnClient.jsx,
+       inside the block that sets isPaid=true (around line 66), gated
+       on that boolean -- this is payment-confirmed, safe to fire here.
+     - COD/pay-after-delivery path: CartPageClient.jsx, inside the
+       order-submit success branch (lines 615-618) -- no separate
+       payment step, safe to fire at order-creation success.
+
+2. [HIGH] Order value not available at the PhonePe-verified tracking
+   point -- /api/payments/phonepe/verify's response (route.js:36-41)
+   does not include totalAmount/currency. Needs extending to serialize
+   totalAmount (already available server-side in
+   utils/phonepeOrderSync.js:108-114) so a purchase event fired from
+   PhonePeReturnClient.jsx can include order value.
+
+3. [MEDIUM] Order model (models/Order.js) has no rfid field -- rfid
+   attribution for orders only exists via a separate CrmLead lookup, not
+   on the Order document directly. Anyone querying Order collection
+   directly for attribution will find nothing. Would need an `rfid`
+   field added to the schema and set in orderData at creation
+   (route.js:682-695) if direct-on-Order attribution is wanted (schema
+   is strict:true, currently silently drops it).
+
+4. [MEDIUM] No dedicated order-confirmation page for the COD/pay-after-
+   delivery flow -- success is just an inline message on /checkout, no
+   redirect anywhere. This makes it harder to reliably fire tracking
+   exactly once per order (e.g. on page refresh of /checkout, is there
+   a risk of re-firing? Not deeply investigated here, but worth
+   checking once tracking is added) and there's no stable, linkable
+   "order confirmed" URL for internal reference either.
+
+5. [LOW-MEDIUM] "order_created" VisitorEvent is not payment-status-
+   gated -- fires for every PhonePe order-creation ATTEMPT, not just
+   successfully paid ones. Anyone using the raw VisitorEvent collection
+   (not CrmLead) to build a revenue/conversions report would
+   double-count abandoned/failed PhonePe payment attempts. If this
+   collection is ever used for that purpose, consider adding a distinct
+   "payment_confirmed" event type fired from the callback/verify routes
+   instead of relying on order_created alone.
+
+6. [LOW, informational] GA4 measurement ID is not configured at all in
+   this codebase (per prior audit), so even a future
+   gtag('event','purchase',...) call would have nowhere to report on
+   the GA4 side -- Google Ads conversion and Meta Pixel purchase
+   tracking would still work independently of this.
+
+============================================================
+NOTE ON BUSINESS CONTEXT
+============================================================
+Given ~99% of real orders are placed manually by sales executives over
+call/WhatsApp (not through this website checkout), the volume of actual
+conversions this gap affects is likely small in absolute terms. However,
+self-checkout orders are exactly the highest-intent, lowest-friction
+conversions (a customer completed payment without needing a sales call)
+-- these are valuable signals for Google Ads / Meta Ads bidding
+algorithms specifically, disproportionate to their raw volume. Missing
+purchase-event tracking here means the ad platforms never learn from
+your best-converting, most self-directed customers.

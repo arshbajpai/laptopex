@@ -3,6 +3,7 @@ import connectToDatabase from "@/lib/mongodb";
 import Product from "@/models/Product";
 import Category from "@/models/Category";
 import { getReviewSummaryForProduct } from "@/utils/reviewSummary";
+import { resolveProductCardPricing } from "@/utils/productCardPricing";
 
 const CATEGORY_BREADCRUMB_ORDER = ["base_category", "brand", "processor", "generation"];
 
@@ -282,7 +283,10 @@ export async function GET(_request, { params }) {
     return NextResponse.json({
       success: true,
       product,
-      relatedProducts,
+      relatedProducts: relatedProducts.map((item) => ({
+        ...item,
+        ...resolveProductCardPricing(item),
+      })),
     });
   } catch {
     return NextResponse.json(

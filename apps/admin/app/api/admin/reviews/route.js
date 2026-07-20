@@ -87,6 +87,10 @@ function escapeRegex(value) {
   return String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function normalizeStatus(value) {
+  return normalizeText(value).toLowerCase();
+}
+
 export async function GET(request) {
   const auth = await authorizeAdminRequest(request);
   if (auth.error) {
@@ -166,3 +170,87 @@ export async function GET(request) {
   }
 }
 
+export async function PATCH(request) {
+  const auth = await authorizeAdminRequest(request);
+  if (auth.error) {
+    return auth.error;
+  }
+
+  try {
+    const body = await request.json();
+    const ids = Array.isArray(body?.ids) ? body.ids : [];
+    const status = normalizeStatus(body?.status);
+    const verifiedPurchase = body?.verifiedPurchase;
+
+    if (ids.length === 0) {
+      return NextResponse.json(
+        { success: false, message: "Select at least one review." },
+        { status: 400 },
+      );
+    }
+
+    if (ids.length > MAX_LIMIT) {
+      return NextResponse.json(
+        { success: false, message: `You can update up to ${MAX_LIMIT} reviews at once.` },
+        { status: 400 },
+      );
+    }
+
+    const uniqueIds = Array.from(new Set(ids.map((item) => normalizeText(item)).filter(Boolean)));
+    const invalidId = uniqueIds.find((id) => !mongoose.Types.ObjectId.isValid(id));
+    if (invalidId) {
+      return NextResponse.json(
+        { success: false, message: "One or more selected reviews are invalid." },
+        { status: 400 },
+      );
+    }
+
+    const updates = {};
+    if (status) {
+      if (!["pending", "approved", "rejected"].includes(status)) {
+        return NextResponse.json(
+          { success: false, message: "status must be pending, approved or rejected." },
+          { status: 400 },
+        );
+      }
+      updates.status = status;
+    }
+
+    if (typeof verifiedPurchase === "boolean") {
+      updates.verifiedPurchase = verifiedPurchase;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json(
+        { success: false, message: "No valid update fields provided." },
+        { status: 400 },
+      );
+    }
+
+    await connectToDatabase();
+
+    const result = await Review.updateMany(
+      { _id: { $in: uniqueIds.map((id) => new mongoose.Types.ObjectId(id)) } },
+      { $set: updates },
+    );
+
+    return NextResponse.json({
+      success: true,
+      message: "Reviews updated successfully.",
+      matchedCount: result.matchedCount || 0,
+      modifiedCount: result.modifiedCount || 0,
+    });
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return NextResponse.json(
+        { success: false, message: "Invalid JSON payload." },
+        { status: 400 },
+      );
+    }
+
+    return NextResponse.json(
+      { success: false, message: "Failed to update reviews." },
+      { status: 500 },
+    );
+  }
+}

@@ -68,6 +68,8 @@ const visitorSessionSchema = new mongoose.Schema(
 
 visitorSessionSchema.index({ rfid: 1, lastSeenAt: -1 });
 visitorSessionSchema.index({ "attribution.trafficSource": 1, firstSeenAt: -1 });
+visitorSessionSchema.index({ "attribution.utmCampaign": 1, firstSeenAt: -1 });
+visitorSessionSchema.index({ "attribution.utmSource": 1, firstSeenAt: -1 });
 visitorSessionSchema.index({ "location.city": 1, firstSeenAt: -1 });
 
 export default mongoose.models.VisitorSession ||

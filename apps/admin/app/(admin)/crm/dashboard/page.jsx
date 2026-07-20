@@ -128,7 +128,7 @@ export default function AdminCrmDashboardPage() {
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">CRM Dashboard</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Monitor lead inflow, follow-ups, conversion and sales performance.
+            Monitor lead inflow, follow-ups, sales-qualified and team performance.
           </p>
         </div>
 
@@ -163,8 +163,11 @@ export default function AdminCrmDashboardPage() {
             <SummaryCard title="Leads This Week" value={leadSummary.week || 0} />
             <SummaryCard title="Leads This Month" value={leadSummary.month || 0} />
             <SummaryCard title="Total Leads" value={conversion.totalLeads || 0} />
-            <SummaryCard title="Converted" value={conversion.convertedLeads || 0} />
-            <SummaryCard title="Conversion Rate" value={formatPercent(conversion.conversionRate || 0)} />
+            <SummaryCard
+              title="Sales Qualified"
+              value={conversion.salesQualifiedLeads ?? conversion.convertedLeads ?? 0}
+            />
+            <SummaryCard title="Qualification Rate" value={formatPercent(conversion.conversionRate || 0)} />
           </div>
 
           <div className="grid gap-4 lg:grid-cols-3">
@@ -229,8 +232,12 @@ export default function AdminCrmDashboardPage() {
                         <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Sales Person</th>
                         <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Assigned</th>
                         <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Contacted</th>
-                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Converted</th>
-                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">Conversion</th>
+                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
+                          Sales Qualified
+                        </th>
+                        <th className="px-3 py-2 text-left text-xs font-semibold uppercase text-slate-500">
+                          Qualification
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">

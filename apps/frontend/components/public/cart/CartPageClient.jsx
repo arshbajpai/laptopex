@@ -24,7 +24,6 @@ import {
   saveLocationToCookies,
 } from "@/utils/locationClient";
 import {
-  dispatchCustomerAuthRequired,
   fetchCurrentCustomer,
   getCustomerAuthUpdatedEventName,
 } from "@/utils/customerAuthClient";
@@ -108,15 +107,13 @@ export default function CartPageClient() {
   const [checkoutSettings, setCheckoutSettings] = useState(DEFAULT_CHECKOUT_SETTINGS);
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState("");
-  const [createAccount, setCreateAccount] = useState(false);
-  const [checkoutMode, setCheckoutMode] = useState("guest");
   const [placingOrder, setPlacingOrder] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [locationSource, setLocationSource] = useState("");
   const [locationPromptState, setLocationPromptState] = useState("idle");
   const [authUser, setAuthUser] = useState(null);
-  const [authReady, setAuthReady] = useState(false);
+  const [createAccount, setCreateAccount] = useState(false);
 
   const manualPincodeVersionRef = useRef(0);
   const lastManualPincodeRef = useRef("");
@@ -278,21 +275,15 @@ export default function CartPageClient() {
       }
       const authenticatedUser = session.authenticated ? session.user : null;
       setAuthUser(authenticatedUser);
-      setCheckoutMode(authenticatedUser ? "login" : "guest");
-      setAuthReady(true);
     }
 
     function onAuthUpdated(event) {
       const detail = event?.detail || {};
       if (detail.authenticated) {
         setAuthUser(detail.user || null);
-        setCheckoutMode("login");
-        setAuthReady(true);
         return;
       }
       setAuthUser(null);
-      setCheckoutMode("guest");
-      setAuthReady(true);
     }
 
     syncAuth();
@@ -531,9 +522,6 @@ export default function CartPageClient() {
   }
 
   function buildPlaceOrderButtonText() {
-    if (checkoutMode === "login" && !authUser) {
-      return "Login / Create Account";
-    }
     if (!hasValidPincode) {
       return "Enter Pincode to Continue";
     }
@@ -581,7 +569,7 @@ export default function CartPageClient() {
           pincode: normalizePincode(customer.pincode),
         },
         paymentMethod: selectedPaymentMethod,
-        createAccount: authUser ? false : createAccount,
+        createAccount: !authUser && createAccount,
         rfid: ensureRfidCookie(),
         page_url: typeof window !== "undefined" ? window.location.href : "",
         recaptchaToken,
@@ -625,10 +613,19 @@ export default function CartPageClient() {
       }
 
       setCustomer(EMPTY_CUSTOMER);
-      setCreateAccount(false);
       setSuccess(
         `Order placed successfully. Order Number: ${data.orderNumber}. Total: ${formatCurrency(data.totalAmount)}.${accountMessage}`,
       );
+
+      if (typeof window.dataLayer !== "undefined") {
+        window.dataLayer.push({
+          event: "order_placed",
+          transaction_id: data.orderNumber,
+          value: Number(data.totalAmount) || 0,
+          currency: "INR",
+          payment_method: "cod",
+        });
+      }
     } catch {
       setError("Failed to place order.");
     } finally {
@@ -637,63 +634,17 @@ export default function CartPageClient() {
   }
 
   function placeOrder() {
-    if (checkoutMode === "login" && !authUser) {
-      setError("Please login to continue checkout.");
-      dispatchCustomerAuthRequired({
-        mode: "login",
-        intent: "checkout-place-order",
-      });
-      return;
-    }
-
     submitOrder();
   }
 
   function renderPaymentMethodNotice() {
     if (selectedPaymentMethod === "pay_after_delivery") {
       return (
-        <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3 shadow-sm sm:p-4">
-          <div>
-            <p className="text-sm font-bold text-amber-900">Pay After Delivery – 100% Risk-Free Purchase</p>
-            <p className="mt-1 text-xs text-amber-900">
-                No advance payment required. <strong>Pay only after complete satisfaction.</strong>
+          <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3 shadow-sm sm:p-4">
+            <p className="text-xs text-amber-900">
+              No advance payment required. <strong>Pay only after complete satisfaction.</strong>
             </p>
           </div>
-
-          <div className="space-y-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-900">How It Works</p>
-            <ul className="space-y-2 text-xs leading-5 text-amber-900">
-              <li className="flex items-start gap-2">
-                <span aria-hidden="true">1.</span>
-                <span>✔ Place your order online</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span aria-hidden="true">2.</span>
-                <span>✔ Our technical expert visits your location</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span aria-hidden="true">3.</span>
-                <span>✔ Check the laptop properly</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span aria-hidden="true">4.</span>
-                <span>
-                  <strong>Pay only if you are fully satisfied</strong>
-                </span>
-              </li>
-            </ul>
-          </div>
-
-          <ul className="list-disc space-y-1 pl-5 text-xs text-amber-900">
-            <li>No Advance Payment</li>
-            <li>20 Days Return & Replacement</li>
-            <li>Trusted by 1 Lakh+ Customers All Over India</li>
-          </ul>
-
-          <p className="rounded-lg bg-amber-900 px-3 py-2 text-xs font-semibold text-white">
-            Your satisfaction comes first - Pay only when you are happy.
-          </p>
-        </div>
       );
     }
 
@@ -827,45 +778,6 @@ export default function CartPageClient() {
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <h3 className="text-lg font-semibold text-slate-900">Customer Details</h3>
               <div className="mt-4 space-y-3">
-                {!authUser && authReady ? (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-                    <p className="text-xs text-amber-900">
-                      Choose checkout mode: Login for saved details, or continue as guest.
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCheckoutMode("login");
-                          dispatchCustomerAuthRequired({
-                            mode: "login",
-                            intent: "checkout-place-order",
-                          });
-                        }}
-                        className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
-                          checkoutMode === "login"
-                            ? "border-amber-400 bg-amber-100 text-amber-900"
-                            : "border-amber-300 bg-white text-amber-900 hover:bg-amber-100"
-                        }`}
-                      >
-                        Login / Create Account
-                      </button>
-                      <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">OR</span>
-                      <button
-                        type="button"
-                        onClick={() => setCheckoutMode("guest")}
-                        className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
-                          checkoutMode === "guest"
-                            ? "border-slate-400 bg-slate-200 text-slate-900"
-                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-                        }`}
-                      >
-                        Guest Checkout
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-
                 {authUser ? (
                   <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
                     Logged in as {authUser.email || authUser.phone || authUser.name || "Customer"}.
@@ -995,20 +907,6 @@ export default function CartPageClient() {
                   ) : null}
                 </div>
 
-                {!authUser && checkoutMode === "guest" ? (
-                  <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={createAccount}
-                      onChange={(event) => setCreateAccount(event.target.checked)}
-                      className="mt-0.5"
-                    />
-                    <span>
-                      Create my account and send random password on email.
-                    </span>
-                  </label>
-                ) : null}
-
                 <button
                   type="button"
                   onClick={placeOrder}
@@ -1017,6 +915,17 @@ export default function CartPageClient() {
                 >
                   {placingOrder ? "Processing..." : buildPlaceOrderButtonText()}
                 </button>
+
+                {!authUser ? (
+                  <label className="flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-800">
+                    <input
+                      type="checkbox"
+                      checked={createAccount}
+                      onChange={(event) => setCreateAccount(event.target.checked)}
+                    />
+                    <span>Create my account and send random password on email.</span>
+                  </label>
+                ) : null}
               </div>
             </section>
           </aside>

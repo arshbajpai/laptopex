@@ -10,7 +10,7 @@ function normalizePath(pathname = "/") {
   }
 
   const sanitized = value.replace(/^\/+|\/+$/g, "");
-  return sanitized ? `/${sanitized}` : "/";
+  return sanitized ? `/${sanitized}/` : "/";
 }
 
 function normalizeLegacyLocalPath(pathname = "/") {
@@ -31,8 +31,15 @@ function normalizeLegacyLocalPath(pathname = "/") {
   return value;
 }
 
-function appendSearchAndHash(url, search = "", hash = "") {
-  return `${url}${search || ""}${hash || ""}`;
+function normalizeParsedCanonicalUrl(parsed, siteUrl) {
+  const isLocalHost = LOCAL_HOSTNAME_PATTERN.test(parsed.hostname);
+  const normalizedPath = normalizePath(
+    isLocalHost ? normalizeLegacyLocalPath(parsed.pathname || "/") : parsed.pathname || "/",
+  );
+  const origin = isLocalHost ? siteUrl : parsed.origin.replace(/\/+$/, "");
+  const canonicalBase = normalizedPath === "/" ? origin : `${origin}${normalizedPath}`;
+
+  return canonicalBase;
 }
 
 function resolveCustomCanonical(canonical = "") {
@@ -46,13 +53,7 @@ function resolveCustomCanonical(canonical = "") {
   if (/^https?:\/\//i.test(customCanonical)) {
     try {
       const parsed = new URL(customCanonical);
-      if (LOCAL_HOSTNAME_PATTERN.test(parsed.hostname)) {
-        const normalizedPath = normalizePath(normalizeLegacyLocalPath(parsed.pathname || "/"));
-        const canonicalBase = normalizedPath === "/" ? siteUrl : `${siteUrl}${normalizedPath}`;
-        return appendSearchAndHash(canonicalBase, parsed.search, parsed.hash);
-      }
-
-      return parsed.toString();
+      return normalizeParsedCanonicalUrl(parsed, siteUrl);
     } catch {
       return customCanonical;
     }
@@ -62,7 +63,7 @@ function resolveCustomCanonical(canonical = "") {
     const parsed = new URL(customCanonical, `${siteUrl}/`);
     const normalizedPath = normalizePath(parsed.pathname || "/");
     const canonicalBase = normalizedPath === "/" ? siteUrl : `${siteUrl}${normalizedPath}`;
-    return appendSearchAndHash(canonicalBase, parsed.search, parsed.hash);
+    return canonicalBase;
   } catch {
     return buildAbsoluteUrl(customCanonical);
   }

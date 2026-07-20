@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { executeRecaptcha } from "@/utils/recaptchaClient";
 import {
   fetchFormConfiguration,
   getDefaultFormConfiguration,
@@ -150,6 +149,14 @@ function resolveFieldLabel(fields, key, fallback) {
 
 function resolveFieldPlaceholder(fields, key, fallback) {
   return normalizeText(resolveConfigField(fields, key)?.placeholder) || fallback;
+}
+
+function getReviewSubmitErrorMessage(error) {
+  const message = normalizeText(error?.message);
+  if (/is not a function/i.test(message)) {
+    return "Captcha verification could not be completed. Please refresh the page and try again.";
+  }
+  return message || "Failed to submit review.";
 }
 
 function StarDisplay({ value = 0, size = "normal" }) {
@@ -489,7 +496,6 @@ export default function ProductReviewsSection({ productId, productTitle, initial
     setSubmitting(true);
 
     try {
-      const recaptchaToken = await executeRecaptcha("review_submit");
       const payload = new FormData();
       payload.set("productId", productId);
       payload.set("name", form.name.trim());
@@ -510,7 +516,6 @@ export default function ProductReviewsSection({ productId, productTitle, initial
       if (videoFile) {
         payload.append("videos", videoFile);
       }
-      payload.set("recaptchaToken", recaptchaToken);
 
       const response = await fetch("/api/reviews", { method: "POST", body: payload });
       const data = await response.json();
@@ -534,7 +539,7 @@ export default function ProductReviewsSection({ productId, productTitle, initial
       setImageFiles([]);
       setVideoFile(null);
     } catch (reviewError) {
-      setSubmitError(reviewError?.message || "Failed to submit review.");
+      setSubmitError(getReviewSubmitErrorMessage(reviewError));
     } finally {
       setSubmitting(false);
     }
@@ -753,7 +758,5 @@ export default function ProductReviewsSection({ productId, productTitle, initial
     </section>
   );
 }
-
-
 
 

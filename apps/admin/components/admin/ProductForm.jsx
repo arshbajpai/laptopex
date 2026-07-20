@@ -6,7 +6,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import ImageUploader from "@/components/admin/ImageUploader";
 import slugify from "@/utils/slugify";
-import { buildAbsoluteUrl } from "@/utils/seo";
+import { buildStorefrontUrl } from "@/utils/siteBaseUrl";
 
 const DEFAULT_USP_TITLE = "Reliable Services, Satisfaction Guaranteed!";
 const DEFAULT_USP_SERVICES = [
@@ -149,6 +149,22 @@ const MULTI_VALUE_DELIMITER = " | ";
 
 function normalizeText(value) {
   return String(value || "").trim();
+}
+
+function cleanCanonicalInput(value) {
+  const input = normalizeText(value);
+  if (!input) {
+    return "";
+  }
+
+  try {
+    const parsed = new URL(input, "https://www.laptopex.com");
+    parsed.search = "";
+    parsed.hash = "";
+    return /^https?:\/\//i.test(input) ? parsed.toString() : parsed.pathname || "/";
+  } catch {
+    return input.split("?")[0].split("#")[0].trim();
+  }
 }
 
 function parseMultiValue(value) {
@@ -845,7 +861,7 @@ export default function ProductForm({ mode = "create", productId = null }) {
   }, [generatedProductSlug, isEditMode, originalSlug]);
 
   const currentProductUrl = useMemo(
-    () => buildAbsoluteUrl(viewProductSlug ? `/product/${viewProductSlug}` : "/product"),
+    () => buildStorefrontUrl(viewProductSlug ? `/product/${viewProductSlug}` : "/product"),
     [viewProductSlug],
   );
 
@@ -855,7 +871,7 @@ export default function ProductForm({ mode = "create", productId = null }) {
   );
 
   const previewProductUrl = useMemo(
-    () => buildAbsoluteUrl(generatedProductSlug ? `/product/${generatedProductSlug}` : "/product"),
+    () => buildStorefrontUrl(generatedProductSlug ? `/product/${generatedProductSlug}` : "/product"),
     [generatedProductSlug],
   );
 
@@ -1943,7 +1959,7 @@ export default function ProductForm({ mode = "create", productId = null }) {
         ogTitle: formData.seo.ogTitle.trim(),
         ogDescription: formData.seo.ogDescription.trim(),
         ogImage: formData.seo.ogImage.trim(),
-        canonical: formData.seo.canonical.trim(),
+        canonical: cleanCanonicalInput(formData.seo.canonical),
         index: formData.seo.index,
       },
     };
@@ -3075,7 +3091,7 @@ Includes 3 year warranty and 20 day return policy."
           <div className="flex flex-wrap items-center justify-end gap-3">
             {viewProductSlug ? (
               <Link
-                href={`/product/${viewProductSlug}`}
+                href={currentProductUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="rounded-lg border border-[#ead585] px-4 py-2.5 text-sm font-medium text-slate-900 transition hover:bg-[#ead585] hover:text-slate-900"

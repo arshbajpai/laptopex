@@ -33,6 +33,7 @@ const leadAttributionSchema = new mongoose.Schema(
 
 const leadLocationSchema = new mongoose.Schema(
   {
+    address: { type: String, trim: true, default: "" },
     city: { type: String, trim: true, default: "" },
     state: { type: String, trim: true, default: "" },
     country: { type: String, trim: true, default: "" },
@@ -88,7 +89,7 @@ const crmLeadSchema = new mongoose.Schema(
   {
     source: {
       type: String,
-      enum: ["form", "whatsapp", "order", "manual"],
+      enum: ["form", "whatsapp", "order", "phone_call", "walk_in", "manual"],
       required: true,
       default: "form",
       index: true,
@@ -96,6 +97,9 @@ const crmLeadSchema = new mongoose.Schema(
     sourceRefId: { type: String, trim: true, default: "", index: true },
     leadAssignmentId: { type: mongoose.Schema.Types.ObjectId, ref: "LeadAssignment", default: null },
     rfid: { type: String, trim: true, default: "", index: true },
+    gclid: { type: String, trim: true, default: "" },
+    googleConversionSent: { type: Boolean, default: false },
+    googleConversionSentAt: { type: Date, default: null },
     sessionId: { type: String, trim: true, default: "", index: true },
     name: { type: String, trim: true, default: "" },
     mobile: { type: String, trim: true, default: "", index: true },
@@ -107,6 +111,10 @@ const crmLeadSchema = new mongoose.Schema(
     assignedUserName: { type: String, trim: true, default: "" },
     assignedUserPhone: { type: String, trim: true, default: "" },
     requirement: { type: String, trim: true, default: "" },
+    clientType: { type: String, trim: true, default: "not_specified", index: true },
+    clientBudgets: { type: [String], default: ["budget_not_specified"], index: true },
+    shortNotes: { type: [String], default: [] },
+    lostReasons: { type: [String], default: [], index: true },
     leadStatus: {
       type: String,
       default: "new",
@@ -139,6 +147,10 @@ crmLeadSchema.index({ "attribution.utmCampaign": 1, createdAt: -1 });
 crmLeadSchema.index({ "attribution.utmTerm": 1, createdAt: -1 });
 crmLeadSchema.index({ "location.city": 1, createdAt: -1 });
 crmLeadSchema.index({ leadStatus: 1, leadQuality: 1, createdAt: -1 });
+crmLeadSchema.index({ clientType: 1, createdAt: -1 });
+crmLeadSchema.index({ clientBudgets: 1, createdAt: -1 });
+crmLeadSchema.index({ shortNotes: 1, createdAt: -1 });
+crmLeadSchema.index({ lostReasons: 1, createdAt: -1 });
 crmLeadSchema.index({ "followUps.nextFollowUpAt": 1, "followUps.status": 1 });
 
 export default mongoose.models.CrmLead || mongoose.model("CrmLead", crmLeadSchema);

@@ -250,21 +250,12 @@ function buildActiveVariantSchema({
     ? `${normalizeWhitespace(product?.title)} - ${variantNameParts.join(" / ")}`
     : normalizeWhitespace(product?.title);
 
-  const params = new URLSearchParams();
-  if (memoryValue) {
-    params.set("ram", memoryValue);
-  }
-  if (storageValue) {
-    params.set("storage", storageValue);
-  }
-  const offerUrl = params.toString() ? `${productUrl}?${params.toString()}` : productUrl;
-
   return {
     "@context": "https://schema.org",
     "@type": "Product",
     "@id": `${productUrl}#active-variant`,
     name: variantName,
-    url: offerUrl,
+    url: productUrl,
     sku: variantSku,
     mpn: variantSku,
     image: imageUrls,
@@ -291,7 +282,7 @@ function buildActiveVariantSchema({
         resolvedStockStatus === "in_stock"
           ? "https://schema.org/InStock"
           : "https://schema.org/OutOfStock",
-      url: offerUrl,
+      url: productUrl,
     },
   };
 }

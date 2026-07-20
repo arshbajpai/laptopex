@@ -151,6 +151,22 @@ function normalizeText(value) {
   return String(value || "").trim();
 }
 
+function cleanCanonicalInput(value) {
+  const input = normalizeText(value);
+  if (!input) {
+    return "";
+  }
+
+  try {
+    const parsed = new URL(input, "https://www.laptopex.com");
+    parsed.search = "";
+    parsed.hash = "";
+    return /^https?:\/\//i.test(input) ? parsed.toString() : parsed.pathname || "/";
+  } catch {
+    return input.split("?")[0].split("#")[0].trim();
+  }
+}
+
 function parseMultiValue(value) {
   if (Array.isArray(value)) {
     return Array.from(
@@ -1943,7 +1959,7 @@ export default function ProductForm({ mode = "create", productId = null }) {
         ogTitle: formData.seo.ogTitle.trim(),
         ogDescription: formData.seo.ogDescription.trim(),
         ogImage: formData.seo.ogImage.trim(),
-        canonical: formData.seo.canonical.trim(),
+        canonical: cleanCanonicalInput(formData.seo.canonical),
         index: formData.seo.index,
       },
     };

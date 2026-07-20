@@ -1,4 +1,5 @@
 const DEFAULT_SITE_BASE_URL = "https://www.laptopex.com";
+const DEFAULT_STOREFRONT_BASE_URL = "https://www.laptopex.com";
 
 function normalizeBaseUrl(value) {
   return typeof value === "string" ? value.trim().replace(/\/+$/, "") : "";
@@ -26,6 +27,22 @@ export function getSiteBaseUrl() {
 
 export function buildSiteUrl(pathname = "/") {
   const baseUrl = getSiteBaseUrl();
+  const normalizedPath = normalizePathname(pathname);
+  return normalizedPath === "/" ? baseUrl : `${baseUrl}${normalizedPath}`;
+}
+
+export function getStorefrontBaseUrl() {
+  const fromEnv = normalizeBaseUrl(
+    process.env.NEXT_PUBLIC_STOREFRONT_URL ||
+    process.env.STOREFRONT_URL ||
+    process.env.FRONTEND_PUBLIC_BASE_URL,
+  );
+
+  return fromEnv || DEFAULT_STOREFRONT_BASE_URL;
+}
+
+export function buildStorefrontUrl(pathname = "/") {
+  const baseUrl = getStorefrontBaseUrl();
   const normalizedPath = normalizePathname(pathname);
   return normalizedPath === "/" ? baseUrl : `${baseUrl}${normalizedPath}`;
 }

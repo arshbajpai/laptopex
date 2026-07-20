@@ -79,7 +79,7 @@ function buildSearchHref(query, extra = {}) {
   });
 
   const queryString = params.toString();
-  return queryString ? `/search?${queryString}` : "/search";
+  return queryString ? `/search/?${queryString}` : "/search/";
 }
 
 function toOptions(list) {
@@ -90,8 +90,8 @@ export async function generateMetadata({ searchParams }) {
   const q = getQueryValue(searchParams, "q");
   const siteUrl = getSiteUrl();
   const canonical = q
-    ? `${siteUrl}/search?q=${encodeURIComponent(q)}`
-    : `${siteUrl}/search`;
+    ? `${siteUrl}/search/?q=${encodeURIComponent(q)}`
+    : `${siteUrl}/search/`;
   const globalDefaults = await getGlobalSeoDefaults();
 
   return buildMetadataWithGlobalSeo({
@@ -131,7 +131,9 @@ export default async function SearchPage({ searchParams }) {
   if (page) params.set("page", page);
   params.set("limit", "24");
 
-  const response = await fetchFromApi(`/api/search?${params.toString()}`);
+  const response = await fetchFromApi(`/api/search?${params.toString()}`, {
+    cache: "no-store",
+  });
   const products = Array.isArray(response?.products) ? response.products : [];
   const blogs = Array.isArray(response?.blogs) ? response.blogs : [];
   const guides = Array.isArray(response?.guides) ? response.guides : [];
@@ -151,7 +153,9 @@ export default async function SearchPage({ searchParams }) {
   const hasAnyResult = counts.products > 0 || counts.blogs > 0 || counts.guides > 0;
   const baseUrl = getSiteUrl().replace(/\/+$/, "");
   const currentQueryString = params.toString();
-  const currentSearchUrl = currentQueryString ? `${baseUrl}/search?${currentQueryString}` : `${baseUrl}/search`;
+  const currentSearchUrl = currentQueryString
+    ? `${baseUrl}/search/?${currentQueryString}`
+    : `${baseUrl}/search/`;
   const visibleResultUrls = [
     ...products.map((item) => (item?.slug ? `/product/${item.slug}` : "")).filter(Boolean),
     ...blogs.map((item) => (item?.slug ? `/${item.slug}` : "")).filter(Boolean),
@@ -164,7 +168,7 @@ export default async function SearchPage({ searchParams }) {
         results: visibleResultUrls,
       })
     : generateSearchPageSchema({
-        url: `${baseUrl}/search`,
+        url: `${baseUrl}/search/`,
       });
 
   const previousPage =

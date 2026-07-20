@@ -24,6 +24,12 @@ const attachmentSchema = new mongoose.Schema(
 
 const replySchema = new mongoose.Schema(
   {
+    conversationType: {
+      type: String,
+      enum: ["client", "internal"],
+      default: "client",
+      index: true,
+    },
     authorType: {
       type: String,
       enum: ["customer", "agent", "system"],
@@ -34,6 +40,15 @@ const replySchema = new mongoose.Schema(
     authorName: { type: String, trim: true, default: "" },
     authorEmail: { type: String, trim: true, lowercase: true, default: "" },
     message: { type: String, trim: true, required: true },
+    ticketStatus: {
+      type: String,
+      enum: SUPPORT_TICKET_STATUS,
+      default: "new",
+      index: true,
+    },
+    nextFollowUpAt: { type: Date, default: null },
+    nextFollowUpMode: { type: String, trim: true, default: "" },
+    nextFollowUpAction: { type: String, trim: true, default: "" },
     attachments: { type: [attachmentSchema], default: [] },
     source: { type: String, trim: true, default: "website" },
     ipAddress: { type: String, trim: true, default: "" },
@@ -50,6 +65,10 @@ const customerSchema = new mongoose.Schema(
     email: { type: String, trim: true, lowercase: true, required: true, index: true },
     mobile: { type: String, trim: true, default: "" },
     company: { type: String, trim: true, default: "" },
+    city: { type: String, trim: true, default: "", index: true },
+    state: { type: String, trim: true, default: "", index: true },
+    pincode: { type: String, trim: true, default: "", index: true },
+    address: { type: String, trim: true, default: "" },
   },
   { _id: false, strict: true },
 );
@@ -118,6 +137,7 @@ const supportTicketSchema = new mongoose.Schema(
 
 supportTicketSchema.index({ status: 1, priority: 1, createdAt: -1 });
 supportTicketSchema.index({ "customer.email": 1, createdAt: -1 });
+supportTicketSchema.index({ "customer.city": 1, "customer.state": 1, createdAt: -1 });
 supportTicketSchema.index({ assignedUserId: 1, status: 1, createdAt: -1 });
 supportTicketSchema.index({ issueCategory: 1, createdAt: -1 });
 

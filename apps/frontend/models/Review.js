@@ -63,7 +63,7 @@ reviewSchema.index({ productId: 1, email: 1 }, { unique: true });
 reviewSchema.index({ createdAt: -1 });
 reviewSchema.index({ "source.wpCommentId": 1 }, { unique: true, sparse: true });
 
-reviewSchema.pre("validate", function reviewPreValidate(next) {
+reviewSchema.pre("validate", function reviewPreValidate() {
   const values = [
     Number(this.ratingProductQuality) || 0,
     Number(this.ratingService) || 0,
@@ -73,13 +73,11 @@ reviewSchema.pre("validate", function reviewPreValidate(next) {
 
   const valid = values.every((value) => value >= 1 && value <= 5);
   if (!valid) {
-    return next(new Error("All rating categories must be between 1 and 5."));
+    throw new Error("All rating categories must be between 1 and 5.");
   }
 
   const total = values.reduce((sum, value) => sum + value, 0);
   this.averageRating = Number((total / values.length).toFixed(2));
-  return next();
 });
 
 export default mongoose.models.Review || mongoose.model("Review", reviewSchema);
-

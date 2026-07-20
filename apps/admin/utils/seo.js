@@ -31,10 +31,6 @@ function normalizeLegacyLocalPath(pathname = "/") {
   return value;
 }
 
-function appendSearchAndHash(url, search = "", hash = "") {
-  return `${url}${search || ""}${hash || ""}`;
-}
-
 function resolveCustomCanonical(canonical = "") {
   const customCanonical = typeof canonical === "string" ? canonical.trim() : "";
   if (!customCanonical) {
@@ -49,9 +45,11 @@ function resolveCustomCanonical(canonical = "") {
       if (LOCAL_HOSTNAME_PATTERN.test(parsed.hostname)) {
         const normalizedPath = normalizePath(normalizeLegacyLocalPath(parsed.pathname || "/"));
         const canonicalBase = normalizedPath === "/" ? siteUrl : `${siteUrl}${normalizedPath}`;
-        return appendSearchAndHash(canonicalBase, parsed.search, parsed.hash);
+        return canonicalBase;
       }
 
+      parsed.search = "";
+      parsed.hash = "";
       return parsed.toString();
     } catch {
       return customCanonical;
@@ -62,7 +60,7 @@ function resolveCustomCanonical(canonical = "") {
     const parsed = new URL(customCanonical, `${siteUrl}/`);
     const normalizedPath = normalizePath(parsed.pathname || "/");
     const canonicalBase = normalizedPath === "/" ? siteUrl : `${siteUrl}${normalizedPath}`;
-    return appendSearchAndHash(canonicalBase, parsed.search, parsed.hash);
+    return canonicalBase;
   } catch {
     return buildAbsoluteUrl(customCanonical);
   }

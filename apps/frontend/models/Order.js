@@ -45,6 +45,7 @@ const orderSchema = new mongoose.Schema(
       default: "processing",
       index: true,
     },
+    rfid: { type: String, trim: true, default: "", index: true },
     trackingId: { type: String, trim: true, default: "" },
     courierName: { type: String, trim: true, default: "" },
     internalNotes: { type: String, trim: true, default: "" },

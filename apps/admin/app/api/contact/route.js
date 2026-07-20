@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import connectToDatabase from "@/lib/mongodb";
 import ContactLead from "@/models/ContactLead";
+import CrmLead from "@/models/CrmLead";
 import FormConfiguration from "@/models/FormConfiguration";
 import { assignNextFormLead } from "@/utils/formSubmissionDistribution";
 import { consumeRateLimit } from "@/utils/rateLimit";
@@ -22,6 +23,27 @@ function normalizeText(value) {
 
 function normalizeEmail(value) {
   return normalizeText(value).toLowerCase();
+}
+
+function normalizePhone(value) {
+  let digits = normalizeText(value).replace(/\D+/g, "");
+  if (!digits) {
+    return "";
+  }
+
+  if (digits.length === 11 && digits.startsWith("0")) {
+    digits = digits.slice(1);
+  }
+
+  if (digits.length === 10) {
+    digits = `91${digits}`;
+  }
+
+  if (!/^\d{11,15}$/.test(digits)) {
+    return "";
+  }
+
+  return digits;
 }
 
 function normalizePageUrl(value) {
@@ -96,6 +118,15 @@ function normalizeTimestamp(value) {
   return parsed.toISOString();
 }
 
+function buildRolling24HourRange(value) {
+  const parsed = new Date(normalizeTimestamp(value) || Date.now());
+  const safeMs = parsed.getTime();
+  const referenceMs = Number.isFinite(safeMs) ? safeMs : Date.now();
+  const start = new Date(referenceMs - 24 * 60 * 60 * 1000);
+  const end = new Date(referenceMs);
+  return { start, end };
+}
+
 function normalizeCustomFields(value) {
   if (!Array.isArray(value)) {
     return [];
@@ -131,7 +162,7 @@ function isValidEmail(value) {
 }
 
 function isValidPhone(value) {
-  return /^[0-9+\-\s()]{7,20}$/.test(value);
+  return Boolean(normalizePhone(value));
 }
 
 function handleDatabaseError(error, fallbackMessage) {
@@ -159,7 +190,7 @@ export async function POST(request) {
 
     const name = normalizeText(body?.name);
     const email = normalizeEmail(body?.email);
-    const phone = normalizeText(body?.phone);
+    const normalizedPhone = normalizePhone(body?.phone);
     const subject = normalizeText(body?.subject);
     const rawMessage = normalizeText(body?.message);
     const pageUrl = normalizePageUrl(body?.page_url || body?.pageUrl);
@@ -178,7 +209,7 @@ export async function POST(request) {
 
     const ip = getRequestIp(request);
     const limiter = consumeRateLimit({
-      key: `contact-submit:${ip}:${rfid || email || phone || "unknown"}`,
+      key: `contact-submit:${ip}:${rfid || email || normalizedPhone || "unknown"}`,
       limit: 20,
       windowMs: 60_000,
     });
@@ -211,7 +242,7 @@ export async function POST(request) {
         { status: 400 },
       );
     }
-    if (!phone || !isValidPhone(phone)) {
+    if (!normalizedPhone || !isValidPhone(normalizedPhone)) {
       return NextResponse.json(
         { success: false, message: "Valid phone number is required." },
         { status: 400 },
@@ -244,6 +275,38 @@ export async function POST(request) {
       request,
     );
 
+    const normalizedTrackingRfid = normalizeRfid(trackingContext.rfid || rfid);
+    if (normalizedTrackingRfid) {
+      const rollingRange = buildRolling24HourRange(clientTimestamp);
+      const [existingLead, existingCrmLead] = await Promise.all([
+        ContactLead.findOne({
+          rfid: normalizedTrackingRfid,
+          createdAt: { $gte: rollingRange.start, $lte: rollingRange.end },
+        })
+          .sort({ createdAt: -1 })
+          .select("_id")
+          .lean(),
+        CrmLead.findOne({
+          rfid: normalizedTrackingRfid,
+          source: { $in: ["form", "order"] },
+          createdAt: { $gte: rollingRange.start, $lte: rollingRange.end },
+        })
+          .sort({ createdAt: -1 })
+          .select("_id source")
+          .lean(),
+      ]);
+
+      if (existingLead?._id || existingCrmLead?._id) {
+        return NextResponse.json({
+          success: true,
+          duplicateSkipped: true,
+          message:
+            normalizeText(targetFormConfiguration?.successMessage) ||
+            "Thank you. We have already received your message in the last 24 hours.",
+        });
+      }
+    }
+
     let assignment = {
       leadAssignmentId: "",
       assignedUserId: "",
@@ -265,7 +328,7 @@ export async function POST(request) {
           productTitle,
           productSlug,
           contactEmail: email,
-          contactPhone: phone,
+          contactPhone: normalizedPhone,
           customFields,
         },
       });
@@ -276,7 +339,7 @@ export async function POST(request) {
     const createdLead = await ContactLead.create({
       name,
       email,
-      phone,
+      phone: normalizedPhone,
       subject,
       message,
       source,
@@ -335,7 +398,7 @@ export async function POST(request) {
         rfid: trackingContext.rfid || rfid,
         sessionId: trackingContext.sessionId,
         name,
-        mobile: phone,
+        mobile: normalizedPhone,
         email,
         pageUrl: trackingContext.pageUrl || pageUrl,
         location: trackingContext.location,
@@ -344,7 +407,6 @@ export async function POST(request) {
         assignedUserName: assignment?.assignedUserName || "",
         assignedUserPhone: assignment?.assignedUserPhone || "",
         requirement: humanizeToken(leadType || lookingFor),
-        leadStatus: "new",
         metadata: {
           source,
           leadType,
@@ -364,7 +426,7 @@ export async function POST(request) {
         await sendPopupLeadNotificationEmails({
           formConfig: targetFormConfiguration,
           name,
-          phone,
+          phone: normalizedPhone,
           email,
           subject,
           message,

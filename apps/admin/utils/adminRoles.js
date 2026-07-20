@@ -36,6 +36,7 @@ export const ADMIN_PERMISSION_CATALOG = [
       { key: "module.google_reviews", label: "Google Reviews" },
       { key: "module.checkout_payments", label: "Checkout & Payments" },
       { key: "module.smtp_settings", label: "SMTP Settings" },
+      { key: "module.captcha_settings", label: "Captcha Setting" },
       { key: "module.media_library", label: "Media Library" },
     ],
   },

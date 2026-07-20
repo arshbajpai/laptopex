@@ -8,6 +8,10 @@ import {
   dispatchCustomerAuthUpdated,
   fetchCurrentCustomer,
 } from "@/utils/customerAuthClient";
+import {
+  SUPPORT_CITIES_BY_STATE,
+  SUPPORT_STATE_OPTIONS,
+} from "@/config/support-location-options";
 
 const TAB_ITEMS = [
   { key: "overview", label: "Overview" },
@@ -35,6 +39,46 @@ const TRACKING_STEPS = ["pending", "confirmed", "processing", "shipped", "delive
 function normalizeTab(value) {
   const normalized = String(value || "").trim().toLowerCase();
   return TAB_ITEMS.some((item) => item.key === normalized) ? normalized : "overview";
+}
+
+function normalizeText(value) {
+  return String(value || "").trim();
+}
+
+function normalizePincode(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  return digits.length === 6 ? digits : "";
+}
+
+function uniqueOptions(values) {
+  return [...new Set(values.map((item) => normalizeText(item)).filter(Boolean))];
+}
+
+async function fetchLocationFromPincode(pincode) {
+  const normalizedPincode = normalizePincode(pincode);
+  if (!normalizedPincode) {
+    return null;
+  }
+
+  try {
+    const response = await fetch(`/api/location/pincode?pincode=${encodeURIComponent(normalizedPincode)}`, {
+      method: "GET",
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      return null;
+    }
+    const payload = await response.json().catch(() => ({}));
+    if (!payload?.success) {
+      return null;
+    }
+    return {
+      city: normalizeText(payload.city),
+      state: normalizeText(payload.state),
+    };
+  } catch {
+    return null;
+  }
 }
 
 function toTitle(value) {
@@ -180,11 +224,16 @@ export default function CustomerDashboardClient() {
   const [expandedOrderId, setExpandedOrderId] = useState("");
   const [expandedTicketId, setExpandedTicketId] = useState("");
   const [supportSubmitting, setSupportSubmitting] = useState(false);
+  const [supportPincodeStatus, setSupportPincodeStatus] = useState("");
   const [replySubmittingId, setReplySubmittingId] = useState("");
   const [supportForm, setSupportForm] = useState({
     orderNumber: "",
     subject: "",
     description: "",
+    city: "",
+    state: "",
+    pincode: "",
+    address: "",
     issueCategory: "other-support",
     priority: "medium",
   });
@@ -307,6 +356,50 @@ export default function CustomerDashboardClient() {
     };
   }, [orders, tickets]);
 
+  const supportCityOptions = useMemo(() => {
+    return uniqueOptions([
+      ...(SUPPORT_CITIES_BY_STATE[supportForm.state] || []),
+      supportForm.city,
+    ]);
+  }, [supportForm.city, supportForm.state]);
+
+  useEffect(() => {
+    const normalizedPincode = normalizePincode(supportForm.pincode);
+    if (!normalizedPincode) {
+      setSupportPincodeStatus("");
+      return;
+    }
+
+    let cancelled = false;
+    setSupportPincodeStatus("Checking pincode...");
+    const timeout = window.setTimeout(async () => {
+      const location = await fetchLocationFromPincode(normalizedPincode);
+      if (cancelled) {
+        return;
+      }
+      if (!location?.city || !location?.state) {
+        setSupportPincodeStatus("Could not auto-fill city and state for this pincode.");
+        return;
+      }
+      setSupportForm((previous) => {
+        if (normalizePincode(previous.pincode) !== normalizedPincode) {
+          return previous;
+        }
+        return {
+          ...previous,
+          state: location.state,
+          city: location.city,
+        };
+      });
+      setSupportPincodeStatus("City and state auto-filled from pincode.");
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [supportForm.pincode]);
+
   function setDashboardTab(nextTab) {
     const tab = normalizeTab(nextTab);
     setActiveTab(tab);
@@ -348,8 +441,15 @@ export default function CustomerDashboardClient() {
     setError("");
     setSuccessMessage("");
 
-    if (!supportForm.subject.trim() || !supportForm.description.trim()) {
-      setError("Subject and description are required.");
+    if (
+      !supportForm.subject.trim() ||
+      !supportForm.description.trim() ||
+      !supportForm.city.trim() ||
+      !supportForm.state.trim() ||
+      !normalizePincode(supportForm.pincode) ||
+      !supportForm.address.trim()
+    ) {
+      setError("Subject, description, city, state, valid pincode, and address are required.");
       return;
     }
 
@@ -362,6 +462,10 @@ export default function CustomerDashboardClient() {
           orderNumber: supportForm.orderNumber,
           subject: supportForm.subject,
           description: supportForm.description,
+          city: supportForm.city,
+          state: supportForm.state,
+          pincode: supportForm.pincode,
+          address: supportForm.address,
           issueCategory: supportForm.issueCategory,
           priority: supportForm.priority,
         }),
@@ -382,7 +486,12 @@ export default function CustomerDashboardClient() {
         ...previous,
         subject: "",
         description: "",
+        city: "",
+        state: "",
+        pincode: "",
+        address: "",
       }));
+      setSupportPincodeStatus("");
       setSuccessMessage(
         createdTicket?.ticketNumber
           ? `Ticket ${createdTicket.ticketNumber} created successfully.`
@@ -754,6 +863,64 @@ export default function CustomerDashboardClient() {
                 maxLength={220}
                 required
               />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="space-y-1">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={supportForm.pincode}
+                    onChange={(event) =>
+                      setSupportForm((previous) => ({
+                        ...previous,
+                        pincode: event.target.value.replace(/\D/g, ""),
+                      }))
+                    }
+                    placeholder="Pincode"
+                    className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-slate-500"
+                    maxLength={6}
+                    required
+                  />
+                  {supportPincodeStatus ? <p className="text-xs text-slate-500">{supportPincodeStatus}</p> : null}
+                </label>
+                <select
+                  value={supportForm.state}
+                  onChange={(event) =>
+                    setSupportForm((previous) => ({ ...previous, state: event.target.value, city: "" }))
+                  }
+                  className="h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-slate-500"
+                  required
+                >
+                  <option value="">Select state</option>
+                  {uniqueOptions([...SUPPORT_STATE_OPTIONS, supportForm.state]).map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <select
+                value={supportForm.city}
+                onChange={(event) => setSupportForm((previous) => ({ ...previous, city: event.target.value }))}
+                className="h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-slate-500"
+                disabled={!supportForm.state}
+                required
+              >
+                <option value="">{supportForm.state ? "Select city" : "Select state first"}</option>
+                {supportCityOptions.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+              <textarea
+                value={supportForm.address}
+                onChange={(event) => setSupportForm((previous) => ({ ...previous, address: event.target.value }))}
+                rows={3}
+                placeholder="Complete address"
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-slate-500"
+                maxLength={500}
+                required
+              />
               <textarea
                 value={supportForm.description}
                 onChange={(event) => setSupportForm((previous) => ({ ...previous, description: event.target.value }))}
@@ -816,6 +983,10 @@ export default function CustomerDashboardClient() {
                       <p className="mt-2 text-xs text-slate-600">
                         Order: <span className="font-semibold text-slate-800">{ticket.orderNumber || "-"}</span> | Raised{" "}
                         {formatDate(ticket.createdAt, true)}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-600">
+                        Location: {[ticket.customer?.city, ticket.customer?.state].filter(Boolean).join(", ") || "-"}
+                        {ticket.customer?.pincode ? ` - ${ticket.customer.pincode}` : ""}
                       </p>
 
                       {isExpanded ? (

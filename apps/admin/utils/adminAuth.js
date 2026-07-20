@@ -4,8 +4,35 @@ import User from "@/models/User";
 import { isAdminRole, isSuperAdminRole } from "@/config/user-access";
 import { verifyToken } from "@/utils/auth";
 
+function readTokenFromAuthHeader(request) {
+  const authHeader = String(
+    request?.headers?.get?.("authorization") || request?.headers?.get?.("Authorization") || "",
+  ).trim();
+  if (!authHeader) {
+    return "";
+  }
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (!match) {
+    return "";
+  }
+  return String(match[1] || "").trim();
+}
+
+function readTokenFromRequest(request) {
+  const cookieToken = request.cookies.get("admin_token")?.value;
+  if (cookieToken) {
+    return cookieToken;
+  }
+  const bearerToken = readTokenFromAuthHeader(request);
+  if (bearerToken) {
+    return bearerToken;
+  }
+  const rawHeaderToken = String(request?.headers?.get?.("x-admin-token") || "").trim();
+  return rawHeaderToken;
+}
+
 export async function authorizeAdminRequest(request) {
-  const token = request.cookies.get("admin_token")?.value;
+  const token = readTokenFromRequest(request);
 
   if (!token) {
     return {

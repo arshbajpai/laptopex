@@ -74,7 +74,11 @@ export const FORM_SUBMISSION_DISTRIBUTION_ASSIGNABLE_ROLE_IDS = [
 
 export const CRM_LEAD_ASSIGNABLE_ROLE_IDS = [ROLE_IDS.sales];
 
-export const SUPPORT_ASSIGNABLE_ROLE_IDS = [ROLE_IDS.operation];
+export const SUPPORT_ASSIGNABLE_ROLE_IDS = [
+  ROLE_IDS.operation,
+  ROLE_IDS.superAdmin,
+  ROLE_IDS.legacyAdmin,
+];
 
 export const FORM_SUBMISSION_DISTRIBUTION_CONFIG_ROLE_IDS = [
   ROLE_IDS.superAdmin,
@@ -130,6 +134,14 @@ export const SUPPORT_DESK_ACCESS_ROLE_IDS = [
 export const SUPPORT_DESK_CONFIG_ROLE_IDS = [
   ROLE_IDS.superAdmin,
   ROLE_IDS.manager,
+  ROLE_IDS.legacyAdmin,
+];
+
+export const CAPTCHA_SETTINGS_CONFIG_ROLE_IDS = [
+  ROLE_IDS.superAdmin,
+  ROLE_IDS.manager,
+  ROLE_IDS.marketing,
+  ROLE_IDS.marketingManager,
   ROLE_IDS.legacyAdmin,
 ];
 
@@ -201,6 +213,10 @@ export function canAccessSupportDesk(value) {
 
 export function canConfigureSupportDesk(value) {
   return SUPPORT_DESK_CONFIG_ROLE_IDS.includes(normalizeRoleId(value));
+}
+
+export function canConfigureCaptchaSettings(value) {
+  return CAPTCHA_SETTINGS_CONFIG_ROLE_IDS.includes(normalizeRoleId(value));
 }
 
 export function toRoleMetadata(roleValue) {

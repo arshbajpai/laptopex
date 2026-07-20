@@ -1,4 +1,5 @@
 const RECAPTCHA_SCRIPT_ID = "laptopex-recaptcha-v3-script";
+const RECAPTCHA_FALLBACK_CONTAINER_ID = "laptopex-recaptcha-v2-fallback";
 const DEFAULT_TIMEOUT_MS = 10000;
 
 function normalizeText(value) {
@@ -12,6 +13,46 @@ function getSiteKeyFromMetaTag() {
 
   const meta = document.querySelector("meta[name='laptopex-recaptcha-site-key']");
   return normalizeText(meta?.getAttribute("content"));
+}
+
+function getGrecaptcha() {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  const grecaptcha = window.grecaptcha;
+  if (
+    grecaptcha &&
+    typeof grecaptcha.ready === "function" &&
+    typeof grecaptcha.execute === "function"
+  ) {
+    return grecaptcha;
+  }
+
+  return null;
+}
+
+function getOrCreateFallbackContainer() {
+  let container = document.getElementById(RECAPTCHA_FALLBACK_CONTAINER_ID);
+  if (container) {
+    return container;
+  }
+
+  container = document.createElement("div");
+  container.id = RECAPTCHA_FALLBACK_CONTAINER_ID;
+  container.style.position = "fixed";
+  container.style.left = "-10000px";
+  container.style.bottom = "0";
+  container.style.width = "1px";
+  container.style.height = "1px";
+  container.style.overflow = "hidden";
+  document.body.appendChild(container);
+  return container;
+}
+
+function shouldTryInvisibleFallback(error) {
+  const message = normalizeText(error?.message);
+  return /is not a function|invalid key type|not loaded|invalid site key/i.test(message);
 }
 
 export function getRecaptchaSiteKey() {
@@ -36,8 +77,9 @@ function waitForGrecaptchaReady(timeoutMs) {
       reject(new Error("reCAPTCHA initialization timed out."));
     }, timeoutMs);
 
-    if (window.grecaptcha?.ready) {
-      window.grecaptcha.ready(() => {
+    const grecaptcha = getGrecaptcha();
+    if (grecaptcha) {
+      grecaptcha.ready(() => {
         window.clearTimeout(timeoutId);
         resolve();
       });
@@ -49,7 +91,7 @@ function waitForGrecaptchaReady(timeoutMs) {
 }
 
 async function ensureRecaptchaLoaded(siteKey, timeoutMs) {
-  if (window.grecaptcha?.execute && window.grecaptcha?.ready) {
+  if (getGrecaptcha()) {
     await waitForGrecaptchaReady(timeoutMs);
     return;
   }
@@ -67,7 +109,7 @@ async function ensureRecaptchaLoaded(siteKey, timeoutMs) {
   await new Promise((resolve, reject) => {
     const startedAt = Date.now();
     const interval = window.setInterval(() => {
-      if (window.grecaptcha?.execute && window.grecaptcha?.ready) {
+      if (getGrecaptcha()) {
         window.clearInterval(interval);
         resolve();
         return;
@@ -83,6 +125,60 @@ async function ensureRecaptchaLoaded(siteKey, timeoutMs) {
   await waitForGrecaptchaReady(timeoutMs);
 }
 
+function executeInvisibleRecaptcha(grecaptcha, siteKey, timeoutMs) {
+  if (typeof grecaptcha.render !== "function") {
+    throw new Error("Captcha could not be completed. Please refresh the page and try again.");
+  }
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timeoutId = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        reject(new Error("Captcha verification timed out. Please try again."));
+      }
+    }, timeoutMs);
+
+    function finish(error, token = "") {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      window.clearTimeout(timeoutId);
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve(token);
+    }
+
+    try {
+      const container = getOrCreateFallbackContainer();
+      const existingWidgetId = window.__laptopexInvisibleRecaptchaWidgetId;
+      const widgetId =
+        typeof existingWidgetId === "number"
+          ? existingWidgetId
+          : grecaptcha.render(container, {
+              sitekey: siteKey,
+              size: "invisible",
+              callback: (token) => finish(null, token),
+              "error-callback": () =>
+                finish(new Error("Captcha verification failed. Please try again.")),
+              "expired-callback": () =>
+                finish(new Error("Captcha expired. Please try again.")),
+            });
+
+      window.__laptopexInvisibleRecaptchaWidgetId = widgetId;
+      if (typeof grecaptcha.reset === "function") {
+        grecaptcha.reset(widgetId);
+      }
+      grecaptcha.execute(widgetId);
+    } catch (error) {
+      finish(error);
+    }
+  });
+}
+
 export async function executeRecaptcha(action = "submit", options = {}) {
   if (typeof window === "undefined") {
     return "";
@@ -96,7 +192,22 @@ export async function executeRecaptcha(action = "submit", options = {}) {
   const timeoutMs = Number(options?.timeoutMs) > 0 ? Number(options.timeoutMs) : DEFAULT_TIMEOUT_MS;
   await ensureRecaptchaLoaded(siteKey, timeoutMs);
 
-  const token = await window.grecaptcha.execute(siteKey, { action });
+  const grecaptcha = getGrecaptcha();
+  if (!grecaptcha) {
+    throw new Error("Captcha could not be initialized. Please refresh the page and try again.");
+  }
+
+  let token = "";
+  try {
+    token = await grecaptcha.execute(siteKey, { action });
+  } catch (error) {
+    if (shouldTryInvisibleFallback(error)) {
+      token = await executeInvisibleRecaptcha(grecaptcha, siteKey, timeoutMs);
+    } else {
+      throw error;
+    }
+  }
+
   if (!normalizeText(token)) {
     throw new Error("Captcha token could not be generated.");
   }

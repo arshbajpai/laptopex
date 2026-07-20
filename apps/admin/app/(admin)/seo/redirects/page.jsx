@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import AdminPaginationControls from "@/components/admin/AdminPaginationControls";
 
 const DEFAULT_FORM = {
   id: "",
@@ -36,6 +37,7 @@ export default function AdminSeoRedirectsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [warnings, setWarnings] = useState([]);
@@ -240,6 +242,51 @@ export default function AdminSeoRedirectsPage() {
     await loadData(nextFilters);
   }
 
+  async function exportCsv() {
+    setExporting(true);
+    setError("");
+    setSuccess("");
+    setWarnings([]);
+
+    try {
+      const searchParams = new URLSearchParams();
+      searchParams.set("export", "csv");
+      if (normalizeText(filters.search)) {
+        searchParams.set("search", normalizeText(filters.search));
+      }
+      if (normalizeText(filters.status)) {
+        searchParams.set("status", normalizeText(filters.status));
+      }
+      if (normalizeText(filters.type)) {
+        searchParams.set("type", normalizeText(filters.type));
+      }
+
+      const response = await fetch(`/api/admin/seo/redirects?${searchParams.toString()}`, {
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        setError(data?.message || "Failed to export redirects.");
+        return;
+      }
+
+      const blob = await response.blob();
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const today = new Date().toISOString().slice(0, 10);
+      link.href = downloadUrl;
+      link.download = `redirects-${today}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(downloadUrl);
+    } catch {
+      setError("Failed to export redirects.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function changePage(nextPage) {
     const nextFilters = { ...filters, page: nextPage };
     setFilters(nextFilters);
@@ -386,7 +433,7 @@ export default function AdminSeoRedirectsPage() {
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <form onSubmit={applyFilters} className="grid gap-3 md:grid-cols-4">
+        <form onSubmit={applyFilters} className="grid gap-3 md:grid-cols-5">
           <input
             type="text"
             value={filters.search}
@@ -424,6 +471,14 @@ export default function AdminSeoRedirectsPage() {
             className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
           >
             Apply Filters
+          </button>
+          <button
+            type="button"
+            onClick={exportCsv}
+            disabled={exporting}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {exporting ? "Exporting..." : "Export CSV"}
           </button>
         </form>
       </section>
@@ -559,28 +614,13 @@ export default function AdminSeoRedirectsPage() {
             {pagination.totalCount} redirects | Page {pagination.currentPage} of{" "}
             {Math.max(1, pagination.totalPages)}
           </p>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={pagination.currentPage <= 1 || loading}
-              onClick={() => changePage(pagination.currentPage - 1)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              disabled={
-                loading ||
-                pagination.totalPages === 0 ||
-                pagination.currentPage >= pagination.totalPages
-              }
-              onClick={() => changePage(pagination.currentPage + 1)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              Next
-            </button>
-          </div>
+          <AdminPaginationControls
+            currentPage={pagination.currentPage}
+            totalPages={pagination.totalPages}
+            disabled={loading}
+            size="xs"
+            onPageChange={changePage}
+          />
         </div>
       </section>
     </section>

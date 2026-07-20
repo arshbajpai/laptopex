@@ -17,6 +17,7 @@ export const DEFAULT_POPUP_SETTINGS = {
   targetCategoryPages: true,
   targetProductPages: true,
   urlContainsRules: [],
+  excludeUrlContainsRules: [],
   heading: "Get Best Deal on Business Laptops",
   description: "Fill the form and our laptop expert will contact you.",
   formHeading: "Quick Enquiry",

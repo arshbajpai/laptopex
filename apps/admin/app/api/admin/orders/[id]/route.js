@@ -8,6 +8,7 @@ import {
   sendPaymentStatusUpdateEmail,
 } from "@/utils/orderNotificationEmail";
 import { isValidObjectId } from "@/utils/productPayload";
+import { syncOrderCrmQualification } from "@/utils/crmLead";
 
 function getOrderId(params) {
   return typeof params?.id === "string" ? params.id.trim() : "";
@@ -158,6 +159,15 @@ export async function PUT(request, { params }) {
       update.courierName !== undefined;
 
     try {
+      if (orderStatusChanged) {
+        await syncOrderCrmQualification({
+          orderId: order?._id?.toString?.() || "",
+          orderNumber: order?.orderNumber || "",
+          orderValue: Number(order?.totalAmount) || 0,
+          orderStatus: order?.orderStatus || "",
+          mobile: order?.customerDetails?.phone || "",
+        });
+      }
       if (paymentStatusChanged) {
         await sendPaymentStatusUpdateEmail(order);
       }

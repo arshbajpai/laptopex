@@ -65,6 +65,64 @@ export function normalizePriority(value, fallback = "medium") {
   return fallback;
 }
 
+export function normalizeConversationType(value, fallback = "client") {
+  const normalized = normalizeText(value).toLowerCase();
+  if (normalized === "internal" || normalized === "client") {
+    return normalized;
+  }
+  return fallback;
+}
+
+export function isClosedTicketStatus(value) {
+  return normalizeStatus(value, "") === "closed";
+}
+
+export function getAllowedActionStatuses(currentStatus) {
+  const normalizedCurrentStatus = normalizeStatus(currentStatus, "new");
+  if (normalizedCurrentStatus === "closed") {
+    return ["closed"];
+  }
+
+  const base = ["open", "pending_customer", "pending_agent", "resolved", "closed"];
+  if (normalizedCurrentStatus === "new") {
+    return ["new", ...base];
+  }
+  return base;
+}
+
+export function canSetTicketStatus(currentStatus, requestedStatus) {
+  const normalizedCurrentStatus = normalizeStatus(currentStatus, "new");
+  const normalizedRequestedStatus = normalizeStatus(requestedStatus, "");
+
+  if (!normalizedRequestedStatus) {
+    return true;
+  }
+  if (normalizedCurrentStatus === "closed" && normalizedRequestedStatus !== "closed") {
+    return false;
+  }
+  if (normalizedCurrentStatus !== "new" && normalizedRequestedStatus === "new") {
+    return false;
+  }
+
+  return getAllowedActionStatuses(normalizedCurrentStatus).includes(normalizedRequestedStatus);
+}
+
+export function getAutoTicketStatusForAgentReply(currentStatus) {
+  const normalizedCurrentStatus = normalizeStatus(currentStatus, "new");
+  if (normalizedCurrentStatus === "closed") {
+    return "closed";
+  }
+  return "pending_customer";
+}
+
+export function getAutoTicketStatusForCustomerReply(currentStatus) {
+  const normalizedCurrentStatus = normalizeStatus(currentStatus, "new");
+  if (normalizedCurrentStatus === "closed") {
+    return "closed";
+  }
+  return "pending_agent";
+}
+
 export function normalizeIssueCategory(value, issueCategories = DEFAULT_SUPPORT_SETTINGS.issueCategories) {
   const normalized = normalizeText(value).toLowerCase();
   const validValues = Array.isArray(issueCategories)
@@ -182,12 +240,25 @@ export async function getSupportSettings() {
 export async function generateNextTicketNumber() {
   await connectToDatabase();
 
-  const updated = await Settings.findOneAndUpdate(
+  await Settings.updateOne(
     {},
     {
       $setOnInsert: {
         supportTicketPrefix: DEFAULT_TICKET_PREFIX,
         supportLastTicketNumber: DEFAULT_TICKET_START,
+      },
+    },
+    {
+      upsert: true,
+      setDefaultsOnInsert: true,
+    },
+  );
+
+  const updated = await Settings.findOneAndUpdate(
+    {},
+    {
+      $setOnInsert: {
+        supportTicketPrefix: DEFAULT_TICKET_PREFIX,
       },
       $inc: { supportLastTicketNumber: 1 },
     },
@@ -210,13 +281,15 @@ export async function generateNextTicketNumber() {
 
 export function serializeSupportTicket(ticketDoc, { includeInternal = false } = {}) {
   const ticket = ticketDoc || {};
-  const replies = Array.isArray(ticket.replies)
+  const allReplies = Array.isArray(ticket.replies)
     ? ticket.replies.map((item) => ({
         id: item?._id?.toString?.() || "",
+        conversationType: normalizeConversationType(item?.conversationType, "client"),
         authorType: normalizeText(item?.authorType) || "customer",
         authorName: normalizeText(item?.authorName),
         createdAt: item?.createdAt || null,
         message: normalizeText(item?.message),
+        ticketStatus: normalizeStatus(item?.ticketStatus, ""),
         attachments: Array.isArray(item?.attachments)
           ? item.attachments.map((attachment) => ({
               key: includeInternal ? normalizeText(attachment?.key) : "",
@@ -228,6 +301,10 @@ export function serializeSupportTicket(ticketDoc, { includeInternal = false } = 
           : [],
       }))
     : [];
+
+  const clientReplies = allReplies.filter((reply) => reply.conversationType !== "internal");
+  const internalReplies = allReplies.filter((reply) => reply.conversationType === "internal");
+  const replies = includeInternal ? allReplies : clientReplies;
 
   return {
     id: ticket?._id?.toString?.() || "",
@@ -244,6 +321,10 @@ export function serializeSupportTicket(ticketDoc, { includeInternal = false } = 
       email: normalizeEmail(ticket?.customer?.email),
       mobile: normalizeText(ticket?.customer?.mobile),
       company: normalizeText(ticket?.customer?.company),
+      city: normalizeText(ticket?.customer?.city),
+      state: normalizeText(ticket?.customer?.state),
+      pincode: normalizeText(ticket?.customer?.pincode),
+      address: normalizeText(ticket?.customer?.address),
     },
     rfid: normalizeText(ticket?.rfid),
     pageUrl: normalizeText(ticket?.pageUrl),
@@ -264,6 +345,8 @@ export function serializeSupportTicket(ticketDoc, { includeInternal = false } = 
         }))
       : [],
     replies,
+    clientReplies,
+    internalReplies: includeInternal ? internalReplies : [],
     unreadForCustomer: Boolean(ticket?.unreadForCustomer),
     unreadForAgent: Boolean(ticket?.unreadForAgent),
     closedAt: ticket?.closedAt || null,
