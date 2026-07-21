@@ -31,25 +31,25 @@ export const BANGALORE_LP_CONTENT = {
     certificationText: "ISO 9001:2015 Certified Company — Quality Assured, Trust Delivered.",
     uspItems: [
       {
-        icon: "fa-shield-halved",
-        iconBg: "bg-[#2d8a3e]/10",
-        iconColor: "text-[#2d8a3e]",
+        icon: "fa-award",
+        iconBg: "bg-[#f7a400]/10",
+        iconColor: "text-[#f7a400]",
         title: "3-Year On-Site Warranty",
         text:
           "Every refurbished laptop comes with a comprehensive 3-Year On-Site Warranty, giving you reliable after-sales support and complete peace of mind long after your purchase.",
       },
       {
-        icon: "fa-rotate-left",
-        iconBg: "bg-[#d4a129]/10",
-        iconColor: "text-[#d4a129]",
+        icon: "fa-retweet",
+        iconBg: "bg-[#f7a400]/10",
+        iconColor: "text-[#f7a400]",
         title: "20-Day Return & Replacement",
         text:
           "Buying a second hand laptop in Bangalore is now worry-free. If your laptop doesn't meet your expectations, our 20-Day Return & Replacement Policy lets you exchange or return it with ease.",
       },
       {
-        icon: "fa-money-bill-wave",
-        iconBg: "bg-[#2d8a3e]/10",
-        iconColor: "text-[#2d8a3e]",
+        icon: "fa-smile-beam",
+        iconBg: "bg-[#f7a400]/10",
+        iconColor: "text-[#f7a400]",
         title: "Pay After Delivery",
         text:
           "Not comfortable paying upfront? With Pay After Delivery, you can inspect and test your laptop before making the payment.",
@@ -57,8 +57,8 @@ export const BANGALORE_LP_CONTENT = {
       {
         icon: "fa-handshake",
         variant: "regular",
-        iconBg: "bg-[#1a2332]/[0.07]",
-        iconColor: "text-[#1a2332]",
+        iconBg: "bg-[#f7a400]/10",
+        iconColor: "text-[#f7a400]",
         title: "90+ Channel Partners",
         text:
           "Every refurbished laptop in Bangalore is sourced through our network of 90+ trusted channel partners, ensuring genuine, commercial-grade laptops that meet LaptopEx's quality standards.",

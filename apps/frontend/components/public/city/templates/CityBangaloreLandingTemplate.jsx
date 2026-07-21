@@ -12,6 +12,18 @@ import { resolveCityTemplateRuntimeData } from "@/components/public/city/templat
 
 const ENABLE_PUBLIC_INLINE_EDIT = process.env.NEXT_PUBLIC_ENABLE_PUBLIC_INLINE_EDIT !== "false";
 
+const TRUST_USP_ICON_STYLES = [
+  { icon: "fa-award", iconBg: "bg-[#f7a400]/10", iconColor: "text-[#f7a400]" },
+  { icon: "fa-retweet", iconBg: "bg-[#f7a400]/10", iconColor: "text-[#f7a400]" },
+  { icon: "fa-smile-beam", iconBg: "bg-[#f7a400]/10", iconColor: "text-[#f7a400]" },
+  {
+    icon: "fa-handshake",
+    variant: "regular",
+    iconBg: "bg-[#f7a400]/10",
+    iconColor: "text-[#f7a400]",
+  },
+];
+
 function mergeContent(content) {
   return {
     ...BANGALORE_LP_CONTENT,
@@ -49,24 +61,28 @@ function TrustSection({ content }) {
 
         <div className="mt-10 grid gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-stretch">
           <div className="grid gap-4 sm:grid-cols-2">
-            {(trust.uspItems || []).map((item) => (
-              <article
-                key={item.title}
-                className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white p-5 text-center shadow-sm"
-              >
-                <span
-                  className={`flex h-[54px] w-[54px] items-center justify-center rounded-2xl ${item.iconBg}`}
+            {(trust.uspItems || []).map((item, index) => {
+              const iconStyle = TRUST_USP_ICON_STYLES[index] || TRUST_USP_ICON_STYLES[0];
+
+              return (
+                <article
+                  key={item.title}
+                  className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white p-5 text-center shadow-sm"
                 >
-                  <FaIcon
-                    iconClassName={`${item.variant === "regular" ? "fa-regular" : "fa-solid"} ${item.icon}`}
-                    className={`text-xl ${item.iconColor}`}
-                    aria-hidden="true"
-                  />
-                </span>
-                <h3 className="mt-3 text-base font-bold text-slate-900">{item.title}</h3>
-                <p className="mt-2 text-[13px] leading-[1.55] text-slate-500">{item.text}</p>
-              </article>
-            ))}
+                  <span
+                    className={`flex h-[54px] w-[54px] items-center justify-center rounded-2xl ${iconStyle.iconBg}`}
+                  >
+                    <FaIcon
+                      iconClassName={`${iconStyle.variant === "regular" ? "fa-regular" : "fa-solid"} ${iconStyle.icon}`}
+                      className={`text-xl ${iconStyle.iconColor}`}
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <h3 className="mt-3 text-base font-bold text-slate-900">{item.title}</h3>
+                  <p className="mt-2 text-[13px] leading-[1.55] text-slate-500">{item.text}</p>
+                </article>
+              );
+            })}
           </div>
 
           <div className="relative min-h-[280px] overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#061221] to-[#0d2440] p-3 shadow-[0_18px_44px_rgba(15,23,42,0.18)]">
