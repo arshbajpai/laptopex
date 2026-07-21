@@ -11,6 +11,8 @@ import { getProductWarrantyLabel } from "@/utils/productWarranty";
 
 const DEFAULT_PAGE_TITLE_PREFIX = "Second Hand Laptop in";
 const DEFAULT_SERVICE_TYPE = "Refurbished Laptop Sales";
+const BANGALORE_GMB_URL = "https://share.google/8FzXURbyUsq9JFKkp";
+const BANGALORE_BUSINESS_NAME = "LaptopEx- Bangalore Head Office";
 const datasetProductsCache = new Map();
 
 const CITY_STATE_MAP = {
@@ -566,7 +568,7 @@ export async function buildCityPageStructuredDataGraph(cityPage, { slug = "" } =
     ? {
         "@type": "LocalBusiness",
         "@id": `${pageUrl}#localbusiness`,
-        name: "LaptopEx - HSR Layout",
+        name: BANGALORE_BUSINESS_NAME,
         url: pageUrl,
         telephone: "+91-7303134098",
         image: logoUrl,
@@ -593,7 +595,7 @@ export async function buildCityPageStructuredDataGraph(cityPage, { slug = "" } =
           "@type": "City",
           name: "Bengaluru",
         },
-        ...(gmbUrl ? { sameAs: [gmbUrl] } : {}),
+        sameAs: [BANGALORE_GMB_URL],
         parentOrganization: { "@id": organizationId },
       }
     : gmbUrl
