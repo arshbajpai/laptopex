@@ -8,6 +8,8 @@ import Page from "@/models/Page";
 import CustomerFeed from "@/models/CustomerFeed";
 import ProductDataSet from "@/models/ProductDataSet";
 import { BANGALORE_HERO_IMAGES } from "@/config/bangalore-seo";
+import { BANGALORE_LP_CONTENT, BANGALORE_LP_DATASETS } from "@/config/bangalore-lp-template-content";
+import { resolveCityTemplateRuntimeData } from "@/components/public/city/templateRuntime";
 import { getDefaultStaticPageSummaries } from "@/utils/staticPageDefaults";
 import { getSiteBaseUrl } from "@/utils/siteBaseUrl";
 import { buildCustomerFeedAltText } from "@/utils/customerFeeds";
@@ -72,7 +74,7 @@ function buildUrlNode({ loc, lastmod, images = [] }) {
   return `<url><loc>${escapedLoc}</loc>${escapedLastmod ? `<lastmod>${escapedLastmod}</lastmod>` : ""}${imageNodes}</url>`;
 }
 
-async function resolveDatasetProductsForImages(slug, limit = 8) {
+async function resolveDisplayedDatasetProductsForImages(slug, limit = 8) {
   const dataSet = await ProductDataSet.findOne({
     slug,
     isDeleted: false,
@@ -84,21 +86,82 @@ async function resolveDatasetProductsForImages(slug, limit = 8) {
     .sort((a, b) => Number(a?.priority || 0) - Number(b?.priority || 0))
     .slice(0, limit);
   const productIds = entries.map((entry) => entry?.productId).filter(Boolean);
-  if (productIds.length === 0) {
-    return [];
+  const products =
+    productIds.length > 0
+      ? await Product.find({
+          _id: { $in: productIds },
+          isDeleted: false,
+          isActive: true,
+        })
+          .select("title images")
+          .lean()
+      : [];
+  const productById = new Map(products.map((product) => [String(product._id), product]));
+  const orderedProducts = entries.map((entry) => productById.get(String(entry.productId))).filter(Boolean);
+
+  if (orderedProducts.length >= limit) {
+    return orderedProducts.slice(0, limit);
   }
-  const products = await Product.find({
-    _id: { $in: productIds },
+
+  const excludedIds = new Set(orderedProducts.map((product) => String(product?._id || "")).filter(Boolean));
+  const fallbackProducts = await Product.find({
     isDeleted: false,
     isActive: true,
+    ...(excludedIds.size > 0 ? { _id: { $nin: Array.from(excludedIds) } } : {}),
   })
+    .sort({ createdAt: -1 })
+    .limit(Math.min(limit * 3, 50))
     .select("title images")
     .lean();
-  const productById = new Map(products.map((product) => [String(product._id), product]));
-  return entries.map((entry) => productById.get(String(entry.productId))).filter(Boolean);
+
+  for (const fallbackProduct of fallbackProducts) {
+    const id = String(fallbackProduct?._id || "");
+    if (!id || excludedIds.has(id)) {
+      continue;
+    }
+    excludedIds.add(id);
+    orderedProducts.push(fallbackProduct);
+    if (orderedProducts.length >= limit) {
+      break;
+    }
+  }
+
+  return orderedProducts.slice(0, limit);
 }
 
-async function buildBangaloreImageSitemapEntries(siteUrl) {
+async function resolveBangaloreCustomerImages(limit = 8) {
+  return CustomerFeed.aggregate([
+    { $match: { status: "active" } },
+    {
+      $addFields: {
+        priorityCityRank: {
+          $cond: [
+            {
+              $eq: [{ $toLower: { $ifNull: ["$city", ""] } }, "bangalore"],
+            },
+            0,
+            1,
+          ],
+        },
+      },
+    },
+    { $sort: { priorityCityRank: 1, displayOrder: 1, createdAt: -1 } },
+    { $limit: limit },
+    {
+      $project: {
+        imagePath: 1,
+        thumbnailPath: 1,
+        customerName: 1,
+        city: 1,
+        laptopModel: 1,
+        caption: 1,
+        altText: 1,
+      },
+    },
+  ]);
+}
+
+async function buildBangaloreImageSitemapEntries(siteUrl, cityPage = null) {
   const imageMap = new Map();
   const addImage = (loc, title) => {
     const absoluteLoc = toAbsoluteImageUrl(loc, siteUrl);
@@ -108,21 +171,42 @@ async function buildBangaloreImageSitemapEntries(siteUrl) {
     imageMap.set(absoluteLoc, { loc: absoluteLoc, title });
   };
 
-  BANGALORE_HERO_IMAGES.forEach((image) => addImage(image.url, image.title));
+  const content = {
+    ...BANGALORE_LP_CONTENT,
+    ...(cityPage?.content || {}),
+  };
+  const heroSlides =
+    Array.isArray(content?.heroSlides) && content.heroSlides.length > 0
+      ? content.heroSlides
+      : BANGALORE_LP_CONTENT.heroSlides;
+  heroSlides.forEach((slide) => addImage(slide?.src, slide?.alt));
+  BANGALORE_HERO_IMAGES.filter((image) => /skyline/i.test(image?.url || "")).forEach((image) =>
+    addImage(image.url, image.title),
+  );
+
+  const datasets = { ...BANGALORE_LP_DATASETS, ...(cityPage?.datasets || {}) };
+  const runtimeData = await resolveCityTemplateRuntimeData({
+    datasets,
+    includePremiumDataSets: false,
+  });
+  const trendingSlug = runtimeData?.trendingSlug || datasets.trending || BANGALORE_LP_DATASETS.trending;
+  const premiumSlug = datasets.premiumThreeYear || BANGALORE_LP_DATASETS.premiumThreeYear;
 
   const [trendingProducts, premiumProducts, customerFeeds] = await Promise.all([
-    resolveDatasetProductsForImages("high-performance", 8),
-    resolveDatasetProductsForImages("3-year-warranty", 8),
-    CustomerFeed.find({ status: "active" })
-      .sort({ displayOrder: 1, createdAt: -1 })
-      .limit(1000)
-      .select("imagePath thumbnailPath customerName city laptopModel caption altText")
-      .lean(),
+    resolveDisplayedDatasetProductsForImages(trendingSlug, Number(content?.trendingLimit) || 8),
+    resolveDisplayedDatasetProductsForImages(premiumSlug, Number(content?.premiumThreeYearLimit) || 8),
+    resolveBangaloreCustomerImages(8),
   ]);
 
   [...trendingProducts, ...premiumProducts].forEach((product) => {
     const title = String(product?.title || "").trim();
-    (Array.isArray(product?.images) ? product.images : []).forEach((imageUrl) => addImage(imageUrl, title));
+    const productImages = Array.isArray(product?.images) ? product.images : [];
+    const primaryImage = productImages[0] || "";
+    const secondaryImage = productImages[1] || primaryImage;
+    addImage(primaryImage, title);
+    if (secondaryImage && secondaryImage !== primaryImage) {
+      addImage(secondaryImage, `${title} alternate image`);
+    }
   });
 
   customerFeeds.forEach((item) => {
@@ -134,8 +218,16 @@ async function buildBangaloreImageSitemapEntries(siteUrl) {
         laptopModel: item?.laptopModel,
         fallbackCaption: item?.caption,
       });
-    addImage(item?.imagePath || item?.thumbnailPath, title);
+    addImage(item?.thumbnailPath || item?.imagePath, title);
   });
+
+  (Array.isArray(content?.howItWorks?.steps) ? content.howItWorks.steps : []).forEach((step) =>
+    addImage(step?.icon, step?.title),
+  );
+  addImage("/lp/second-hand-laptop-bangalore/icon-warranty-badge.webp", "3 year on-site warranty badge");
+  addImage("/lp/second-hand-laptop-bangalore/icon-india-map.webp", "All over India service center coverage");
+  addImage("/lp/second-hand-laptop-bangalore/iso-certified-badge.webp", "LaptopEx ISO 9001:2015 certified quality assurance badge");
+  addImage("/images/home/lowest-price-transparant.webp", "Lowest price guarantee for refurbished laptops");
 
   return Array.from(imageMap.values());
 }
@@ -157,7 +249,7 @@ export async function GET() {
         .select("slug publishedAt updatedAt tagSlugs")
         .lean(),
       CityPage.find({ isDeleted: false, status: "public" })
-        .select("slug updatedAt")
+        .select("slug updatedAt content datasets")
         .lean(),
       Page.find({ isDeleted: false, pageType: { $ne: "home" } })
         .select("slug updatedAt pageType")
@@ -269,7 +361,8 @@ export async function GET() {
     });
 
     const bangaloreUrl = `${siteUrl}/second-hand-laptop-in-bangalore/`;
-    const bangaloreImages = await buildBangaloreImageSitemapEntries(siteUrl);
+    const bangaloreCityPage = cityPages.find((item) => item?.slug === "second-hand-laptop-in-bangalore") || null;
+    const bangaloreImages = await buildBangaloreImageSitemapEntries(siteUrl, bangaloreCityPage);
     const xmlItems = entries.map((entry) =>
       buildUrlNode({
         loc: entry.loc,

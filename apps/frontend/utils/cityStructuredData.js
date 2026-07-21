@@ -278,18 +278,20 @@ function getDatasetSectionsForSchema(cityPage, runtimeData) {
       });
     }
 
-    const premiumOneYearSlug = normalizeText(
-      runtimeData?.premiumOneYearSlug || cityPage?.datasets?.premiumOneYear || "1-year-warranty",
-    );
-    if (premiumOneYearSlug) {
-      sections.push({
-        key: "premium-one-year",
-        slug: premiumOneYearSlug,
-        limit: clampLimit(content?.premiumOneYearLimit, 8),
-        title:
-          normalizeText(content?.premiumOneYearHeading) ||
-          "Premium A++ Quality Laptops 1-Year Warranty",
-      });
+    if (templateKey !== CITY_TEMPLATE_KEYS.BANGALORE_LP) {
+      const premiumOneYearSlug = normalizeText(
+        runtimeData?.premiumOneYearSlug || cityPage?.datasets?.premiumOneYear || "1-year-warranty",
+      );
+      if (premiumOneYearSlug) {
+        sections.push({
+          key: "premium-one-year",
+          slug: premiumOneYearSlug,
+          limit: clampLimit(content?.premiumOneYearLimit, 8),
+          title:
+            normalizeText(content?.premiumOneYearHeading) ||
+            "Premium A++ Quality Laptops 1-Year Warranty",
+        });
+      }
     }
   }
 
@@ -445,7 +447,6 @@ async function buildProductListingSchemas(cityPage, pageUrl) {
   }
 
   const schemas = [];
-  const seenProductIds = new Set();
   for (const section of sections) {
     const products = await resolveProductsForDataset(section);
     const itemListElement = products
@@ -474,15 +475,13 @@ async function buildProductListingSchemas(cityPage, pageUrl) {
       itemListElement,
     });
 
-    products.forEach((product) => {
-      const productId = normalizeText(product?._id) || normalizeText(product?.slug);
-      if (!productId || seenProductIds.has(productId)) {
-        return;
-      }
+    products.forEach((product, productIndex) => {
       const schema = buildProductSchema(product, pageUrl);
       if (schema) {
-        seenProductIds.add(productId);
-        schemas.push(schema);
+        schemas.push({
+          ...schema,
+          "@id": `${pageUrl}#product-${section.key}-${productIndex + 1}`,
+        });
       }
     });
   }
