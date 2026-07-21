@@ -91,7 +91,8 @@ export default function SecondHandLaptopBangaloreLandingPage() {
                   Chat on WhatsApp
                 </a>
                 <a
-                  href={PHONE_TEL_HREF}
+                  href="#"
+                  data-laptopex-enquiry-trigger="1"
                   className="inline-flex h-11 items-center justify-center rounded-[8px] border-2 border-white/35 bg-white/[0.07] px-3 text-[13px] font-semibold text-white transition hover:bg-white/[0.14] sm:h-14 sm:rounded-[10px] sm:px-6 sm:text-base"
                 >
                   Get Free Quote

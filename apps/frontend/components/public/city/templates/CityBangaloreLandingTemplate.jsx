@@ -11,6 +11,7 @@ import {
 import { resolveCityTemplateRuntimeData } from "@/components/public/city/templateRuntime";
 
 const ENABLE_PUBLIC_INLINE_EDIT = process.env.NEXT_PUBLIC_ENABLE_PUBLIC_INLINE_EDIT !== "false";
+const ISO_CERTIFICATE_URL = "https://www.laptopex.com/certificate/laptopex_iso_certificate.pdf";
 
 const TRUST_USP_ICON_STYLES = [
   { icon: "fa-award", iconBg: "bg-[#f7a400]/10", iconColor: "text-[#f7a400]" },
@@ -28,6 +29,10 @@ function mergeContent(content) {
   return {
     ...BANGALORE_LP_CONTENT,
     ...(content || {}),
+    heroSlides:
+      Array.isArray(content?.heroSlides) && content.heroSlides.length > 0
+        ? content.heroSlides
+        : BANGALORE_LP_CONTENT.heroSlides,
     hero: { ...BANGALORE_LP_CONTENT.hero, ...(content?.hero || {}) },
     trust: { ...BANGALORE_LP_CONTENT.trust, ...(content?.trust || {}) },
     laptopHelp: { ...BANGALORE_LP_CONTENT.laptopHelp, ...(content?.laptopHelp || {}) },
@@ -40,6 +45,10 @@ function mergeContent(content) {
   };
 }
 
+function HeadingUnderline({ className = "" }) {
+  return <div className={`mx-auto mt-3 h-1 w-14 rounded-full bg-[#ffb300] ${className}`.trim()} />;
+}
+
 function TrustSection({ content }) {
   const trust = content.trust;
   return (
@@ -47,7 +56,7 @@ function TrustSection({ content }) {
       <div className="mx-auto max-w-[1200px] px-4">
         <div className="mx-auto max-w-[1100px] text-center">
           <h2 className="text-2xl font-bold text-slate-900 md:text-3xl">{trust.heading}</h2>
-          <div className="mx-auto mt-3 h-1 w-14 rounded-full bg-[#ffb300]" />
+          <HeadingUnderline />
           <p className="mx-auto mt-4 max-w-[1100px] text-center text-[16px] leading-[1.75] text-[#4b4b4b]">
             {trust.intro}
           </p>
@@ -85,7 +94,11 @@ function TrustSection({ content }) {
             })}
           </div>
 
-          <div className="relative min-h-[280px] overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#061221] to-[#0d2440] p-3 shadow-[0_18px_44px_rgba(15,23,42,0.18)]">
+          <a
+            href={ISO_CERTIFICATE_URL}
+            className="relative block min-h-[280px] overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#061221] to-[#0d2440] p-3 shadow-[0_18px_44px_rgba(15,23,42,0.18)]"
+            aria-label="View LaptopEx ISO 9001:2015 certificate"
+          >
             <div className="relative h-full min-h-[260px] w-full overflow-hidden rounded-xl">
               <Image
                 src="/lp/second-hand-laptop-bangalore/iso-certified-badge.webp"
@@ -99,7 +112,7 @@ function TrustSection({ content }) {
             <p className="mt-3 text-center text-sm font-bold text-emerald-300">
               {trust.certificationText}
             </p>
-          </div>
+          </a>
         </div>
       </div>
     </section>
@@ -119,36 +132,38 @@ function HowItWorksSection({ content }) {
             <span className="text-lg text-[#d4a129]">&#10022;</span>
             <span className="hidden h-px flex-1 max-w-[120px] bg-gradient-to-l from-transparent to-[#d4a129]/70 sm:block" />
           </div>
+          <HeadingUnderline className="bg-[#d4a129]" />
           <p className="mt-2.5 text-sm text-white/55">{how.subtitle}</p>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 lg:grid-cols-4">
           {(how.steps || []).map((step, index) => (
-            <article
-              key={step.title}
-              className="relative rounded-2xl border border-[#d4a129]/30 bg-white/[0.025] p-6 pb-7 text-center shadow-[inset_0_0_24px_rgba(255,255,255,0.015)]"
-            >
+            <div key={step.title} className="contents">
+              <article className="relative rounded-2xl border border-[#d4a129]/30 bg-white/[0.025] p-6 pb-7 text-center shadow-[inset_0_0_24px_rgba(255,255,255,0.015)]">
+                {index < (how.steps || []).length - 1 ? (
+                  <span className="pointer-events-none absolute right-[-18px] top-12 hidden text-sm text-white/90 [text-shadow:0_0_12px_rgba(255,255,255,0.45)] lg:block">
+                    &#183;&#183;&#183;&#9654;
+                  </span>
+                ) : null}
+                <div className="relative mx-auto mb-4 h-24 w-28">
+                  <Image
+                    src={step.icon}
+                    alt={step.title}
+                    fill
+                    sizes="112px"
+                    loading="lazy"
+                    className="object-contain drop-shadow-[0_12px_14px_rgba(0,0,0,0.28)]"
+                  />
+                </div>
+                <h3 className="mb-2 text-base font-bold leading-snug text-white">{step.title}</h3>
+                <p className="text-[13px] leading-[1.6] text-white/60">{step.text}</p>
+              </article>
               {index < (how.steps || []).length - 1 ? (
-                <span className="pointer-events-none absolute right-[-18px] top-12 hidden text-sm text-white/90 [text-shadow:0_0_12px_rgba(255,255,255,0.45)] lg:block">
-                  &#183;&#183;&#183;&#9654;
-                </span>
+                <div className="flex justify-center text-2xl font-bold leading-none text-[#d4a129] lg:hidden" aria-hidden="true">
+                  &#8595;
+                </div>
               ) : null}
-              <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-[#d4a129] text-[17px] font-bold text-[#061221]">
-                {step.number}
-              </div>
-              <div className="relative mx-auto mb-4 h-24 w-28">
-                <Image
-                  src={step.icon}
-                  alt={step.title}
-                  fill
-                  sizes="112px"
-                  loading="lazy"
-                  className="object-contain drop-shadow-[0_12px_14px_rgba(0,0,0,0.28)]"
-                />
-              </div>
-              <h3 className="mb-2 text-base font-bold leading-snug text-white">{step.title}</h3>
-              <p className="text-[13px] leading-[1.6] text-white/60">{step.text}</p>
-            </article>
+            </div>
           ))}
         </div>
 
@@ -210,6 +225,7 @@ function StoreSection({ content }) {
             {store.eyebrow}
           </p>
           <h2 className="text-2xl font-bold text-[#111827] md:text-[30px]">{store.heading}</h2>
+          <HeadingUnderline />
           <p className="mx-auto mt-4 max-w-[780px] text-base leading-[1.65] text-[#4b5563]">
             {store.intro}
           </p>
@@ -321,6 +337,7 @@ function PriceGuaranteeSection({ content }) {
       <div className="mx-auto grid max-w-[1200px] items-center gap-6 rounded-2xl border border-[#d6c07a] bg-[#ead585] p-8 shadow-[0_10px_30px_rgba(0,0,0,0.06)] md:grid-cols-[minmax(0,1fr)_320px] md:p-12">
         <div className="text-center md:text-left">
           <h2 className="text-2xl font-extrabold text-black md:text-[28px]">{price.heading}</h2>
+          <div className="mx-auto mt-3 h-1 w-14 rounded-full bg-[#111827] md:mx-0" />
           <p className="mt-3 max-w-[560px] text-[15px] leading-[1.65] text-[#333] md:mx-0">
             {price.text}
           </p>
@@ -366,6 +383,7 @@ function ChecklistSection({ content }) {
           {checklist.eyebrow}
         </p>
         <h2 className="text-2xl font-extrabold text-[#111827] md:text-[30px]">{checklist.heading}</h2>
+        <HeadingUnderline />
         <p className="mx-auto mt-3.5 max-w-[720px] text-[15px] leading-[1.7] text-[#4b5563]">
           {checklist.intro}
         </p>
@@ -375,7 +393,7 @@ function ChecklistSection({ content }) {
               key={item.title}
               className="rounded-lg border border-[#c8d8ee] bg-white/70 p-5 shadow-[0_14px_30px_rgba(17,24,39,0.04)]"
             >
-              <div className="mb-5 flex h-[50px] w-[50px] items-center justify-center rounded-full bg-gradient-to-br from-[#25c34b] to-[#14a739] text-white shadow-[0_10px_18px_rgba(20,167,57,0.2)]">
+              <div className="mx-auto mb-5 flex h-[50px] w-[50px] items-center justify-center rounded-full bg-[#f7a400]/10 text-[#f7a400] shadow-[0_10px_18px_rgba(247,164,0,0.18)]">
                 <FaIcon iconClassName={`fa-solid ${item.icon}`} className="text-lg" aria-hidden="true" />
               </div>
               <h3 className="mb-2 text-base font-extrabold leading-snug text-[#111827]">{item.title}</h3>
@@ -401,6 +419,7 @@ function LocalContextSection({ content }) {
             {local.eyebrow}
           </p>
           <h2 className="text-2xl font-bold text-[#070d25] md:text-[30px]">{local.heading}</h2>
+          <HeadingUnderline />
           <p className="mx-auto mt-4 max-w-[920px] text-base leading-[1.7] text-[#4b5563]">
             {local.intro}
           </p>
@@ -426,6 +445,7 @@ function LocalContextSection({ content }) {
         <h2 className="text-center text-2xl font-bold text-[#070d25] md:text-[30px]">
           {local.refurbishedHeading}
         </h2>
+        <HeadingUnderline />
         <p className="text-base leading-[1.7] text-[#2f3744]">{local.refurbishedParagraphOne}</p>
         <p className="text-base leading-[1.7] text-[#2f3744]">{local.refurbishedParagraphTwo}</p>
       </div>
@@ -443,6 +463,7 @@ function BrandsSection({ content }) {
             {brands.eyebrow}
           </p>
           <h2 className="text-2xl font-bold text-[#070d25] md:text-[30px]">{brands.heading}</h2>
+          <HeadingUnderline />
           <p className="mx-auto mt-4 max-w-[880px] text-base leading-[1.7] text-[#4b5563]">
             {brands.intro}
           </p>
@@ -497,6 +518,7 @@ function FaqSection({ content, faqs }) {
             {content.faqEyebrow}
           </p>
           <h2 className="text-2xl font-bold text-[#070d25] md:text-[30px]">{content.faqHeading}</h2>
+          <HeadingUnderline />
         </div>
         <div className="grid gap-3.5">
           {faqItems.map((item) => (
@@ -574,7 +596,7 @@ export default async function CityBangaloreLandingTemplate({ cityPage }) {
                 <FaIcon iconClassName="fa-brands fa-whatsapp" className="text-lg" aria-hidden="true" />
                 {hero.whatsappLabel}
               </a>
-              <a href={hero.phoneHref} className="inline-flex h-11 items-center justify-center rounded-[8px] border-2 border-white/35 bg-white/[0.07] px-3 text-[13px] font-semibold text-white transition hover:bg-white/[0.14] sm:h-14 sm:rounded-[10px] sm:px-6 sm:text-base">
+              <a href="#" data-laptopex-enquiry-trigger="1" className="inline-flex h-11 items-center justify-center rounded-[8px] border-2 border-white/35 bg-white/[0.07] px-3 text-[13px] font-semibold text-white transition hover:bg-white/[0.14] sm:h-14 sm:rounded-[10px] sm:px-6 sm:text-base">
                 {hero.quoteLabel}
               </a>
             </div>
@@ -586,7 +608,7 @@ export default async function CityBangaloreLandingTemplate({ cityPage }) {
             </p>
           </div>
           <div className="order-1 flex w-full min-w-0 flex-none justify-center md:order-2 md:min-w-[300px] md:flex-[0_0_560px] lg:justify-end">
-            <BangaloreHeroSlider />
+            <BangaloreHeroSlider slides={content.heroSlides} />
           </div>
         </div>
       </section>
@@ -640,7 +662,7 @@ export default async function CityBangaloreLandingTemplate({ cityPage }) {
       </div>
 
       <StoreSection content={content} />
-      <BangaloreHappyCustomersSection />
+      <BangaloreHappyCustomersSection priorityCity={cityPage?.happyCustomersPriorityCity || ""} />
       <PriceGuaranteeSection content={content} />
       <ChecklistSection content={content} />
       <LocalContextSection content={content} />

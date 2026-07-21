@@ -1,9 +1,14 @@
 import { fetchFromApi } from "@/utils/serverApi";
 import HappyCustomersFeedClient from "@/components/public/home/HappyCustomersFeedClient";
 
-export default async function HappyCustomersSection() {
+export default async function HappyCustomersSection({ priorityCity = "" } = {}) {
+  const feedParams = new URLSearchParams({ limit: "8", offset: "0" });
+  if (priorityCity) {
+    feedParams.set("priorityCity", priorityCity);
+  }
+
   const [response, settingsPayload] = await Promise.all([
-    fetchFromApi("/api/instagram-feed?limit=8&offset=0"),
+    fetchFromApi(`/api/instagram-feed?${feedParams.toString()}`),
     fetchFromApi("/api/settings/shared-modules"),
   ]);
   const items = Array.isArray(response?.items) ? response.items : [];
@@ -44,6 +49,7 @@ export default async function HappyCustomersSection() {
           initialItems={items}
           initialHasMore={hasMore}
           profileUrl={profileUrl}
+          priorityCity={priorityCity}
         />
         {schemaItems.length > 0 ? (
           <script

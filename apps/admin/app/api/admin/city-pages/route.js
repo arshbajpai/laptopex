@@ -85,6 +85,8 @@ export async function POST(request) {
       templateKey: defaults?.templateKey || payloadResult.value.templateKey || "",
       datasets: payloadResult.value.datasets || defaults?.datasets || {},
       content: payloadResult.value.content || defaults?.content || {},
+      happyCustomersPriorityCity:
+        payloadResult.value.happyCustomersPriorityCity ?? defaults?.happyCustomersPriorityCity ?? null,
       seo: {
         ...(defaults?.seo || {}),
         ...(payloadResult.value.seo || {}),
@@ -164,7 +166,12 @@ export async function GET(request) {
     const search = searchParams.get("search")?.trim();
     if (search) {
       const regex = new RegExp(escapeRegex(search), "i");
-      filter.$or = [{ cityName: regex }, { slug: regex }, { "seo.metaTitle": regex }];
+      filter.$or = [
+        { cityName: regex },
+        { slug: regex },
+        { happyCustomersPriorityCity: regex },
+        { "seo.metaTitle": regex },
+      ];
     }
 
     await connectToDatabase();

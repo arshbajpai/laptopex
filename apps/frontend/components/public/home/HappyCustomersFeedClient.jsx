@@ -23,6 +23,7 @@ export default function HappyCustomersFeedClient({
   initialItems = [],
   initialHasMore = false,
   profileUrl = "https://www.instagram.com/laptopexprime/",
+  priorityCity = "",
 }) {
   const [items, setItems] = useState(initialItems);
   const [hasMore, setHasMore] = useState(initialHasMore);
@@ -38,7 +39,15 @@ export default function HappyCustomersFeedClient({
     setError("");
 
     try {
-      const response = await fetch(`/api/instagram-feed?limit=${PAGE_SIZE}&offset=${items.length}`, {
+      const params = new URLSearchParams({
+        limit: String(PAGE_SIZE),
+        offset: String(items.length),
+      });
+      if (priorityCity) {
+        params.set("priorityCity", priorityCity);
+      }
+
+      const response = await fetch(`/api/instagram-feed?${params.toString()}`, {
         cache: "no-store",
       });
 

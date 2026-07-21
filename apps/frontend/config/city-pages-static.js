@@ -1,3 +1,10 @@
+import {
+  BANGALORE_CANONICAL_URL,
+  BANGALORE_META_DESCRIPTION,
+  BANGALORE_META_TITLE,
+  BANGALORE_PRIMARY_OG_IMAGE,
+} from "@/config/bangalore-seo";
+
 export const CITY_TEMPLATE_KEYS = {
   SALES_V1: "city-sales-v1",
   SALES_V2: "city-sales-v2",
@@ -143,16 +150,19 @@ export const STATIC_CITY_PAGES = {
     cityName: "Bangalore",
     templateKey: CITY_TEMPLATE_KEYS.BANGALORE_LP,
     seo: {
-      metaTitle: "Buy Second hand laptop in Bangalore | 3 year Warranty",
-      metaDescription:
-        "Get the highest quality second hand laptop in Bangalore for personal or professional use at the best price. Best Prices, Quality Assurance, A++ grade.",
-      canonical: "https://www.laptopex.com/second-hand-laptop-in-bangalore/",
+      metaTitle: BANGALORE_META_TITLE,
+      metaDescription: BANGALORE_META_DESCRIPTION,
+      ogTitle: BANGALORE_META_TITLE,
+      ogDescription: BANGALORE_META_DESCRIPTION,
+      ogImage: BANGALORE_PRIMARY_OG_IMAGE,
+      canonical: BANGALORE_CANONICAL_URL,
       index: true,
     },
     datasets: {
       trending: "high-performance",
       premiumThreeYear: "3-year-warranty",
     },
+    happyCustomersPriorityCity: "Bangalore",
     content: {},
   },
   "second-hand-laptop-in-gurgaon": {

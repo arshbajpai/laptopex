@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { extname } from "path";
+import sharp from "sharp";
 import connectToDatabase from "@/lib/mongodb";
 import MediaAsset from "@/models/MediaAsset";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
@@ -14,6 +15,16 @@ function deriveAltFromFileName(fileName = "") {
     .replace(/\s+/g, " ")
     .trim();
   return cleaned;
+}
+
+function isConvertibleImage(contentType = "") {
+  const type = String(contentType || "").toLowerCase();
+  return type.startsWith("image/") && !["image/svg+xml", "image/gif", "image/webp"].includes(type);
+}
+
+function toWebpFileName(fileName = "upload") {
+  const baseName = String(fileName || "upload").replace(/\.[a-z0-9]+$/i, "") || "upload";
+  return `${baseName}.webp`;
 }
 
 export async function POST(request) {
@@ -45,18 +56,30 @@ export async function POST(request) {
     }
 
     const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
+    const originalBuffer = Buffer.from(arrayBuffer);
+    let uploadBuffer = originalBuffer;
+    let uploadContentType = file.type || "application/octet-stream";
+    let uploadFileName = file.name || "upload.bin";
+
+    if (isConvertibleImage(uploadContentType)) {
+      uploadBuffer = await sharp(originalBuffer, { failOnError: false })
+        .rotate()
+        .webp({ quality: 82 })
+        .toBuffer();
+      uploadContentType = "image/webp";
+      uploadFileName = toWebpFileName(uploadFileName);
+    }
 
     const uploaded = await uploadBufferToS3({
-      buffer,
-      contentType: file.type || "application/octet-stream",
-      fileName: file.name || "upload.bin",
+      buffer: uploadBuffer,
+      contentType: uploadContentType,
+      fileName: uploadFileName,
       folder: typeof folder === "string" ? folder : "images",
     });
 
     await connectToDatabase();
 
-    const extension = extname(file.name || "").toLowerCase().replace(/^\./, "");
+    const extension = extname(uploadFileName || "").toLowerCase().replace(/^\./, "");
     const alt =
       typeof rawAlt === "string" && rawAlt.trim()
         ? rawAlt.trim()
@@ -67,10 +90,10 @@ export async function POST(request) {
         $set: {
           key: uploaded.key,
           url: uploaded.url,
-          fileName: file.name || "upload.bin",
+          fileName: uploadFileName,
           fileExtension: extension,
-          contentType: file.type || "application/octet-stream",
-          sizeBytes: Number(file.size) || 0,
+          contentType: uploadContentType,
+          sizeBytes: uploadBuffer.length,
           width: Number.isFinite(width) && width > 0 ? width : 0,
           height: Number.isFinite(height) && height > 0 ? height : 0,
           folder: typeof folder === "string" ? folder.trim() || "images" : "images",

@@ -31,6 +31,11 @@ const DEFAULT_HERO_FEATURE = {
   colorClassName: "text-[#0d6efd]",
 };
 
+const DEFAULT_BANGALORE_HERO_SLIDE = {
+  src: "",
+  alt: "",
+};
+
 function toDateText(value) {
   if (!value) {
     return "-";
@@ -127,6 +132,17 @@ function normalizeHeroFeatures(value) {
   }));
 }
 
+function normalizeHeroSlides(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.map((item) => ({
+    src: item?.src || item?.image || item?.url || "",
+    alt: item?.alt || "",
+  }));
+}
+
 function normalizeContent(value) {
   const content = value && typeof value === "object" ? deepClone(value) : {};
 
@@ -142,6 +158,7 @@ function normalizeContent(value) {
     channelPartnersDescription: content?.channelPartnersDescription || "",
     infoCards: normalizeInfoCards(content?.infoCards),
     brandRows: normalizeBrandRows(content?.brandRows),
+    heroSlides: normalizeHeroSlides(content?.heroSlides),
     office: {
       heading: content?.office?.heading || "",
       address: content?.office?.address || "",
@@ -187,6 +204,7 @@ function normalizeCityPage(cityPage) {
     status: cityPage?.status === "public" ? "public" : "draft",
     datasets: normalizeDatasets(cityPage?.datasets),
     content: normalizeContent(cityPage?.content),
+    happyCustomersPriorityCity: cityPage?.happyCustomersPriorityCity || "",
     seo: {
       metaTitle: cityPage?.seo?.metaTitle || "",
       metaDescription: cityPage?.seo?.metaDescription || "",
@@ -211,6 +229,7 @@ function prepareCityPagePayload(form, overrideStatus) {
     status,
     datasets: form.datasets,
     content: form.content,
+    happyCustomersPriorityCity: form.happyCustomersPriorityCity.trim(),
     seo: {
       metaTitle: form.seo.metaTitle.trim(),
       metaDescription: form.seo.metaDescription.trim(),
@@ -596,6 +615,13 @@ export default function AdminCityPageEditor() {
               { value: "public", label: "Public" },
             ]}
           />
+          <InlineEditableField
+            label="Happy Customers Priority City"
+            value={form.happyCustomersPriorityCity}
+            onChange={(value) => updateField(["happyCustomersPriorityCity"], value)}
+            placeholder="Blank = default order, e.g. Bangalore"
+            description="If set, happy customer images from this city appear first on this city page."
+          />
         </div>
       </section>
 
@@ -799,6 +825,49 @@ export default function AdminCityPageEditor() {
           </div>
         ))}
       </ArraySection>
+
+      {form.templateId === "city_3" ? (
+        <ArraySection
+          title="Template city_3: Bangalore Hero Slider Images"
+          addLabel="Add Hero Slide"
+          onAdd={() => addArrayItem(["content", "heroSlides"], DEFAULT_BANGALORE_HERO_SLIDE)}
+        >
+          {form.content.heroSlides.length === 0 ? (
+            <p className="text-sm text-slate-500">No hero slider images added. The public page will use default Bangalore hero images.</p>
+          ) : null}
+
+          {form.content.heroSlides.map((slide, index) => (
+            <div key={`bangalore-hero-slide-${index}`} className="space-y-3 rounded-xl border border-slate-200 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <h4 className="text-sm font-semibold text-slate-900">Hero Slide #{index + 1}</h4>
+                <button
+                  type="button"
+                  onClick={() => removeArrayItem(["content", "heroSlides"], index)}
+                  className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                >
+                  Remove
+                </button>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                <InlineEditableImageField
+                  label="Hero Laptop Image"
+                  imageUrl={slide.src}
+                  onChange={(value) => updateField(["content", "heroSlides", index, "src"], value)}
+                  folder="city-pages/bangalore-hero"
+                  description="Uploads are converted to WebP automatically."
+                />
+                <InlineEditableField
+                  label="Image Alt Text"
+                  value={slide.alt}
+                  onChange={(value) => updateField(["content", "heroSlides", index, "alt"], value)}
+                  multiline
+                  rows={4}
+                />
+              </div>
+            </div>
+          ))}
+        </ArraySection>
+      ) : null}
 
       {form.templateId === "city_1" ? (
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

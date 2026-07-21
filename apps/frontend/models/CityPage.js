@@ -44,6 +44,7 @@ const cityPageSchema = new mongoose.Schema(
     },
     datasets: { type: mongoose.Schema.Types.Mixed, default: {} },
     content: { type: mongoose.Schema.Types.Mixed, default: {} },
+    happyCustomersPriorityCity: { type: String, trim: true, default: null },
     bannerImage: { type: String, default: "" },
     introContent: { type: String, default: "" },
     sections: { type: [citySectionSchema], default: [] },

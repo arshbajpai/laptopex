@@ -22,7 +22,7 @@ export const DEFAULT_FOOTER_SETTINGS = {
     },
   ],
   registeredOfficeLabel: "Reg Office",
-  registeredOfficeText: "Noida | Delhi | Gurgaon | Bangalore | Hyderabad",
+  registeredOfficeText: "Noida | Gurgaon | Bangalore",
   columns: FOOTER_COLUMNS,
   supportTitle: "Contact Support",
   supportEmail: "hello@laptopex.com",
@@ -39,6 +39,6 @@ export const DEFAULT_FOOTER_SETTINGS = {
     { label: "Shipping Policy", href: "/shipping-policy" },
   ],
   policySuffix: ".",
-  copyrightText: "© 2025 LaptopEx. All rights reserved.",
+  copyrightText: "© 2026 LaptopEx. All rights reserved.",
 };
 

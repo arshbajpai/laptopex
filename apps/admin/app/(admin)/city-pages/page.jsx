@@ -26,6 +26,7 @@ function toQuickEdit(cityPage) {
   return {
     slug: cityPage?.slug || "",
     status: cityPage?.status || "draft",
+    happyCustomersPriorityCity: cityPage?.happyCustomersPriorityCity || "",
     metaTitle: cityPage?.seo?.metaTitle || "",
     metaDescription: cityPage?.seo?.metaDescription || "",
     ogTitle: cityPage?.seo?.ogTitle || "",
@@ -150,6 +151,7 @@ export default function AdminCityPagesPage() {
         body: JSON.stringify({
           slug: quickEdit.slug,
           status: quickEdit.status,
+          happyCustomersPriorityCity: quickEdit.happyCustomersPriorityCity,
           seo: {
             metaTitle: quickEdit.metaTitle,
             metaDescription: quickEdit.metaDescription,
@@ -304,6 +306,9 @@ export default function AdminCityPagesPage() {
                     Status
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Priority City
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Updated
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -314,7 +319,7 @@ export default function AdminCityPagesPage() {
               <tbody className="divide-y divide-slate-100">
                 {cityPages.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-6 text-slate-500">
+                    <td colSpan={7} className="px-4 py-6 text-slate-500">
                       No city pages found.
                     </td>
                   </tr>
@@ -339,6 +344,9 @@ export default function AdminCityPagesPage() {
                             >
                               {cityPage.status === "public" ? "Public" : "Draft"}
                             </span>
+                          </td>
+                          <td className="px-4 py-3 text-slate-700">
+                            {cityPage.happyCustomersPriorityCity || "-"}
                           </td>
                           <td className="px-4 py-3 text-slate-600">{toDateText(cityPage.updatedAt)}</td>
                           <td className="px-4 py-3">
@@ -378,7 +386,7 @@ export default function AdminCityPagesPage() {
 
                         {isQuickEditing ? (
                           <tr>
-                            <td colSpan={6} className="bg-slate-50 px-4 py-3">
+                            <td colSpan={7} className="bg-slate-50 px-4 py-3">
                               <div className="grid gap-3 md:grid-cols-2">
                                 <div>
                                   <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">
@@ -413,6 +421,23 @@ export default function AdminCityPagesPage() {
                                     <option value="draft">Draft</option>
                                     <option value="public">Public</option>
                                   </select>
+                                </div>
+                                <div>
+                                  <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">
+                                    Happy Customers Priority City
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={quickEdit.happyCustomersPriorityCity}
+                                    onChange={(event) =>
+                                      setQuickEdit((previous) => ({
+                                        ...previous,
+                                        happyCustomersPriorityCity: event.target.value,
+                                      }))
+                                    }
+                                    placeholder="Blank = default order"
+                                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                                  />
                                 </div>
                                 <div>
                                   <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">

@@ -39,37 +39,39 @@ export default function BangaloreHowItWorksSection() {
             <span className="text-lg text-[#d4a129]">&#10022;</span>
             <span className="hidden h-px flex-1 max-w-[120px] bg-gradient-to-l from-transparent to-[#d4a129]/70 sm:block" />
           </div>
+          <div className="mx-auto mt-3 h-1 w-14 rounded-full bg-[#d4a129]" />
           <p className="mt-2.5 text-sm text-white/55">Simple. Transparent. Hassle-Free.</p>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 lg:grid-cols-4">
           {STEPS.map((step, index) => (
-            <article
-              key={step.title}
-              className="relative rounded-2xl border border-[#d4a129]/30 bg-white/[0.025] p-6 pb-7 text-center shadow-[inset_0_0_24px_rgba(255,255,255,0.015)]"
-            >
-              {index < STEPS.length - 1 ? (
-                <span className="pointer-events-none absolute right-[-18px] top-12 hidden text-sm text-white/90 [text-shadow:0_0_12px_rgba(255,255,255,0.45)] lg:block">
-                  &#183;&#183;&#183;&#9654;
-                </span>
-              ) : null}
+            <div key={step.title} className="contents">
+              <article className="relative rounded-2xl border border-[#d4a129]/30 bg-white/[0.025] p-6 pb-7 text-center shadow-[inset_0_0_24px_rgba(255,255,255,0.015)]">
+                {index < STEPS.length - 1 ? (
+                  <span className="pointer-events-none absolute right-[-18px] top-12 hidden text-sm text-white/90 [text-shadow:0_0_12px_rgba(255,255,255,0.45)] lg:block">
+                    &#183;&#183;&#183;&#9654;
+                  </span>
+                ) : null}
 
-              <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-[#d4a129] text-[17px] font-bold text-[#061221]">
-                {step.number}
-              </div>
-              <div className="relative mx-auto mb-4 h-24 w-28">
-                <Image
-                  src={step.icon}
-                  alt={step.title}
-                  fill
-                  sizes="112px"
-                  loading="lazy"
-                  className="object-contain drop-shadow-[0_12px_14px_rgba(0,0,0,0.28)]"
-                />
-              </div>
-              <h3 className="mb-2 text-base font-bold leading-snug text-white">{step.title}</h3>
-              <p className="text-[13px] leading-[1.6] text-white/60">{step.text}</p>
-            </article>
+                <div className="relative mx-auto mb-4 h-24 w-28">
+                  <Image
+                    src={step.icon}
+                    alt={step.title}
+                    fill
+                    sizes="112px"
+                    loading="lazy"
+                    className="object-contain drop-shadow-[0_12px_14px_rgba(0,0,0,0.28)]"
+                  />
+                </div>
+                <h3 className="mb-2 text-base font-bold leading-snug text-white">{step.title}</h3>
+                <p className="text-[13px] leading-[1.6] text-white/60">{step.text}</p>
+              </article>
+              {index < STEPS.length - 1 ? (
+                <div className="flex justify-center text-2xl font-bold leading-none text-[#d4a129] lg:hidden" aria-hidden="true">
+                  &#8595;
+                </div>
+              ) : null}
+            </div>
           ))}
         </div>
 

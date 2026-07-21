@@ -5,8 +5,12 @@ import Category from "@/models/Category";
 import Blog from "@/models/Blog";
 import CityPage from "@/models/CityPage";
 import Page from "@/models/Page";
+import CustomerFeed from "@/models/CustomerFeed";
+import ProductDataSet from "@/models/ProductDataSet";
+import { BANGALORE_HERO_IMAGES } from "@/config/bangalore-seo";
 import { getDefaultStaticPageSummaries } from "@/utils/staticPageDefaults";
 import { getSiteBaseUrl } from "@/utils/siteBaseUrl";
+import { buildCustomerFeedAltText } from "@/utils/customerFeeds";
 
 export const dynamic = "force-dynamic";
 
@@ -27,15 +31,113 @@ function toIsoDate(value) {
   return date.toISOString();
 }
 
-function buildUrlNode({ loc, lastmod }) {
+function toAbsoluteImageUrl(value, siteUrl) {
+  const normalized = String(value || "").trim();
+  if (!normalized) {
+    return "";
+  }
+  if (/^https?:\/\//i.test(normalized)) {
+    return normalized;
+  }
+  const pathname = normalized.startsWith("/") ? normalized : `/${normalized.replace(/^\/+/, "")}`;
+  return `${siteUrl}${pathname}`;
+}
+
+function buildImageNode(image) {
+  const loc = String(image?.loc || "").trim();
+  if (!loc) {
+    return "";
+  }
+  const title = String(image?.title || image?.caption || "").trim();
+  return [
+    "<image:image>",
+    `<image:loc>${escapeXml(loc)}</image:loc>`,
+    title ? `<image:title>${escapeXml(title)}</image:title>` : "",
+    title ? `<image:caption>${escapeXml(title)}</image:caption>` : "",
+    "</image:image>",
+  ]
+    .filter(Boolean)
+    .join("");
+}
+
+function buildUrlNode({ loc, lastmod, images = [] }) {
   const escapedLoc = escapeXml(loc);
   const escapedLastmod = lastmod ? escapeXml(lastmod) : null;
+  const imageNodes = images.map(buildImageNode).filter(Boolean).join("");
 
-  if (!escapedLastmod) {
+  if (!escapedLastmod && !imageNodes) {
     return `<url><loc>${escapedLoc}</loc></url>`;
   }
 
-  return `<url><loc>${escapedLoc}</loc><lastmod>${escapedLastmod}</lastmod></url>`;
+  return `<url><loc>${escapedLoc}</loc>${escapedLastmod ? `<lastmod>${escapedLastmod}</lastmod>` : ""}${imageNodes}</url>`;
+}
+
+async function resolveDatasetProductsForImages(slug, limit = 8) {
+  const dataSet = await ProductDataSet.findOne({
+    slug,
+    isDeleted: false,
+    isActive: { $ne: false },
+  })
+    .select("products")
+    .lean();
+  const entries = (Array.isArray(dataSet?.products) ? dataSet.products : [])
+    .sort((a, b) => Number(a?.priority || 0) - Number(b?.priority || 0))
+    .slice(0, limit);
+  const productIds = entries.map((entry) => entry?.productId).filter(Boolean);
+  if (productIds.length === 0) {
+    return [];
+  }
+  const products = await Product.find({
+    _id: { $in: productIds },
+    isDeleted: false,
+    isActive: true,
+  })
+    .select("title images")
+    .lean();
+  const productById = new Map(products.map((product) => [String(product._id), product]));
+  return entries.map((entry) => productById.get(String(entry.productId))).filter(Boolean);
+}
+
+async function buildBangaloreImageSitemapEntries(siteUrl) {
+  const imageMap = new Map();
+  const addImage = (loc, title) => {
+    const absoluteLoc = toAbsoluteImageUrl(loc, siteUrl);
+    if (!absoluteLoc || imageMap.has(absoluteLoc)) {
+      return;
+    }
+    imageMap.set(absoluteLoc, { loc: absoluteLoc, title });
+  };
+
+  BANGALORE_HERO_IMAGES.forEach((image) => addImage(image.url, image.title));
+
+  const [trendingProducts, premiumProducts, customerFeeds] = await Promise.all([
+    resolveDatasetProductsForImages("high-performance", 8),
+    resolveDatasetProductsForImages("3-year-warranty", 8),
+    CustomerFeed.find({ status: "active" })
+      .sort({ displayOrder: 1, createdAt: -1 })
+      .limit(1000)
+      .select("imagePath thumbnailPath customerName city laptopModel caption altText")
+      .lean(),
+  ]);
+
+  [...trendingProducts, ...premiumProducts].forEach((product) => {
+    const title = String(product?.title || "").trim();
+    (Array.isArray(product?.images) ? product.images : []).forEach((imageUrl) => addImage(imageUrl, title));
+  });
+
+  customerFeeds.forEach((item) => {
+    const title =
+      String(item?.altText || "").trim() ||
+      buildCustomerFeedAltText({
+        customerName: item?.customerName,
+        city: item?.city,
+        laptopModel: item?.laptopModel,
+        fallbackCaption: item?.caption,
+      });
+    addImage(item?.imagePath || item?.thumbnailPath, title);
+  });
+
+  return Array.from(imageMap.values());
 }
 
 export async function GET() {
@@ -166,14 +268,17 @@ export async function GET() {
       return bTime - aTime;
     });
 
+    const bangaloreUrl = `${siteUrl}/second-hand-laptop-in-bangalore/`;
+    const bangaloreImages = await buildBangaloreImageSitemapEntries(siteUrl);
     const xmlItems = entries.map((entry) =>
       buildUrlNode({
         loc: entry.loc,
         lastmod: toIsoDate(entry.updatedAt),
+        images: entry.loc === bangaloreUrl ? bangaloreImages : [],
       }),
     );
 
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${xmlItems.join("\n")}\n</urlset>`;
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${xmlItems.join("\n")}\n</urlset>`;
 
     return new NextResponse(xml, {
       status: 200,

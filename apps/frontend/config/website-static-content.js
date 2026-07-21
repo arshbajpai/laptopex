@@ -68,11 +68,9 @@ export const FOOTER_COLUMNS = [
   {
     title: "Our Stores",
     links: [
-      { label: "Delhi", href: "/second-hand-laptop-in-delhi" },
       { label: "Noida", href: "/second-hand-laptop-in-noida" },
       { label: "Gurgaon", href: "/second-hand-laptop-in-gurgaon" },
       { label: "Bangalore", href: "/second-hand-laptop-in-bangalore" },
-      { label: "Hyderabad", href: "/second-hand-laptop-in-hyderabad" },
     ],
   },
 ];

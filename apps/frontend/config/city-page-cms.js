@@ -93,6 +93,7 @@ export function buildCityPageDefaultsByTemplateId(templateId, cityName) {
   return {
     datasets: replaced.datasets || {},
     content: replaced.content || {},
+    happyCustomersPriorityCity: replaced.happyCustomersPriorityCity || null,
     seo: {
       metaTitle: replaced.seo?.metaTitle || "",
       metaDescription: replaced.seo?.metaDescription || "",

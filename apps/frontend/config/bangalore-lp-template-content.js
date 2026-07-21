@@ -4,6 +4,14 @@ export const BANGALORE_LP_DATASETS = {
 };
 
 export const BANGALORE_LP_CONTENT = {
+  heroSlides: [
+    { src: "/lp/second-hand-laptop-bangalore/hero-laptop-1.webp", alt: "Refurbished second hand laptop available in Bangalore" },
+    { src: "/lp/second-hand-laptop-bangalore/hero-laptop-2.webp", alt: "Refurbished business laptop with 3 year warranty" },
+    { src: "/lp/second-hand-laptop-bangalore/hero-laptop-3.webp", alt: "Second hand laptop tested and certified by LaptopEx" },
+    { src: "/lp/second-hand-laptop-bangalore/hero-laptop-4.webp", alt: "Refurbished laptop deal for Bangalore customers" },
+    { src: "/lp/second-hand-laptop-bangalore/hero-laptop-5.webp", alt: "Second hand laptop with on-site warranty support" },
+    { src: "/lp/second-hand-laptop-bangalore/hero-laptop-6.webp", alt: "Refurbished laptop ready for delivery in Bangalore" },
+  ],
   hero: {
     titleLine1: "Buy Refurbished & Second Hand Laptops",
     titleLine2: "in Bangalore",

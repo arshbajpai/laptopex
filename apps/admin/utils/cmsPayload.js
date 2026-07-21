@@ -19,6 +19,13 @@ function normalizeString(value, fieldName, { required = false } = {}) {
   return { value: trimmed };
 }
 
+function normalizeCityNameValue(value) {
+  if (String(value || "").trim().toLowerCase() === "banglore") {
+    return "Bangalore";
+  }
+  return value;
+}
+
 function normalizeSeo(value) {
   if (!isPlainObject(value)) {
     return { error: "seo must be an object." };
@@ -295,6 +302,14 @@ export function buildCityPagePayload(body, { partial = false } = {}) {
       return { error: "content must be an object." };
     }
     payload.content = body.content;
+  }
+
+  if (body.happyCustomersPriorityCity !== undefined) {
+    const result = normalizeString(body.happyCustomersPriorityCity, "happyCustomersPriorityCity");
+    if (result.error) {
+      return result;
+    }
+    payload.happyCustomersPriorityCity = normalizeCityNameValue(result.value) || null;
   }
 
   if (body.bannerImage !== undefined) {

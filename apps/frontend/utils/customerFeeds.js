@@ -34,6 +34,14 @@ export function normalizeStatus(value, fallback = "active") {
   return fallback;
 }
 
+export function normalizeCustomerCity(value, options) {
+  const city = normalizeText(value, options);
+  if (city.toLowerCase() === "banglore") {
+    return "Bangalore";
+  }
+  return city;
+}
+
 export function normalizeInstagramUrl(value) {
   const url = normalizeText(value, { maxLength: 600 });
   if (!url) {
@@ -47,7 +55,7 @@ export function normalizeInstagramUrl(value) {
 
 export function buildCustomerFeedAltText({ customerName, city, laptopModel, fallbackCaption }) {
   const name = normalizeText(customerName, { maxLength: 120 });
-  const location = normalizeText(city, { maxLength: 120 });
+  const location = normalizeCustomerCity(city, { maxLength: 120 });
   const model = normalizeText(laptopModel, { maxLength: 160 });
   const caption = normalizeText(fallbackCaption, { maxLength: 220 });
 

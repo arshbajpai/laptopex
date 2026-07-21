@@ -11,6 +11,7 @@ import {
   CUSTOMER_FEED_ALLOWED_TYPES,
   CUSTOMER_FEED_MAX_FILE_BYTES,
   normalizeInstagramUrl,
+  normalizeCustomerCity,
   normalizeInteger,
   normalizeStatus,
   normalizeText,
@@ -38,7 +39,7 @@ function serializeFeedItem(doc) {
     thumbnailPath: normalizeText(doc?.thumbnailPath, { maxLength: 1200 }),
     instagramUrl: normalizeText(doc?.instagramUrl, { maxLength: 600 }),
     customerName: normalizeText(doc?.customerName, { maxLength: 120 }),
-    city: normalizeText(doc?.city, { maxLength: 120 }),
+    city: normalizeCustomerCity(doc?.city, { maxLength: 120 }),
     laptopModel: normalizeText(doc?.laptopModel, { maxLength: 160 }),
     caption: normalizeText(doc?.caption, { maxLength: 500 }),
     altText: normalizeText(doc?.altText, { maxLength: 280 }),
@@ -132,7 +133,7 @@ function parsePayloadFromFormData(formData) {
   return {
     value: {
       customerName: normalizeText(formData.get("customerName"), { maxLength: 120 }),
-      city: normalizeText(formData.get("city"), { maxLength: 120 }),
+      city: normalizeCustomerCity(formData.get("city"), { maxLength: 120 }),
       laptopModel: normalizeText(formData.get("laptopModel"), { maxLength: 160 }),
       caption: normalizeText(formData.get("caption"), { maxLength: 500 }),
       altText: normalizeText(formData.get("altText"), { maxLength: 280 }),
@@ -153,7 +154,7 @@ function parsePayloadFromJson(body) {
   return {
     value: {
       customerName: normalizeText(body?.customerName, { maxLength: 120 }),
-      city: normalizeText(body?.city, { maxLength: 120 }),
+      city: normalizeCustomerCity(body?.city, { maxLength: 120 }),
       laptopModel: normalizeText(body?.laptopModel, { maxLength: 160 }),
       caption: normalizeText(body?.caption, { maxLength: 500 }),
       altText: normalizeText(body?.altText, { maxLength: 280 }),

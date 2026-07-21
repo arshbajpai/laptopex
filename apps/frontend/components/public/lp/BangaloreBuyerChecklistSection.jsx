@@ -49,7 +49,7 @@ export default function BangaloreBuyerChecklistSection() {
               key={item.title}
               className="rounded-lg border border-[#c8d8ee] bg-white/70 p-5 shadow-[0_14px_30px_rgba(17,24,39,0.04)]"
             >
-              <div className="mb-5 flex h-[50px] w-[50px] items-center justify-center rounded-full bg-gradient-to-br from-[#25c34b] to-[#14a739] text-white shadow-[0_10px_18px_rgba(20,167,57,0.2)]">
+              <div className="mx-auto mb-5 flex h-[50px] w-[50px] items-center justify-center rounded-full bg-[#f7a400]/10 text-[#f7a400] shadow-[0_10px_18px_rgba(247,164,0,0.18)]">
                 <FaIcon iconClassName={`fa-solid ${item.icon}`} className="text-lg" aria-hidden="true" />
               </div>
               <h3 className="mb-2 text-base font-extrabold leading-snug text-[#111827]">

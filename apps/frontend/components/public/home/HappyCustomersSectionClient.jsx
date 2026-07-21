@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import HappyCustomersFeedClient from "@/components/public/home/HappyCustomersFeedClient";
 
-export default function HappyCustomersSectionClient() {
+export default function HappyCustomersSectionClient({ priorityCity = "" }) {
   const [items, setItems] = useState([]);
   const [hasMore, setHasMore] = useState(false);
   const [profileUrl, setProfileUrl] = useState("https://www.instagram.com/laptopexprime/");
@@ -17,8 +17,13 @@ export default function HappyCustomersSectionClient() {
       setIsLoading(true);
 
       try {
+        const feedParams = new URLSearchParams({ limit: "8", offset: "0" });
+        if (priorityCity) {
+          feedParams.set("priorityCity", priorityCity);
+        }
+
         const [feedResponse, settingsResponse] = await Promise.all([
-          fetch("/api/instagram-feed?limit=8&offset=0", { method: "GET", cache: "no-store" }),
+          fetch(`/api/instagram-feed?${feedParams.toString()}`, { method: "GET", cache: "no-store" }),
           fetch("/api/settings/shared-modules", { method: "GET", cache: "no-store" }),
         ]);
 
@@ -56,7 +61,7 @@ export default function HappyCustomersSectionClient() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [priorityCity]);
 
   const schemaItems = useMemo(
     () =>
@@ -110,6 +115,7 @@ export default function HappyCustomersSectionClient() {
             initialItems={items}
             initialHasMore={hasMore}
             profileUrl={profileUrl}
+            priorityCity={priorityCity}
           />
         )}
 

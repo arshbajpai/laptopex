@@ -35,6 +35,7 @@ export function toRenderableCityPage(cityPageDoc) {
     templateKey,
     datasets: cityPageDoc.datasets || {},
     content: cityPageDoc.content || {},
+    happyCustomersPriorityCity: cityPageDoc.happyCustomersPriorityCity || "",
     seo: cityPageDoc.seo || {},
   };
 }

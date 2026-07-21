@@ -6,6 +6,8 @@ import Product from "@/models/Product";
 import { CITY_TEMPLATE_KEYS } from "@/config/city-pages-static";
 import { resolveCityTemplateRuntimeData } from "@/components/public/city/templateRuntime";
 import { buildAbsoluteUrl, getSiteUrl, resolveCanonicalUrl } from "@/utils/seo";
+import { resolveProductCardPricing } from "@/utils/productCardPricing";
+import { getProductWarrantyLabel } from "@/utils/productWarranty";
 
 const DEFAULT_PAGE_TITLE_PREFIX = "Second Hand Laptop in";
 const DEFAULT_SERVICE_TYPE = "Refurbished Laptop Sales";
@@ -59,6 +61,39 @@ function toAbsoluteUrl(input) {
 
   const normalizedPath = value.startsWith("/") ? value : `/${value.replace(/^\/+/, "")}`;
   return buildAbsoluteUrl(normalizedPath);
+}
+
+function normalizeStockStatus(item) {
+  const status = normalizeText(item?.stockStatus).toLowerCase();
+  if (status === "in_stock" || status === "out_of_stock") {
+    return status;
+  }
+  return Number(item?.stock) > 0 ? "in_stock" : "out_of_stock";
+}
+
+function getProductAvailability(product) {
+  const variations = Array.isArray(product?.variations) ? product.variations : [];
+  const hasInStockVariation = variations.some((variation) => normalizeStockStatus(variation) === "in_stock");
+  const baseStatus = normalizeStockStatus(product);
+  return hasInStockVariation || baseStatus === "in_stock"
+    ? "https://schema.org/InStock"
+    : "https://schema.org/OutOfStock";
+}
+
+function getSettingsReviewCount(settings) {
+  const count = Number.parseInt(normalizeText(settings?.googleReviewsPageRatingCount), 10);
+  if (!Number.isFinite(count) || count <= 0) {
+    return null;
+  }
+  return String(count);
+}
+
+function getSettingsRatingValue(settings) {
+  const rating = Number(normalizeText(settings?.googleReviewsPageRatingScore));
+  if (!Number.isFinite(rating) || rating <= 0) {
+    return "4.9";
+  }
+  return String(rating);
 }
 
 function getPrimaryPhone(settings) {
@@ -296,7 +331,9 @@ async function resolveProductsForDataset({ slug, limit }) {
       isDeleted: false,
       isActive: true,
     })
-      .select("title slug")
+      .select(
+        "title slug basePrice comparePrice stock stockStatus images variations.price variations.comparePrice variations.stock variations.stockStatus warranty attributes.warranty productAttributes filterAttributeIndex",
+      )
       .lean();
 
     const productById = new Map(
@@ -322,7 +359,9 @@ async function resolveProductsForDataset({ slug, limit }) {
     })
       .sort({ createdAt: -1 })
       .limit(Math.min(safeLimit * 3, 50))
-      .select("title slug")
+      .select(
+        "title slug basePrice comparePrice stock stockStatus images variations.price variations.comparePrice variations.stock variations.stockStatus warranty attributes.warranty productAttributes filterAttributeIndex",
+      )
       .lean();
 
     for (const fallbackProduct of fallbackProducts) {
@@ -352,7 +391,49 @@ const getStructuredDataSettings = cache(async () => {
   return Settings.findOne({}).sort({ updatedAt: -1 }).lean();
 });
 
-async function buildItemListSchemas(cityPage, pageUrl) {
+function buildProductSchema(product, pageUrl) {
+  const slug = normalizeText(product?.slug);
+  if (!slug) {
+    return null;
+  }
+
+  const pricing = resolveProductCardPricing(product);
+  const price = Number(pricing.basePrice);
+  const productUrl = buildAbsoluteUrl(`/product/${slug}`);
+  const imageUrl = toAbsoluteUrl(Array.isArray(product?.images) ? product.images[0] : "");
+  const warrantyLabel = getProductWarrantyLabel(product, "3 Year Warranty");
+
+  return {
+    "@type": "Product",
+    "@id": `${productUrl}#product`,
+    name: normalizeText(product?.title) || "Refurbished Laptop",
+    url: productUrl,
+    ...(imageUrl ? { image: imageUrl } : {}),
+    additionalProperty: [
+      {
+        "@type": "PropertyValue",
+        name: "Warranty",
+        value: warrantyLabel,
+      },
+    ],
+    offers: {
+      "@type": "Offer",
+      url: productUrl,
+      priceCurrency: "INR",
+      ...(Number.isFinite(price) && price > 0 ? { price: String(price) } : {}),
+      availability: getProductAvailability(product),
+      itemCondition: "https://schema.org/RefurbishedCondition",
+      seller: {
+        "@id": `${getSiteUrl()}#organization`,
+      },
+    },
+    isRelatedTo: {
+      "@id": `${pageUrl}#webpage`,
+    },
+  };
+}
+
+async function buildProductListingSchemas(cityPage, pageUrl) {
   const includePremiumDataSets = normalizeText(cityPage?.templateKey) !== CITY_TEMPLATE_KEYS.SALES_V2;
   const runtimeData = await resolveCityTemplateRuntimeData({
     datasets: cityPage?.datasets || {},
@@ -364,6 +445,7 @@ async function buildItemListSchemas(cityPage, pageUrl) {
   }
 
   const schemas = [];
+  const seenProductIds = new Set();
   for (const section of sections) {
     const products = await resolveProductsForDataset(section);
     const itemListElement = products
@@ -390,6 +472,18 @@ async function buildItemListSchemas(cityPage, pageUrl) {
       "@id": `${pageUrl}#itemlist-${section.key}`,
       name: section.title,
       itemListElement,
+    });
+
+    products.forEach((product) => {
+      const productId = normalizeText(product?._id) || normalizeText(product?.slug);
+      if (!productId || seenProductIds.has(productId)) {
+        return;
+      }
+      const schema = buildProductSchema(product, pageUrl);
+      if (schema) {
+        seenProductIds.add(productId);
+        schemas.push(schema);
+      }
     });
   }
 
@@ -466,8 +560,45 @@ export async function buildCityPageStructuredDataGraph(cityPage, { slug = "" } =
     url: pageUrl,
   };
 
-  const localBusinessSchema = gmbUrl
+  const isBangalorePage =
+    pageSlug === "second-hand-laptop-in-bangalore" || normalizeText(cityName).toLowerCase() === "bangalore";
+  const settingsReviewCount = getSettingsReviewCount(settings);
+  const localBusinessSchema = isBangalorePage
     ? {
+        "@type": "LocalBusiness",
+        "@id": `${pageUrl}#localbusiness`,
+        name: "LaptopEx - HSR Layout",
+        url: pageUrl,
+        telephone: "+91-7303134098",
+        image: logoUrl,
+        address: {
+          "@type": "PostalAddress",
+          streetAddress: "1st Floor, L63, 15th Cross, HSR Layout 6th Sector",
+          addressLocality: "Bengaluru",
+          addressRegion: "Karnataka",
+          postalCode: "560102",
+          addressCountry: "IN",
+        },
+        openingHours: "Mo-Sa 10:00-19:00",
+        priceRange: "₹₹",
+        ...(settingsReviewCount
+          ? {
+              aggregateRating: {
+                "@type": "AggregateRating",
+                ratingValue: getSettingsRatingValue(settings),
+                reviewCount: settingsReviewCount,
+              },
+            }
+          : {}),
+        areaServed: {
+          "@type": "City",
+          name: "Bengaluru",
+        },
+        ...(gmbUrl ? { sameAs: [gmbUrl] } : {}),
+        parentOrganization: { "@id": organizationId },
+      }
+    : gmbUrl
+      ? {
         "@type": "LocalBusiness",
         "@id": `${pageUrl}#localbusiness`,
         name: `LaptopEx ${cityName}`,
@@ -501,7 +632,7 @@ export async function buildCityPageStructuredDataGraph(cityPage, { slug = "" } =
 
   const faqSchema = buildFaqSchema(cityPage, pageUrl);
   const breadcrumbSchema = buildBreadcrumbSchema(pageUrl, pageTitle);
-  const itemListSchemas = await buildItemListSchemas(cityPage, pageUrl);
+  const productListingSchemas = await buildProductListingSchemas(cityPage, pageUrl);
 
   return {
     "@context": "https://schema.org",
@@ -512,7 +643,7 @@ export async function buildCityPageStructuredDataGraph(cityPage, { slug = "" } =
       serviceSchema,
       localBusinessSchema,
       breadcrumbSchema,
-      ...itemListSchemas,
+      ...productListingSchemas,
       ...(faqSchema ? [faqSchema] : []),
     ],
   };

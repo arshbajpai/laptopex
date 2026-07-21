@@ -23,12 +23,59 @@ import connectToDatabase from "@/lib/mongodb";
 import Blog from "@/models/Blog";
 import Category from "@/models/Category";
 import CityPage from "@/models/CityPage";
+import CustomerFeed from "@/models/CustomerFeed";
 import Page from "@/models/Page";
 import { toRenderableCityPage } from "@/utils/cityPageAccess";
 import { buildCityPageStructuredDataGraph } from "@/utils/cityStructuredData";
+import {
+  BANGALORE_CANONICAL_URL,
+  BANGALORE_META_DESCRIPTION,
+  BANGALORE_META_TITLE,
+  BANGALORE_OG_IMAGES,
+} from "@/config/bangalore-seo";
 import { extractPolicyHtmlFromSections } from "@/utils/legalPageContent";
 import { isStaticPolicySlug } from "@/config/static-pages-config";
 import { generatePolicySchema } from "@/utils/PolicySchema";
+
+function normalizeMetadataText(value) {
+  return String(value || "").trim();
+}
+
+function toAbsoluteMetadataImageUrl(value) {
+  const normalized = normalizeMetadataText(value);
+  if (!normalized) {
+    return "";
+  }
+  if (/^https?:\/\//i.test(normalized)) {
+    return normalized;
+  }
+  return `https://www.laptopex.com/${normalized.replace(/^\/+/, "")}`;
+}
+
+async function getBangaloreOgImageUrls() {
+  try {
+    await connectToDatabase();
+    const customerImages = await CustomerFeed.find({
+      status: "active",
+      city: { $regex: /^bangalore$/i },
+    })
+      .sort({ displayOrder: 1, createdAt: -1 })
+      .limit(3)
+      .select("imagePath thumbnailPath")
+      .lean();
+
+    const urls = [
+      ...BANGALORE_OG_IMAGES,
+      ...customerImages.map((item) => item?.imagePath || item?.thumbnailPath),
+    ]
+      .map(toAbsoluteMetadataImageUrl)
+      .filter(Boolean);
+
+    return Array.from(new Set(urls)).map((url) => ({ url }));
+  } catch {
+    return BANGALORE_OG_IMAGES.map((url) => ({ url }));
+  }
+}
 
 async function getCategoryBySlug(slug) {
   const response = await fetchFromApi(`/api/categories?slug=${encodeURIComponent(slug)}`);
@@ -252,12 +299,33 @@ export async function generateMetadata({ params }) {
   }
 
   if (resolved.type === "city-page") {
-    return buildMetadataFromSeo({
+    const metadata = buildMetadataFromSeo({
       titleFallback: resolved.data.cityName || "LaptopEx",
       seo: resolved.data.seo || {},
       canonicalPath: `/${resolved.data.slug || params.slug}`,
       globalDefaults,
     });
+
+    if (resolved.data.slug === "second-hand-laptop-in-bangalore") {
+      return {
+        ...metadata,
+        title: BANGALORE_META_TITLE,
+        description: BANGALORE_META_DESCRIPTION,
+        alternates: {
+          canonical: BANGALORE_CANONICAL_URL,
+        },
+        openGraph: {
+          ...(metadata.openGraph || {}),
+          title: BANGALORE_META_TITLE,
+          description: BANGALORE_META_DESCRIPTION,
+          url: BANGALORE_CANONICAL_URL,
+          type: "website",
+          images: await getBangaloreOgImageUrls(),
+        },
+      };
+    }
+
+    return metadata;
   }
 
   if (resolved.type === "blog") {

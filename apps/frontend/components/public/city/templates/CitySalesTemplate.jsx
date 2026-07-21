@@ -151,7 +151,7 @@ export default async function CitySalesTemplate({ cityPage }) {
         inlineEdit={inlineEdit}
       />
 
-      <HappyCustomersSection />
+      <HappyCustomersSection priorityCity={cityPage?.happyCustomersPriorityCity || ""} />
       <BusinessQuoteSection />
       <GoogleReviewsSection />
       <ShopByBrandPriceSection />

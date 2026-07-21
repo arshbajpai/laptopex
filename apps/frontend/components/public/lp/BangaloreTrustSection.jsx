@@ -1,6 +1,8 @@
 import Image from "next/image";
 import FaIcon from "@/components/shared/FaIcon";
 
+const ISO_CERTIFICATE_URL = "https://www.laptopex.com/certificate/laptopex_iso_certificate.pdf";
+
 const USP_ITEMS = [
   {
     icon: "fa-award",
@@ -81,7 +83,11 @@ export default function BangaloreTrustSection() {
             ))}
           </div>
 
-          <div className="relative min-h-[280px] overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#061221] to-[#0d2440] p-3 shadow-[0_18px_44px_rgba(15,23,42,0.18)]">
+          <a
+            href={ISO_CERTIFICATE_URL}
+            className="relative block min-h-[280px] overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#061221] to-[#0d2440] p-3 shadow-[0_18px_44px_rgba(15,23,42,0.18)]"
+            aria-label="View LaptopEx ISO 9001:2015 certificate"
+          >
             <div className="relative h-full min-h-[260px] w-full overflow-hidden rounded-xl">
               <Image
                 src="/lp/second-hand-laptop-bangalore/iso-certified-badge.webp"
@@ -95,7 +101,7 @@ export default function BangaloreTrustSection() {
             <p className="mt-3 text-center text-sm font-bold text-emerald-300">
               ISO 9001:2015 Certified Company — Quality Assured, Trust Delivered.
             </p>
-          </div>
+          </a>
         </div>
       </div>
     </section>

@@ -113,12 +113,12 @@ function MenuDropdown({ menu }) {
       >
         {menu.label}
       </Link>
-      <div className="invisible absolute left-0 top-full z-20 mt-1 w-64 border border-slate-700 bg-[#111111] p-2 opacity-0 shadow-lg transition-all duration-150 group-hover:visible group-hover:opacity-100">
+      <div className="invisible absolute left-0 top-full z-20 mt-1 min-w-[320px] border border-slate-700 bg-[#111111] p-2 opacity-0 shadow-lg transition-all duration-150 group-hover:visible group-hover:opacity-100">
         {menu.items.map((item) => (
           <Link
             key={`${item.label}-${item.href}`}
             href={item.href}
-            className="block px-3 py-2 text-sm text-white transition hover:bg-slate-800"
+            className="block whitespace-nowrap px-3 py-2 text-sm text-white transition hover:bg-slate-800"
           >
             {item.label}
           </Link>
