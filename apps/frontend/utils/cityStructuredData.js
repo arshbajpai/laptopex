@@ -11,8 +11,11 @@ import { getProductWarrantyLabel } from "@/utils/productWarranty";
 
 const DEFAULT_PAGE_TITLE_PREFIX = "Second Hand Laptop in";
 const DEFAULT_SERVICE_TYPE = "Refurbished Laptop Sales";
-const BANGALORE_GMB_URL = "https://share.google/8FzXURbyUsq9JFKkp";
+const BANGALORE_GMB_URL =
+  "https://www.google.com/maps/place/LaptopEx-+Bangalore+Head+Office/@12.9141027,77.6296504,17z/data=!3m1!4b1!4m6!3m5!1s0x3bae15a2593dedf5:0xcb6c94838b460ca8!8m2!3d12.9141027!4d77.6296504!16s%2Fg%2F11xs8_66lw";
 const BANGALORE_BUSINESS_NAME = "LaptopEx- Bangalore Head Office";
+const BANGALORE_REVIEW_RATING_VALUE = "4.9";
+const BANGALORE_REVIEW_COUNT = "133";
 const datasetProductsCache = new Map();
 
 const CITY_STATE_MAP = {
@@ -582,15 +585,11 @@ export async function buildCityPageStructuredDataGraph(cityPage, { slug = "" } =
         },
         openingHours: "Mo-Sa 10:00-19:00",
         priceRange: "₹₹",
-        ...(settingsReviewCount
-          ? {
-              aggregateRating: {
-                "@type": "AggregateRating",
-                ratingValue: getSettingsRatingValue(settings),
-                reviewCount: settingsReviewCount,
-              },
-            }
-          : {}),
+        aggregateRating: {
+          "@type": "AggregateRating",
+          ratingValue: BANGALORE_REVIEW_RATING_VALUE,
+          reviewCount: BANGALORE_REVIEW_COUNT,
+        },
         areaServed: {
           "@type": "City",
           name: "Bengaluru",
