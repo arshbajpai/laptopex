@@ -37,10 +37,10 @@ export default function BangaloreHeroSlider() {
   }, [autoplayEnabled]);
 
   return (
-    <div className="relative flex min-h-[300px] w-full max-w-[560px] items-center justify-center md:min-h-[420px]">
+    <div className="relative flex min-h-[210px] w-full max-w-[360px] items-center justify-center md:min-h-[420px] md:max-w-[560px]">
       <div className="pointer-events-none absolute inset-x-0 inset-y-[8%] rounded-full bg-[radial-gradient(circle_at_50%_60%,rgba(242,200,74,0.22),rgba(37,211,102,0.08)_36%,transparent_68%)] blur-[10px]" />
 
-      <div className="relative h-[300px] w-full max-w-[420px] md:h-[420px] md:max-w-[560px]">
+      <div className="relative h-[210px] w-full max-w-[360px] md:h-[420px] md:max-w-[560px]">
         {SLIDES.map((slide, index) => (
           <Image
             key={slide.src}

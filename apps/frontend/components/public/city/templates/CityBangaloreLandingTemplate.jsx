@@ -520,9 +520,9 @@ export default async function CityBangaloreLandingTemplate({ cityPage }) {
   const hero = content.hero;
 
   return (
-    <main className="bg-white pb-16 font-['Lato',sans-serif]">
+    <main className="bg-white pb-16">
       <section
-        className="relative flex min-h-[620px] items-center overflow-hidden bg-[#0a0f19] px-4 py-[46px] md:py-[64px]"
+        className="relative flex min-h-[620px] items-center overflow-hidden bg-[#0a0f19] px-4 pb-8 pt-[82px] md:py-[56px] lg:py-[64px]"
         style={{
           backgroundImage:
             "linear-gradient(90deg, rgba(8,15,25,0.76) 0%, rgba(12,22,35,0.48) 48%, rgba(8,15,25,0.72) 100%), linear-gradient(180deg, rgba(6,12,22,0.16) 0%, rgba(6,12,22,0.42) 100%), url(/lp/second-hand-laptop-bangalore/hero-bangalore-skyline.webp)",
@@ -533,32 +533,32 @@ export default async function CityBangaloreLandingTemplate({ cityPage }) {
       >
         <div className="pointer-events-none absolute -right-20 -top-36 h-[560px] w-[560px] rounded-full bg-[radial-gradient(circle,rgba(45,138,62,0.13)_0%,transparent_65%)]" />
         <div className="pointer-events-none absolute -left-0 -bottom-24 h-[420px] w-[420px] rounded-full bg-[radial-gradient(circle,rgba(212,161,41,0.08)_0%,transparent_65%)]" />
-        <div className="relative z-10 mx-auto flex w-full max-w-[1240px] flex-wrap items-start gap-11">
-          <div className="min-w-[300px] flex-1">
-            <h1 className="max-w-[760px] text-[30px] font-extrabold leading-[37.5px] text-white [text-shadow:0_3px_18px_rgba(0,0,0,0.72)] md:text-[48px] md:leading-[48px]">
+        <div className="relative z-10 mx-auto flex w-full max-w-[1240px] flex-col items-start gap-6 md:flex-row md:flex-wrap md:gap-8 lg:gap-11">
+          <div className="order-2 min-w-0 flex-1 md:order-1 md:min-w-[300px]">
+            <h1 className="max-w-[720px] text-[26px] font-extrabold leading-[32px] text-white [text-shadow:0_3px_18px_rgba(0,0,0,0.72)] md:text-[42px] md:leading-[44px] lg:text-[46px] lg:leading-[48px]">
               {hero.titleLine1}
               <br />
               <span className="text-[#d4a129]">{hero.titleLine2}</span>
-              <span className="mt-1.5 block text-[20px] font-bold leading-[28px] text-white/90 md:text-[30px] md:leading-[36px]">
+              <span className="mt-1.5 block text-[18px] font-bold leading-[25px] text-white/90 md:text-[26px] md:leading-[32px]">
                 {hero.warrantyLine}
               </span>
             </h1>
-            <p className="mt-4 max-w-[720px] text-base font-bold leading-[1.55] text-white [text-shadow:0_2px_14px_rgba(0,0,0,0.68)] md:text-xl">
+            <p className="mt-4 max-w-[680px] text-[15px] font-bold leading-[1.55] text-white [text-shadow:0_2px_14px_rgba(0,0,0,0.68)] md:text-lg">
               {hero.subtitle}
             </p>
-            <p className="mt-3 max-w-[720px] text-sm font-medium leading-[1.7] text-white/90 [text-shadow:0_2px_12px_rgba(0,0,0,0.72)] md:text-base">
+            <p className="mt-3 max-w-[680px] text-sm font-medium leading-[1.65] text-white/90 [text-shadow:0_2px_12px_rgba(0,0,0,0.72)] md:text-[15px]">
               {hero.description}
             </p>
             <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-[#d4a129]/35 bg-[#d4a129]/[0.13] px-4 py-2 text-xs font-bold text-[#f2c84a]">
               <span aria-hidden="true">&#9733;</span>
               {hero.ratingText}
             </div>
-            <div className="mt-7 flex flex-wrap items-center gap-3.5">
-              <a href={hero.whatsappHref} className="inline-flex h-14 items-center gap-2.5 rounded-[10px] bg-[#25d366] px-6 text-base font-bold text-white shadow-[0_6px_20px_rgba(37,211,102,0.35)] transition hover:brightness-105">
+            <div className="mt-7 grid grid-cols-2 items-center gap-2.5 sm:flex sm:flex-wrap sm:gap-3.5">
+              <a href={hero.whatsappHref} className="inline-flex h-11 items-center justify-center gap-2 rounded-[8px] bg-[#25d366] px-3 text-[13px] font-bold text-white shadow-[0_6px_20px_rgba(37,211,102,0.35)] transition hover:brightness-105 sm:h-14 sm:gap-2.5 sm:rounded-[10px] sm:px-6 sm:text-base">
                 <FaIcon iconClassName="fa-brands fa-whatsapp" className="text-lg" aria-hidden="true" />
                 {hero.whatsappLabel}
               </a>
-              <a href={hero.phoneHref} className="inline-flex h-14 items-center rounded-[10px] border-2 border-white/35 bg-white/[0.07] px-6 text-base font-semibold text-white transition hover:bg-white/[0.14]">
+              <a href={hero.phoneHref} className="inline-flex h-11 items-center justify-center rounded-[8px] border-2 border-white/35 bg-white/[0.07] px-3 text-[13px] font-semibold text-white transition hover:bg-white/[0.14] sm:h-14 sm:rounded-[10px] sm:px-6 sm:text-base">
                 {hero.quoteLabel}
               </a>
             </div>
@@ -569,7 +569,7 @@ export default async function CityBangaloreLandingTemplate({ cityPage }) {
               </a>
             </p>
           </div>
-          <div className="flex min-w-[300px] flex-[0_0_560px] justify-center lg:justify-end">
+          <div className="order-1 flex w-full min-w-0 flex-none justify-center md:order-2 md:min-w-[300px] md:flex-[0_0_560px] lg:justify-end">
             <BangaloreHeroSlider />
           </div>
         </div>
