@@ -10,8 +10,8 @@ const STEPS = [
   {
     number: 2,
     icon: "/lp/second-hand-laptop-bangalore/icon-home-trial-v2.webp",
-    title: "Free Trial At Home/Office",
-    text: "Take it home or to your office and put it through your actual workday for a few days before deciding.",
+    title: "Free Trial At Your Doorstep",
+    text: "Our executive brings the laptop to your home or office. Check it yourself, right there, before deciding.",
   },
   {
     number: 3,
@@ -23,7 +23,7 @@ const STEPS = [
     number: 4,
     icon: "/lp/second-hand-laptop-bangalore/icon-return-box-v2.webp",
     title: "Not Satisfied?",
-    text: "Return it within 20 days, no questions asked, and we'll sort out a replacement or refund.",
+    text: "Simply don't pay — hand it back to our executive on the spot, no questions asked.",
   },
 ];
 
@@ -89,28 +89,28 @@ export default function BangaloreHowItWorksSection() {
               <h3 className="whitespace-nowrap text-xl font-extrabold text-white md:text-2xl">
                 <span className="text-[#f1b72f]">3-Year</span> On-Site Warranty
               </h3>
-              <p className="mt-1.5 text-sm text-white/58">Service at your doorstep, not just in our store.</p>
+              <p className="mt-1.5 text-sm font-medium text-[#dbe7f4]">Service at your doorstep, not just in our store.</p>
             </div>
           </div>
 
           <span className="hidden h-[106px] w-px bg-gradient-to-b from-transparent via-[#d4a129]/80 to-transparent sm:block" aria-hidden="true" />
 
           <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
-            <div className="relative h-[92px] w-[126px] flex-none overflow-hidden rounded-lg drop-shadow-[0_16px_18px_rgba(0,0,0,0.34)] md:h-[104px] md:w-[140px]">
+            <div className="relative h-[104px] w-[142px] flex-none rounded-lg drop-shadow-[0_16px_18px_rgba(0,0,0,0.34)] md:h-[116px] md:w-[156px]">
               <Image
                 src="/lp/second-hand-laptop-bangalore/icon-india-map.webp"
                 alt="All over India service center coverage"
                 fill
                 sizes="140px"
                 loading="lazy"
-                className="scale-[1.8] object-contain object-center"
+                className="object-contain object-center"
               />
             </div>
             <div>
               <h3 className="text-xl font-extrabold text-white md:text-2xl">
                 <span className="text-[#f1b72f]">All Over India</span> Service Center
               </h3>
-              <p className="mt-1.5 text-sm text-white/58">Wherever you are, our support network isn&apos;t far.</p>
+              <p className="mt-1.5 text-sm font-medium text-[#dbe7f4]">Wherever you are, our support network isn&apos;t far.</p>
             </div>
           </div>
         </div>

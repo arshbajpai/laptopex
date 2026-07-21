@@ -52,9 +52,9 @@ export default function SecondHandLaptopBangaloreLandingPage() {
 
       <WebsiteHeader />
 
-      <main className="bg-white pb-16 pt-16 font-['Lato',sans-serif]">
+      <main className="bg-white pb-16 font-['Lato',sans-serif]">
         <section
-          className="relative flex min-h-[620px] items-center overflow-hidden bg-[#0a0f19] px-4 py-[60px] md:py-[72px]"
+          className="relative flex min-h-[620px] items-center overflow-hidden bg-[#0a0f19] px-4 py-[46px] md:py-[64px]"
           style={{
             backgroundImage:
               "linear-gradient(90deg, rgba(8,15,25,0.76) 0%, rgba(12,22,35,0.48) 48%, rgba(8,15,25,0.72) 100%), linear-gradient(180deg, rgba(6,12,22,0.16) 0%, rgba(6,12,22,0.42) 100%), url(/lp/second-hand-laptop-bangalore/hero-bangalore-skyline.webp)",
@@ -68,7 +68,7 @@ export default function SecondHandLaptopBangaloreLandingPage() {
 
           <div className="relative z-10 mx-auto flex w-full max-w-[1240px] flex-wrap items-start gap-11">
             <div className="min-w-[300px] flex-1">
-              <h1 className="max-w-[760px] text-[30px] font-extrabold leading-[37.5px] tracking-[-0.75px] text-white md:text-[48px] md:leading-[48px] md:tracking-[-1.2px]">
+              <h1 className="max-w-[760px] text-[30px] font-extrabold leading-[37.5px] text-white [text-shadow:0_3px_18px_rgba(0,0,0,0.72)] md:text-[48px] md:leading-[48px]">
                 Buy Refurbished &amp; Second Hand Laptops
                 <br />
                 <span className="text-[#d4a129]">in Bangalore</span>
@@ -77,10 +77,10 @@ export default function SecondHandLaptopBangaloreLandingPage() {
                 </span>
               </h1>
 
-              <p className="mt-4 max-w-[720px] text-base font-bold leading-[1.55] text-white/88 md:text-xl">
+              <p className="mt-4 max-w-[720px] text-base font-bold leading-[1.55] text-white [text-shadow:0_2px_14px_rgba(0,0,0,0.68)] md:text-xl">
                 Premium Refurbished Laptops. Trusted Warranty. Pay After Delivery.
               </p>
-              <p className="mt-3 max-w-[720px] text-sm leading-[1.7] text-white/68 md:text-base">
+              <p className="mt-3 max-w-[720px] text-sm font-medium leading-[1.7] text-white/90 [text-shadow:0_2px_12px_rgba(0,0,0,0.72)] md:text-base">
                 Work, study, or business — whatever you need it for, every LaptopEx laptop is professionally tested, certified, and backed by a 3-Year Warranty before it reaches you.
               </p>
 
@@ -134,7 +134,7 @@ export default function SecondHandLaptopBangaloreLandingPage() {
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center shadow-sm">
               <h3 className="text-xl font-extrabold text-slate-900">Can&apos;t find the right laptop?</h3>
               <p className="mx-auto mt-3 max-w-[860px] text-[15px] leading-[1.7] text-slate-600">
-                Our inventory is updated regularly. Visit our HSR Layout store, chat with our team, or request a quote and we&apos;ll recommend the best refurbished laptop in Bangalore for your budget and usage.
+                Our inventory is updated regularly. Chat with our team on WhatsApp, request a quote, or visit our HSR Layout store if you&apos;d prefer — we&apos;ll help you find the right fit.
               </p>
             </div>
           </div>

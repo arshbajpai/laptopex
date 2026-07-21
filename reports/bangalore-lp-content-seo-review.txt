@@ -1,0 +1,595 @@
+LaptopEx Bangalore Landing Page Content Extract
+URL checked locally: http://localhost:3001/lp/second-hand-laptop-bangalore/
+Generated for SEO content review.
+
+NOTE:
+This file captures the visible text content from the rendered local page, section by section.
+It also includes key image alt text where it is defined in the landing page components.
+
+============================================================
+PAGE METADATA
+============================================================
+
+Title:
+Refurbished & Second Hand Laptops in Bangalore | 3-Year Warranty - LaptopEx
+
+Meta Description:
+Buy certified refurbished laptops in Bangalore with a 3-year warranty, 20-day return & pay-after-delivery. HSR Layout store, same-day delivery available.
+
+Canonical path:
+/lp/second-hand-laptop-bangalore
+
+Robots:
+index: false
+follow: true
+
+============================================================
+HEADER / NAVIGATION
+============================================================
+
+Open menu
+
+Shop By Brand
+Dell Second Hand Laptop
+Lenovo Second Hand Laptop
+HP Second Hand Laptop
+
+Shop By Price
+Laptop Under 15000
+Laptop Under 20000
+Laptop Under 25000
+Laptop Under 30000
+Laptop Under 35000
+Laptop Under 40000
+
+Shop By Processor
+Second Hand Laptop i5
+Second Hand Laptop i7
+
+Shop By Location
+Second Hand Laptop In Delhi
+Second Hand Laptop In Noida
+Second Hand Laptop In Gurgaon
+Second Hand Laptop In Bangalore
+Second Hand Laptop In Hyderabad
+
+Store
+
+============================================================
+HERO SECTION
+============================================================
+
+Heading:
+Buy Refurbished & Second Hand Laptops
+in Bangalore
+- 3-Year On-Site Warranty
+
+Subheading:
+Premium Refurbished Laptops. Trusted Warranty. Pay After Delivery.
+
+Description:
+Work, study, or business - whatever you need it for, every LaptopEx laptop is professionally tested, certified, and backed by a 3-Year Warranty before it reaches you.
+
+Rating badge:
+4.9/5 Google Rating · 20,000+ Happy Customers Across India
+
+Buttons / CTAs:
+Chat on WhatsApp
+Get Free Quote
+
+Phone line:
+Or call us directly at +91 73031 34098
+
+Hero slider image alt text:
+Refurbished second hand laptop available in Bangalore
+Refurbished business laptop with 3 year warranty
+Second hand laptop tested and certified by LaptopEx
+Refurbished laptop deal for Bangalore customers
+Second hand laptop with on-site warranty support
+Refurbished laptop ready for delivery in Bangalore
+
+============================================================
+WHY BANGALORE TRUSTS LAPTOPEX
+============================================================
+
+Heading:
+Why Bangalore Trusts LaptopEx
+
+Intro line:
+Select your laptop and place your order - online, by phone, or on WhatsApp. Our executive delivers it to your doorstep, anywhere in Bangalore. Check it yourself before you decide. That's the LaptopEx promise.
+
+Paragraph 1:
+Buying a refurbished laptop shouldn't mean guessing whether it'll actually hold up. Every laptop that comes through our HSR Layout facility goes through a multi-point check - battery health, keyboard response, screen condition, port function - before it's cleared for sale. If something doesn't pass, it doesn't go out.
+
+Paragraph 2:
+That's the standard behind every second hand laptop in Bangalore we sell, from Koramangala and Indiranagar to BTM Layout and Whitefield.
+
+USP Card 1:
+3-Year On-Site Warranty
+Every refurbished laptop comes with a comprehensive 3-Year On-Site Warranty, giving you reliable after-sales support and complete peace of mind long after your purchase.
+
+USP Card 2:
+20-Day Return & Replacement
+Buying a second hand laptop in Bangalore is now worry-free. If your laptop doesn't meet your expectations, our 20-Day Return & Replacement Policy lets you exchange or return it with ease.
+
+USP Card 3:
+Pay After Delivery
+Not comfortable paying upfront? With Pay After Delivery, you can inspect and test your laptop before making the payment.
+
+USP Card 4:
+90+ Channel Partners
+Every refurbished laptop in Bangalore is sourced through our network of 90+ trusted channel partners, ensuring genuine, commercial-grade laptops that meet LaptopEx's quality standards.
+
+Certification line:
+ISO 9001:2015 Certified Company - Quality Assured, Trust Delivered.
+
+Certification image alt text:
+LaptopEx ISO 9001:2015 certified quality assurance badge
+
+============================================================
+TOP TRENDING SECOND HAND LAPTOPS IN BANGALORE
+============================================================
+
+Heading:
+Top Trending Second Hand Laptops In Bangalore
+
+Description:
+Explore our best-selling refurbished laptops, trusted by professionals, students, businesses and startups across Bangalore. Not sure which second hand laptop in Bangalore is right for you? We've made it easy. Our collection features some of the most popular used laptops in Bangalore from leading brands like Dell, HP and Lenovo. Office work, online classes, programming, graphic design, everyday browsing - our collection covers most use cases, and every listing tells you exactly what it's built for. Every refurbished laptop at LaptopEx is professionally inspected, performance-tested and ready to use. Compare the specifications, pick the model that suits you, or let our team help you find the right fit.
+
+Visible product/card text from current local render:
+1 Year Warranty
+Second Hand Dell Latitude E5490 i7 (8/16 GB DDR4 RAM/256 GB SSD/14" FHD)
+₹26,500.00
+Buy Now
+WhatsApp
+
+3 Year Warranty
+Refurbished Dell Latitude E5480 i5 (8/16 GB DDR4 RAM/256 GB SSD/14" FHD)
+₹23,000.00
+Buy Now
+WhatsApp
+
+3 Year Warranty
+Refurbished Lenovo ThinkPad T480 i5 (8/16 GB DDR4 RAM/256 GB SSD/14" FHD)
+Buy Now
+WhatsApp
+
+3 Year Warranty
+Refurbished Dell Latitude 5330 i7 (16GB RAM/256GB SSD/13.3" FHD)
+₹45,500.00
+Buy Now
+WhatsApp
+
+3 Year Warranty
+Refurbished Dell Latitude 5320 i5 (8 GB DDR4 RAM/256 GB SSD/14" FHD)
+₹31,500.00
+Buy Now
+WhatsApp
+
+3 Year Warranty
+Refurbished Dell Latitude 7320 i7 (32GB RAM/256GB SSD/13.3" FHD)
+₹44,500.00
+Buy Now
+WhatsApp
+
+3 Year Warranty
+Refurbished HP EliteBook 830 G7 i5 (8GB RAM/256GB SSD/13.3" FHD)
+₹32,500.00
+Buy Now
+WhatsApp
+
+3 Year Warranty
+Refurbished Dell Latitude E5430 i5 (8 GB DDR4 RAM/256 GB SSD/14" FHD)
+₹37,000.00
+Buy Now
+WhatsApp
+
+Callout:
+Can't find the right laptop?
+Our inventory is updated regularly. Chat with our team on WhatsApp, request a quote, or visit our HSR Layout store if you'd prefer - we'll help you find the right fit.
+
+============================================================
+HOW IT WORKS
+============================================================
+
+Heading:
+How It Works
+
+Subheading:
+Simple. Transparent. Hassle-Free.
+
+Step 1:
+Choose Your Laptop
+Browse Dell, HP and Lenovo models online, or walk into our HSR Layout store to see them in person.
+
+Step 2:
+Free Trial At Your Doorstep
+Our executive brings the laptop to your home or office. Check it yourself, right there, before deciding.
+
+Step 3:
+Pay After Satisfaction
+Only pay once you're happy with it - no advance, no pressure.
+
+Step 4:
+Not Satisfied?
+Simply don't pay - hand it back to our executive on the spot, no questions asked.
+
+Warranty strip:
+3-Year On-Site Warranty
+Service at your doorstep, not just in our store.
+
+Service strip:
+All Over India Service Center
+Wherever you are, our support network isn't far.
+
+Image alt text:
+3 year on-site warranty badge
+All over India service center coverage
+
+============================================================
+PREMIUM A++ QUALITY LAPTOPS - 3 YEAR WARRANTY
+============================================================
+
+Heading:
+Premium A++ Quality Laptops - 3 Year Warranty
+
+Description:
+LaptopEx frequently offers strong deals on Dell, HP and Lenovo corporate laptops - solid savings over buying new, without giving up performance or reliability. Stock changes often, so you'll regularly find new configurations for work, study, programming, design or everyday use. If something catches your eye, it's worth deciding quickly - popular models don't stay listed for long.
+
+Visible product/card text from current local render:
+3 Year Warranty
+Refurbished HP EliteBook 840 G8 i5 (8/16 GB DDR4 RAM/256 GB SSD/14" FHD)
+₹35,500.00
+Buy Now
+WhatsApp
+
+3 Year Warranty
+Refurbished  Dell Latitude E7480 i7 (8 GB DDR4 RAM/256 GB SSD/14" FHD)
+₹21,500.00
+Buy Now
+WhatsApp
+
+3 Year Warranty
+Refurbished HP EliteBook 840 G7 i5 (8/16 GB DDR4 RAM/256 GB SSD/14" FHD)
+Buy Now
+WhatsApp
+
+3 Year Warranty
+Refurbished Dell Latitude E5490 i7 (8/16 GB DDR4 RAM/256 GB SSD/14" FHD)
+₹28,500.00
+Buy Now
+WhatsApp
+
+3 Year Warranty
+Refurbished Dell Latitude E7470 i5 (8 GB DDR4 RAM/256 GB SSD/14" FHD)
+₹19,000.00
+Buy Now
+WhatsApp
+
+Offer Card 1:
+Exclusive Offers
+Save more with limited-time pricing on selected second hand laptops in Bangalore. New deals are added regularly.
+
+Offer Card 2:
+Premium Laptops at Better Prices
+Own commercial-grade laptops from Dell, HP and Lenovo for a fraction of the cost of buying new.
+
+Offer Card 3:
+Fresh Deals Every Week
+New arrivals and fresh offers added regularly, so there's always something worth checking.
+
+============================================================
+VISIT OUR BANGALORE STORE
+============================================================
+
+Eyebrow:
+Walk-In Store
+
+Heading:
+Visit Our Bangalore Store
+
+Intro:
+Order online or on WhatsApp and we'll deliver across Bangalore - check the laptop with our executive before you pay. Prefer to see it in person first? Our HSR Layout store is open for walk-ins too.
+
+Address card:
+LaptopEx - HSR Layout
+6th Sector, HSR Layout,
+Bengaluru, Karnataka 560102
++91 97427 58883
+Mon-Sat: 10:00 AM - 7:00 PM
+WhatsApp for Directions
+
+Map controls / overlay:
+Open in Maps
+LaptopEx - HSR Layout
+L63, 15th Cross Road, 6th Sector, Bengaluru 560102
+
+Delivery:
+Same Day
+Delivery Across Bangalore
+HSR Layout
+Koramangala
+Indiranagar
+BTM Layout
+
+Next Day
+Delivery Available Nearby
+Whitefield
+Electronic City
+Marathahalli
+Jayanagar
+
+Delivery timing depends on model availability and address confirmation.
+
+============================================================
+HAPPY CUSTOMERS
+============================================================
+
+Heading:
+#HappyCustomers
+
+Buttons:
+Load More
+View More Instagram
+
+Instagram URL:
+https://www.instagram.com/laptopexprime/
+
+Customer image alt text:
+Nisha from Delhi with refurbished Dell Latitude 7470 laptop from LaptopEx
+Ahmed Ali from Ghaziabad with refurbished Dell Latitude 5480 laptop from LaptopEx
+Surya from Ghaziabad with refurbished Dell Latitude 5480 laptop from LaptopEx
+Rajesh from Noida with refurbished HP EliteBook 840 laptop from LaptopEx
+Appzime Technologies team with refurbished Dell Latitude 5480 laptop from LaptopEx
+Shreyam Kumar from Noida with refurbished Lenovo ThinkPad T480 laptop from LaptopEx
+Pankaj from Noida with refurbished Dell Latitude 5490 laptop from LaptopEx
+Sujay Chatterjee from New Delhi with refurbished Dell Latitude 5490 laptop from LaptopEx
+
+============================================================
+LOWEST PRICE / PRICE GUARANTEE
+============================================================
+
+Heading:
+No one beats our prices and quality
+
+Description:
+Find the same spec at a lower price anywhere else - we'll match it or refund the difference.
+
+Buttons:
+Chat Now
+Enquire Now
+
+Image alt text:
+Lowest price guarantee for refurbished laptops
+
+============================================================
+BUYER'S GUIDE / CHECKLIST
+============================================================
+
+Eyebrow:
+Buyer’s Guide
+
+Heading:
+Before You Buy - A Quick Checklist
+
+Intro:
+Buying a used laptop can feel risky the first time. Before choosing a second hand laptop near me, here's what's actually worth checking:
+
+Checklist item 1:
+Performance
+Open a few apps together and check if everything runs smoothly.
+
+Checklist item 2:
+Battery
+Ask for the battery health percentage, not just “it's working.”
+
+Checklist item 3:
+Screen & Keyboard
+Check for dead pixels and test every key.
+
+Checklist item 4:
+Ports
+Test the USB ports, charging port and audio jack.
+
+Checklist item 5:
+Warranty
+Always get the warranty details in writing.
+
+Closing line:
+Feel free to run through this list yourself when your laptop arrives - every laptop we deliver already passes it.
+
+============================================================
+LOCAL CONTEXT
+============================================================
+
+Eyebrow:
+Local Context
+
+Heading:
+Why Bangalore Professionals Choose LaptopEx
+
+Intro:
+From startups to large enterprises, LaptopEx helps businesses across Bangalore equip their teams with reliable, high-performance laptops - without overspending.
+
+Paragraph 1:
+Running a business means every investment counts. Setting up a new office in HSR Layout, growing a team in Whitefield, or managing operations from Electronic City - LaptopEx supplies refurbished laptops in Bangalore built for enterprise use, at a fraction of new-device pricing.
+
+Paragraph 2:
+Premium configurations for growing teams, remote employees, educational institutions and corporate offices. Bulk ordering, GST billing and dedicated business support come standard, so IT procurement stays simple.
+
+Stats / labels:
+Startups & Freelancers
+IT Offices & Campuses
+Daily Production Use
+Bulk Corporate Orders
+
+============================================================
+REFURBISHED LAPTOPS IN BANGALORE
+============================================================
+
+Heading:
+Refurbished Laptops In Bangalore
+
+Paragraph 1:
+A refurbished laptop gives you the performance of a premium business laptop at a noticeably lower price than buying new. Built originally for enterprise environments, these machines tend to be more durable and better equipped for daily professional workloads than typical consumer laptops in the same price range.
+
+Paragraph 2:
+Choosing a certified refurbished laptop also means extending the working life of a well-built device rather than adding to new-device demand - a smaller, practical way to buy smarter.
+
+============================================================
+BEST REFURBISHED LAPTOP BRANDS IN BANGALORE
+============================================================
+
+Eyebrow:
+By Brand
+
+Heading:
+Best Refurbished Laptop Brands In Bangalore
+
+Intro:
+Find the brand you trust. Dell, HP, Lenovo, Apple, Acer, ASUS and more - all available as certified refurbished laptops in Bangalore, tested and backed by LaptopEx support.
+
+Brand 1:
+Dell
+Refurbished Dell Laptops
+Dell Latitude laptops are among the most popular choices for Bangalore professionals, students and businesses. Built for long hours of work and everyday reliability, every refurbished Dell laptop is thoroughly tested for battery health, keyboard performance, display quality and port functionality before it reaches you - backed by our 3-Year On-Site Warranty.
+Shop Dell Laptops
+
+Brand 2:
+hp
+Refurbished HP Laptops
+Need something reliable for daily work? Professionals across Bangalore trust HP EliteBook and ProBook models for their performance, durability and security features. Every HP laptop we sell is refurbished, quality-tested and backed by our 3-Year On-Site Warranty.
+Shop HP Laptops
+
+Brand 3:
+Lenovo
+Refurbished Lenovo Laptops
+Upgrading from an old laptop that's finally given up? A Lenovo ThinkPad is one of the smartest steps up. Known for its keyboard and rugged build, the ThinkPad remains a favourite among Bangalore's professionals and students - every unit is refurbished, tested and covered by our 3-Year On-Site Warranty.
+Shop Lenovo Laptops
+
+============================================================
+FAQ
+============================================================
+
+Eyebrow:
+Got Questions?
+
+Heading:
+Frequently Asked Questions About Refurbished Laptops in Bangalore
+
+FAQ 1:
+Question:
+What is the difference between a refurbished laptop and a second hand laptop?
+Answer:
+A refurbished laptop is professionally inspected, tested and restored before sale, while a typical second hand laptop is often sold in its existing condition without detailed quality checks or warranty.
+
+FAQ 2:
+Question:
+Where can I buy a reliable refurbished laptop in Bangalore?
+Answer:
+LaptopEx offers a wide range of refurbished laptops in Bangalore, including Dell, HP, Lenovo, Apple and other leading brands. Order online or on WhatsApp for doorstep delivery, or visit our HSR Layout store if you'd prefer to see them in person.
+
+FAQ 3:
+Question:
+Do you provide delivery across Bangalore?
+Answer:
+We do. Same-day delivery covers HSR Layout, Koramangala, Indiranagar and BTM Layout. Whitefield, Electronic City, Marathahalli and Jayanagar usually get next-day delivery. For anywhere else in Bangalore, our team can confirm timelines when you enquire.
+
+FAQ 4:
+Question:
+Do you provide same-day delivery for refurbished laptops in Bangalore?
+Answer:
+In HSR Layout, Koramangala, Indiranagar and BTM Layout - yes, subject to stock. The rest of Bangalore typically gets next-day delivery.
+
+FAQ 5:
+Question:
+Can I check the laptop before making the payment?
+Answer:
+You can - our Pay After Delivery option lets you inspect the laptop first at eligible locations, and you only pay once you're satisfied.
+
+FAQ 6:
+Question:
+How exactly does Pay After Delivery work?
+Answer:
+When you place an order, our executive brings the laptop to your home or office. You check it yourself - performance, battery, screen, everything - right there. If you're happy with it, you pay on the spot. If not, you simply return it to our executive and pay nothing. Think of it as an extended, in-person open-box delivery - no advance, no risk.
+
+FAQ 7:
+Question:
+Which refurbished laptop is best for students and professionals in Bangalore?
+Answer:
+It depends on your usage and budget. We offer Dell, HP, Lenovo and Apple laptops suitable for students, software professionals, designers, freelancers and business users. Our team can help you choose the right configuration.
+
+FAQ 8:
+Question:
+Can I buy refurbished laptops in bulk for my company in Bangalore?
+Answer:
+We do - LaptopEx supplies bulk refurbished laptops for startups, SMEs, educational institutions and corporate offices across Bangalore, along with GST billing and dedicated business support.
+
+FAQ 9:
+Question:
+Do you have a refurbished laptop store in Bangalore?
+Answer:
+We do - our HSR Layout store is open for walk-ins if you'd like to compare models and get expert advice in person.
+
+FAQ 10:
+Question:
+Do refurbished laptops come with a warranty?
+Answer:
+Every refurbished laptop from LaptopEx comes with a 3-Year On-Site Warranty, so you're covered well beyond the purchase.
+
+============================================================
+FOOTER
+============================================================
+
+Office details:
+Head Office:
+LaptopEx, Ground Floor, Office No. 1, D-29, Sector 3, Noida, UP 201301
+View on Google Maps
+
+Bangalore Office:
+1st Floor, L63, 15th Cross, HSR Layout 6th Sector, Bengaluru 560102
+
+Gurgaon Office:
+1X29 First Floor ILD Trade Center Gurgaon Sector 47, 122018
+
+Reg Office:
+Noida | Delhi | Gurgaon | Bangalore | Hyderabad
+
+Company Info:
+Home
+About Us
+Contact Us
+Privacy Policy
+Terms & Conditions
+Returns & Exchanges
+Shipping Policy
+
+Quick Links:
+Blogs
+My Account
+Corporate
+Reviews
+Support
+
+Our Stores:
+Delhi
+Noida
+Gurgaon
+Bangalore
+Hyderabad
+
+Contact Support:
+Email: hello@laptopex.com
+Call: +91-7303134098
+
+Legal text:
+LaptopEx, with its registered office located at Ground Floor, Office No. 1, D-29, Sector 3, Noida, Gautam Buddha Nagar, Uttar Pradesh, PIN Code: 201301, is a provider of refurbished commercial laptops.
+
+GST Number:
+09EESPK6839B1Z0
+
+Policy line:
+By using our services, you agree to our Terms, Return Policy.
+
+Copyright:
+© 2025 LaptopEx. All rights reserved.

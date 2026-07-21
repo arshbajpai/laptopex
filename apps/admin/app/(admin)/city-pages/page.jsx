@@ -6,6 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 const TEMPLATE_OPTIONS = [
   { id: "city_1", label: "City Template 1 (Gurgaon Style)" },
   { id: "city_2", label: "City Template 2 (Amravati Style)" },
+  { id: "city_3", label: "City Template 3 (Bangalore LP Style)" },
 ];
 
 const TEMPLATE_LABELS = Object.fromEntries(TEMPLATE_OPTIONS.map((item) => [item.id, item.label]));
@@ -210,7 +211,7 @@ export default function AdminCityPagesPage() {
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">City Pages</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Create city pages with template `city_1` or `city_2`, edit content, and publish when ready.
+          Create city pages with template `city_1`, `city_2`, or `city_3`, edit content, and publish when ready.
         </p>
       </div>
 

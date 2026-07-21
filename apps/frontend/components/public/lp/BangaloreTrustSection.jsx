@@ -37,22 +37,23 @@ export default function BangaloreTrustSection() {
   return (
     <section id="trust" className="bg-slate-50 py-14 md:py-20">
       <div className="mx-auto max-w-[1200px] px-4">
-        <div className="mx-auto max-w-2xl text-center">
+        <div className="mx-auto max-w-[1100px] text-center">
           <h2 className="text-2xl font-bold text-slate-900 md:text-3xl">
             Why Bangalore Trusts LaptopEx
           </h2>
           <div className="mx-auto mt-3 h-1 w-14 rounded-full bg-[#ffb300]" />
-          <p className="mt-4 text-sm leading-6 text-slate-600 md:text-base">
-            Walk into our HSR Layout showroom, test any laptop, and pay only if you love it.
-            That&apos;s the LaptopEx promise.
+          <p className="mx-auto mt-4 max-w-[1100px] text-center text-[16px] leading-[1.75] text-[#4b4b4b]">
+            Select your laptop and place your order — online, by phone, or on WhatsApp. Our
+            executive delivers it to your doorstep, anywhere in Bangalore. Check it yourself before
+            you decide. That&apos;s the LaptopEx promise.
           </p>
-          <p className="mt-4 text-sm leading-6 text-slate-600 md:text-base">
+          <p className="mx-auto mt-4 max-w-[1180px] text-center text-[15px] leading-[1.65] text-[#4b4b4b]">
             Buying a refurbished laptop shouldn&apos;t mean guessing whether it&apos;ll actually hold
             up. Every laptop that comes through our HSR Layout facility goes through a multi-point
             check — battery health, keyboard response, screen condition, port function — before
             it&apos;s cleared for sale. If something doesn&apos;t pass, it doesn&apos;t go out.
           </p>
-          <p className="mt-3 text-sm leading-6 text-slate-600 md:text-base">
+          <p className="mx-auto mt-3 max-w-[1100px] text-center text-[16px] leading-[1.75] text-[#4b4b4b]">
             That&apos;s the standard behind every second hand laptop in Bangalore we sell, from
             Koramangala and Indiranagar to BTM Layout and Whitefield.
           </p>

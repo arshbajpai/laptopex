@@ -15,8 +15,9 @@ export default function BangaloreStoreSection() {
             Visit Our Bangalore Store
           </h2>
           <p className="mx-auto mt-4 max-w-[780px] text-base leading-[1.65] text-[#4b5563]">
-            Prefer to see it before you buy it? Our HSR Layout store is open for walk-ins, or
-            WhatsApp us and we&apos;ll arrange delivery across most of Bangalore.
+            Order online or on WhatsApp and we&apos;ll deliver across Bangalore — check the laptop
+            with our executive before you pay. Prefer to see it in person first? Our HSR Layout
+            store is open for walk-ins too.
           </p>
         </div>
 

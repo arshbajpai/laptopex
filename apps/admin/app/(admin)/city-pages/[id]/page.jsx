@@ -9,6 +9,7 @@ import InlineEditableImageField from "@/components/admin/city-pages/InlineEditab
 const TEMPLATE_OPTIONS = [
   { id: "city_1", label: "City Template 1 (Gurgaon Style)" },
   { id: "city_2", label: "City Template 2 (Amravati Style)" },
+  { id: "city_3", label: "City Template 3 (Bangalore LP Style)" },
 ];
 
 const DEFAULT_INFO_CARD = {
@@ -227,7 +228,7 @@ function validateForm(form) {
     return "City name is required.";
   }
 
-  if (!["city_1", "city_2"].includes(form.templateId)) {
+  if (!["city_1", "city_2", "city_3"].includes(form.templateId)) {
     return "Template selection is invalid.";
   }
 
@@ -663,7 +664,7 @@ export default function AdminCityPageEditor() {
             placeholder="recent-added"
           />
 
-          {form.templateId === "city_1" ? (
+          {form.templateId === "city_1" || form.templateId === "city_3" ? (
             <>
               <InlineEditableField
                 label="3-Year Warranty Data Set"

@@ -7,7 +7,7 @@ const FAQS = [
   {
     question: "Where can I buy a reliable refurbished laptop in Bangalore?",
     answer:
-      "LaptopEx offers a wide range of refurbished laptops in Bangalore, including Dell, HP, Lenovo, Apple and other leading brands. Visit our HSR Layout store or order online for doorstep delivery across Bangalore.",
+      "LaptopEx offers a wide range of refurbished laptops in Bangalore, including Dell, HP, Lenovo, Apple and other leading brands. Order online or on WhatsApp for doorstep delivery, or visit our HSR Layout store if you'd prefer to see them in person.",
   },
   {
     question: "Do you provide delivery across Bangalore?",
@@ -23,6 +23,11 @@ const FAQS = [
     question: "Can I check the laptop before making the payment?",
     answer:
       "You can — our Pay After Delivery option lets you inspect the laptop first at eligible locations, and you only pay once you're satisfied.",
+  },
+  {
+    question: "How exactly does Pay After Delivery work?",
+    answer:
+      "When you place an order, our executive brings the laptop to your home or office. You check it yourself — performance, battery, screen, everything — right there. If you're happy with it, you pay on the spot. If not, you simply return it to our executive and pay nothing. Think of it as an extended, in-person open-box delivery — no advance, no risk.",
   },
   {
     question: "Which refurbished laptop is best for students and professionals in Bangalore?",

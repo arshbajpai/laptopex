@@ -1,6 +1,7 @@
 export const CITY_TEMPLATE_KEYS = {
   SALES_V1: "city-sales-v1",
   SALES_V2: "city-sales-v2",
+  BANGALORE_LP: "city-bangalore-lp",
 };
 
 export const CITY_TEMPLATE_OPTIONS = [
@@ -13,6 +14,11 @@ export const CITY_TEMPLATE_OPTIONS = [
     key: CITY_TEMPLATE_KEYS.SALES_V2,
     label: "City Sales Template V2",
     description: "City landing page matching WP city design with hero, quote and partner CTA.",
+  },
+  {
+    key: CITY_TEMPLATE_KEYS.BANGALORE_LP,
+    label: "Bangalore LP City Template",
+    description: "Bangalore landing page layout with warranty, delivery, store, FAQ and product blocks.",
   },
 ];
 
@@ -132,6 +138,23 @@ const ALL_CITY_LINKS = [
 ];
 
 export const STATIC_CITY_PAGES = {
+  "second-hand-laptop-in-bangalore": {
+    slug: "second-hand-laptop-in-bangalore",
+    cityName: "Bangalore",
+    templateKey: CITY_TEMPLATE_KEYS.BANGALORE_LP,
+    seo: {
+      metaTitle: "Buy Second hand laptop in Bangalore | 3 year Warranty",
+      metaDescription:
+        "Get the highest quality second hand laptop in Bangalore for personal or professional use at the best price. Best Prices, Quality Assurance, A++ grade.",
+      canonical: "https://www.laptopex.com/second-hand-laptop-in-bangalore/",
+      index: true,
+    },
+    datasets: {
+      trending: "high-performance",
+      premiumThreeYear: "3-year-warranty",
+    },
+    content: {},
+  },
   "second-hand-laptop-in-gurgaon": {
     slug: "second-hand-laptop-in-gurgaon",
     cityName: "Gurgaon",

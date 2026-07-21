@@ -3,6 +3,7 @@ import { CITY_TEMPLATE_KEYS, STATIC_CITY_PAGES } from "@/config/city-pages-stati
 export const CITY_PAGE_TEMPLATE_IDS = {
   CITY_1: "city_1",
   CITY_2: "city_2",
+  CITY_3: "city_3",
 };
 
 export const CITY_PAGE_TEMPLATE_OPTIONS = [
@@ -17,6 +18,12 @@ export const CITY_PAGE_TEMPLATE_OPTIONS = [
     label: "City Template 2 (Amravati Style)",
     sourceSlug: "second-hand-laptop-in-amravati",
     rendererTemplateKey: CITY_TEMPLATE_KEYS.SALES_V2,
+  },
+  {
+    id: CITY_PAGE_TEMPLATE_IDS.CITY_3,
+    label: "City Template 3 (Bangalore LP Style)",
+    sourceSlug: "second-hand-laptop-in-bangalore",
+    rendererTemplateKey: CITY_TEMPLATE_KEYS.BANGALORE_LP,
   },
 ];
 

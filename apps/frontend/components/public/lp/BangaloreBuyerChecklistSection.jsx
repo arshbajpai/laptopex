@@ -60,8 +60,8 @@ export default function BangaloreBuyerChecklistSection() {
           ))}
         </div>
         <p className="mx-auto mt-6 max-w-[760px] text-[15px] leading-[1.7] text-[#4b5563]">
-          Feel free to run through this list yourself before you decide — every laptop at our HSR
-          Layout store already passes it.
+          Feel free to run through this list yourself when your laptop arrives — every laptop we
+          deliver already passes it.
         </p>
       </div>
     </section>
