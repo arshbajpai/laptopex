@@ -39,6 +39,6 @@ export const DEFAULT_FOOTER_SETTINGS = {
     { label: "Shipping Policy", href: "/shipping-policy" },
   ],
   policySuffix: ".",
-  copyrightText: "© 2025 LaptopEx. All rights reserved.",
+  copyrightText: "© 2026 LaptopEx. All rights reserved.",
 };
 
