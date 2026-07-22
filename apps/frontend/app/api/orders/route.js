@@ -527,7 +527,7 @@ export async function POST(request) {
     const authUser = await getCustomerFromRequest(request);
     const trackingContext = normalizeCrmTrackingContext(
       {
-        ...trackingPayload,
+        tracking: trackingPayload,
         rfid,
         pageUrl: requestPageUrl,
         location: body?.location || trackingPayload?.location || {},
@@ -733,6 +733,7 @@ export async function POST(request) {
           orderValue: order.totalAmount,
           orderStatus: order.orderStatus,
           rfid: trackingContext.rfid || rfid,
+          gclid: trackingContext.attribution?.gclid || "",
           sessionId: trackingContext.sessionId,
           name: customerDetails.name,
           mobile: customerDetails.phone,

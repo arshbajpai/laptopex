@@ -27,6 +27,7 @@ const leadAttributionSchema = new mongoose.Schema(
     utmCampaign: { type: String, trim: true, default: "" },
     utmTerm: { type: String, trim: true, default: "" },
     utmContent: { type: String, trim: true, default: "" },
+    gclid: { type: String, trim: true, default: "" },
   },
   { _id: false, strict: true },
 );
