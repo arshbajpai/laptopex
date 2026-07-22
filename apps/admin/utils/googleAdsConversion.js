@@ -5,8 +5,8 @@ import { normalizeText, normalizeRfid } from "@/utils/adminCrm";
 
 // Single "SalesQualified" conversion action (type UPLOAD_CLICKS), used as
 // productDestinationId for all sources (whatsapp, form, phone_call, add_to_cart).
-// customers/8653181901/conversionActions/7684845353
-const SALES_QUALIFIED_CONVERSION_ACTION_ID = "7684845353";
+// customers/8653181901/conversionActions/7693471828 (SalesQualified_Offline_220726)
+const SALES_QUALIFIED_CONVERSION_ACTION_ID = "7693471828";
 
 // Google migrated offline click-conversion import to the Data Manager API and
 // blocked new integrations on the legacy Google Ads API
@@ -96,6 +96,7 @@ export async function sendGoogleAdsConversion(lead) {
   }
 
   const customerId = normalizeText(process.env.GOOGLE_ADS_CUSTOMER_ID);
+  const managerCustomerId = normalizeText(process.env.GOOGLE_ADS_MANAGER_CUSTOMER_ID);
   const clientId = normalizeText(process.env.GOOGLE_ADS_CLIENT_ID);
   const clientSecret = normalizeText(process.env.GOOGLE_ADS_CLIENT_SECRET);
   const refreshToken = normalizeText(process.env.GOOGLE_ADS_REFRESH_TOKEN);
@@ -116,6 +117,18 @@ export async function sendGoogleAdsConversion(lead) {
   const requestBody = {
     destinations: [
       {
+        // Access is inherited via the MCC hierarchy (bajpaiarsh7@gmail.com has
+        // admin access to the client account through the manager account, not
+        // directly), so loginAccount must be the manager account per Google's
+        // Destination docs - otherwise events:ingest returns 403 PERMISSION_DENIED.
+        ...(managerCustomerId
+          ? {
+              loginAccount: {
+                accountType: "GOOGLE_ADS",
+                accountId: managerCustomerId,
+              },
+            }
+          : {}),
         operatingAccount: {
           accountType: "GOOGLE_ADS",
           accountId: customerId,
@@ -169,6 +182,8 @@ export async function sendGoogleAdsConversion(lead) {
         gclid,
         googleConversionSent: true,
         googleConversionSentAt: new Date(),
+        googleOfflineConversionSent: true,
+        googleOfflineConversionSentAt: new Date(),
       },
     },
   );

@@ -103,6 +103,7 @@ function normalizeAttribution(value = {}) {
     utmCampaign: normalizeText(value?.utmCampaign || value?.utm_campaign).toLowerCase(),
     utmTerm: normalizeText(value?.utmTerm || value?.utm_term).toLowerCase(),
     utmContent: normalizeText(value?.utmContent || value?.utm_content).toLowerCase(),
+    gclid: normalizeText(value?.gclid).slice(0, 200),
   };
 }
 
@@ -334,6 +335,7 @@ export async function upsertOrderCrmLead({
   orderValue = 0,
   orderStatus = "",
   rfid = "",
+  gclid = "",
   sessionId = "",
   name = "",
   mobile = "",
@@ -391,6 +393,7 @@ export async function upsertOrderCrmLead({
         sourceRefId: normalizedSourceRefId,
         leadAssignmentId: orderLeadAssignment?._id || null,
         rfid: normalizedRfid,
+        gclid: normalizeText(gclid).slice(0, 200),
         sessionId: normalizeText(sessionId),
         name: normalizeText(name),
         mobile: normalizePhone(mobile),

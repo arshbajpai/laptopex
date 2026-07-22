@@ -27,6 +27,7 @@ const leadAttributionSchema = new mongoose.Schema(
     utmCampaign: { type: String, trim: true, default: "" },
     utmTerm: { type: String, trim: true, default: "" },
     utmContent: { type: String, trim: true, default: "" },
+    gclid: { type: String, trim: true, default: "" },
   },
   { _id: false, strict: true },
 );
@@ -99,6 +100,8 @@ const crmLeadSchema = new mongoose.Schema(
     gclid: { type: String, trim: true, default: "" },
     googleConversionSent: { type: Boolean, default: false },
     googleConversionSentAt: { type: Date, default: null },
+    googleOfflineConversionSent: { type: Boolean, default: false },
+    googleOfflineConversionSentAt: { type: Date, default: null },
     sessionId: { type: String, trim: true, default: "", index: true },
     name: { type: String, trim: true, default: "" },
     mobile: { type: String, trim: true, default: "", index: true },
