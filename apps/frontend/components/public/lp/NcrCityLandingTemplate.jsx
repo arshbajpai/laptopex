@@ -6,6 +6,7 @@ import BangaloreHappyCustomersSection from "@/components/public/lp/BangaloreHapp
 import HeroInlineLeadForm from "@/components/public/lp/HeroInlineLeadForm";
 import LpTrustStrip from "@/components/public/lp/LpTrustStrip";
 import LpStickyCtaBar from "@/components/public/lp/LpStickyCtaBar";
+import NcrDeliveryZones from "@/components/public/lp/NcrDeliveryZones";
 import DelhiNcrSchema from "@/components/public/lp/DelhiNcrSchema";
 import { resolveCityTemplateRuntimeData } from "@/components/public/city/templateRuntime";
 
@@ -398,22 +399,21 @@ function DeliverySection({ content }) {
           </>
         )}
 
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-6">
-          <h3 className="text-base font-extrabold text-slate-900">{content.areasHeading}</h3>
-          <AreaChips areas={content.localAreas} />
-          {isOwn ? (
-            <a
-              href={store.whatsappCheckHref}
-              data-laptopex-whatsapp-link="1"
-              target="_blank"
-              rel="noopener"
-              className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#19d466] px-5 text-[14px] font-bold text-white transition hover:brightness-105"
-            >
-              <FaIcon iconClassName="fa-brands fa-whatsapp" aria-hidden="true" />
-              {store.whatsappCheckLabel}
-            </a>
-          ) : null}
-        </div>
+        {content.deliveryZones ? (
+          <div className="mt-8">
+            <div className="mb-4 text-center">
+              <h3 className="text-xl font-extrabold text-slate-900 md:text-2xl">
+                {content.areasHeading}
+              </h3>
+            </div>
+            <NcrDeliveryZones zones={content.deliveryZones} />
+          </div>
+        ) : (
+          <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-6">
+            <h3 className="text-base font-extrabold text-slate-900">{content.areasHeading}</h3>
+            <AreaChips areas={content.localAreas} />
+          </div>
+        )}
       </div>
     </section>
   );

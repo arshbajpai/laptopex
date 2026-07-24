@@ -303,6 +303,85 @@ function defaultLocalContext(city) {
 }
 
 // ---------------------------------------------------------------------------
+// Delivery-zone tiers for the office cities (Gurgaon, Noida). Two tiers only for
+// now (6-Hour + Same Day). Distance is OPTIONAL per area: 6-Hour areas carry real
+// driving-distance km; Same-Day areas currently carry names only — their km slot in
+// here as `distance` values once collected (no km is ever invented).
+// ---------------------------------------------------------------------------
+const GURGAON_SIX_HOUR = [
+  { name: "Sector 49", distance: "2.1 km" },
+  { name: "Sector 48", distance: "2.2 km" },
+  { name: "Sector 50", distance: "3.4 km" },
+  { name: "Sector 65", distance: "5.5 km" },
+  { name: "Sector 40", distance: "5.8 km" },
+  { name: "Sector 67", distance: "6.0 km" },
+];
+const GURGAON_SAME_DAY = [
+  "Sector 15", "Sector 57", "HUDA City Centre", "Sector 31", "IFFCO Chowk",
+  "South City", "Sector 56", "Sector 14", "Sushant Lok", "DLF Phase 5",
+  "DLF Phase 4", "Sector 29", "Palam Vihar", "Udyog Vihar", "DLF Phase 2",
+  "Sector 22", "DLF Phase 3", "MG Road", "Cyber City", "DLF Phase 1",
+  "Golf Course Road", "Sector 21", "Sohna Road", "Manesar",
+].map((name) => ({ name })); // TODO: add `distance` once Same-Day km are provided
+
+const NOIDA_SIX_HOUR = [
+  { name: "Sector 15", distance: "1.0 km" },
+  { name: "Sector 16", distance: "1.0 km" },
+  { name: "Sector 4", distance: "1.0 km" },
+  { name: "Sector 18", distance: "2.2 km" },
+  { name: "Sector 27", distance: "2.2 km" },
+  { name: "Film City", distance: "2.4 km" },
+  { name: "Botanical Garden", distance: "2.9 km" },
+  { name: "Sector 12", distance: "3.4 km" },
+  { name: "Sector 37", distance: "4.4 km" },
+  { name: "Sector 22", distance: "4.8 km" },
+  { name: "Sector 44", distance: "5.1 km" },
+  { name: "Sector 34", distance: "6.0 km" },
+];
+const NOIDA_SAME_DAY = [
+  "Sector 41", "Sector 51", "Sector 125", "Sector 50", "Sector 62",
+  "Sector 71", "Sector 63", "Sector 76", "Sector 100", "Sector 78",
+  "Sector 93", "Sector 110", "Noida Extension", "Sector 137", "Greater Noida",
+].map((name) => ({ name })); // TODO: add `distance` once Same-Day km are provided
+
+function buildDeliveryZones(city, delivery) {
+  if (!delivery) {
+    return null;
+  }
+  return {
+    tiers: [
+      {
+        id: "six-hour",
+        label: "6-Hour",
+        heading: "6-Hour Delivery",
+        badgeClassName: "bg-[#22b34e] text-white",
+        pillClassName: "border-[#bbdec9] bg-[#eefaf2] text-[#12843a]",
+        areas: delivery.sixHour,
+        visibleCount: 6,
+      },
+      {
+        id: "same-day",
+        label: "Same Day",
+        heading: "Same Day Delivery",
+        badgeClassName: "bg-[#f7a400] text-[#111827]",
+        pillClassName: "border-[#f0d38a] bg-[#fff8e7] text-[#8a5a00]",
+        areas: delivery.sameDay,
+        visibleCount: 6,
+      },
+    ],
+    // Reassuring, inviting — never "we don't serve there".
+    restMessage: `Don't see your area listed? We deliver across all of ${city} and beyond — message us your location on WhatsApp and we'll confirm the exact delivery time for you.`,
+    restCtaLabel: "Confirm My Delivery Time",
+    restCtaHref: waHref(
+      BASE_WHATSAPP,
+      `Hi LaptopEx, I'm in ${city} — please confirm the delivery time for my area.`,
+    ),
+    timingNote:
+      "Distances are to the nearest point of each area, so your exact address may vary. Delivery timing also depends on model availability and live traffic — we'll confirm the precise timing when you order.",
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Per-city data. `ownStore` => this city has a physical store (LocalBusiness
 // schema). `nearestStores` => office-less city; list the real stores to display.
 // ---------------------------------------------------------------------------
@@ -329,6 +408,7 @@ const CITY_DATA = {
     ],
     happyCustomersPriorityCity: "Gurgaon",
     ownStore: "gurgaon",
+    delivery: { sixHour: GURGAON_SIX_HOUR, sameDay: GURGAON_SAME_DAY },
   },
 
   noida: {
@@ -353,6 +433,7 @@ const CITY_DATA = {
     ],
     happyCustomersPriorityCity: "Noida",
     ownStore: "noida",
+    delivery: { sixHour: NOIDA_SIX_HOUR, sameDay: NOIDA_SAME_DAY },
   },
 
   delhi: {
@@ -869,6 +950,7 @@ export function resolveNcrCityContent(cityKey) {
       text: `Tell us your budget and how you'll use it — our team will recommend the right refurbished laptop and bring it to your doorstep anywhere in ${city}.`,
     },
     store: buildStore(key, city, data),
+    deliveryZones: buildDeliveryZones(city, data.delivery),
     localAreas: data.localAreas,
     areasHeading: hasOffice ? `Delivery areas across ${city}` : `Areas we deliver to in ${city}`,
     happyCustomersPriorityCity: data.happyCustomersPriorityCity || "",
