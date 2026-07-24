@@ -6,7 +6,6 @@ import BangaloreHappyCustomersSection from "@/components/public/lp/BangaloreHapp
 import HeroInlineLeadForm from "@/components/public/lp/HeroInlineLeadForm";
 import LpTrustStrip from "@/components/public/lp/LpTrustStrip";
 import LpStickyCtaBar from "@/components/public/lp/LpStickyCtaBar";
-import NcrDeliveryNote from "@/components/public/lp/NcrDeliveryNote";
 import DelhiNcrSchema from "@/components/public/lp/DelhiNcrSchema";
 import { resolveCityTemplateRuntimeData } from "@/components/public/city/templateRuntime";
 
@@ -19,23 +18,23 @@ function Hero({ content }) {
   const hero = content.hero;
   return (
     <section
-      className="relative overflow-hidden bg-[#0a0f19] px-4 pb-10 pt-[84px] md:pb-14 md:pt-[104px]"
+      className="relative overflow-hidden bg-[#0a0f19] px-4 pb-10 pt-[84px] md:pb-16 md:pt-[112px]"
       style={{
         backgroundImage:
           "radial-gradient(1200px 500px at 80% -10%, rgba(255,138,0,0.10), transparent 60%), radial-gradient(900px 500px at 0% 110%, rgba(37,211,102,0.08), transparent 60%)",
       }}
     >
-      <div className="mx-auto grid w-full max-w-[1200px] gap-6 lg:grid-cols-[1.05fr_0.95fr] lg:grid-rows-[auto_auto_auto] lg:gap-x-10">
-        {/* Text + badges */}
-        <div className="lg:col-start-1 lg:row-start-1">
-          <h1 className="text-[27px] font-extrabold leading-[1.15] text-white [text-shadow:0_3px_18px_rgba(0,0,0,0.6)] md:text-[40px] lg:text-[50px] lg:leading-[1.08]">
+      <div className="mx-auto grid w-full max-w-[1200px] items-center gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-x-10">
+        {/* Copy + CTAs */}
+        <div className="order-2 lg:order-1">
+          <h1 className="text-[28px] font-extrabold leading-[1.14] text-white [text-shadow:0_3px_18px_rgba(0,0,0,0.6)] md:text-[42px] lg:text-[52px] lg:leading-[1.06]">
             {hero.titleLine1} <span className="text-[#f2c84a]">{hero.cityLabel}</span>
           </h1>
-          <p className="mt-2 text-[17px] font-bold text-white/90 md:text-[22px]">
+          <p className="mt-2.5 text-[17px] font-bold text-white/90 md:text-[22px]">
             {hero.warrantyLine}
           </p>
 
-          <ul className="mt-5 flex flex-wrap gap-2 sm:gap-2.5">
+          <ul className="mt-6 flex flex-wrap gap-2 sm:gap-2.5">
             {hero.badges.map((badge) => (
               <li
                 key={badge}
@@ -51,46 +50,38 @@ function Hero({ content }) {
             ))}
           </ul>
 
-          <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-[#f2c84a]/30 bg-[#f2c84a]/[0.12] px-3.5 py-1.5 text-xs font-bold text-[#f2c84a]">
+          <p className="mt-5 inline-flex items-center gap-2 rounded-full border border-[#f2c84a]/30 bg-[#f2c84a]/[0.12] px-3.5 py-1.5 text-xs font-bold text-[#f2c84a]">
             <span aria-hidden="true">★</span>
             {hero.ratingText}
           </p>
-        </div>
 
-        {/* Form card (right on desktop, high on mobile) */}
-        <div className="rounded-2xl border border-white/10 bg-white p-5 shadow-[0_24px_60px_rgba(0,0,0,0.35)] md:p-6 lg:col-start-2 lg:row-start-1 lg:row-span-3 lg:self-start">
-          <h2 className="text-[19px] font-extrabold text-slate-900 md:text-xl">
-            {hero.formHeading}
-          </h2>
-          <p className="mt-1 text-[13px] text-slate-500">{hero.formSubheading}</p>
-          <HeroInlineLeadForm source={content.leadFormSource} tone="light" className="mt-4" />
-        </div>
-
-        {/* Product cutout */}
-        <div className="lg:col-start-1 lg:row-start-2">
-          <div className="mx-auto w-full max-w-[420px] lg:mx-0">
-            <BangaloreHeroSlider slides={hero.slides} />
+          <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <a
+              href={hero.whatsappHref}
+              data-laptopex-whatsapp-link="1"
+              target="_blank"
+              rel="noopener"
+              className="inline-flex h-14 items-center justify-center gap-2.5 rounded-lg bg-[#19d466] px-7 text-[16px] font-bold text-white shadow-[0_8px_24px_rgba(25,212,102,0.32)] transition hover:brightness-105"
+            >
+              <FaIcon iconClassName="fa-brands fa-whatsapp" className="text-lg" aria-hidden="true" />
+              {hero.whatsappLabel}
+            </a>
+            <a
+              href={content.phone.telHref}
+              className="inline-flex h-14 items-center justify-center gap-2.5 rounded-lg border-2 border-white/30 bg-white/[0.06] px-7 text-[16px] font-bold text-white transition hover:bg-white/[0.12]"
+              aria-label={`Call LaptopEx at ${content.phone.display}`}
+            >
+              <FaIcon iconClassName="fa-solid fa-phone" className="text-base" aria-hidden="true" />
+              {content.phone.display}
+            </a>
           </div>
         </div>
 
-        {/* Secondary WhatsApp CTA + phone */}
-        <div className="lg:col-start-1 lg:row-start-3">
-          <a
-            href={hero.whatsappHref}
-            data-laptopex-whatsapp-link="1"
-            target="_blank"
-            rel="noopener"
-            className="inline-flex h-14 w-full items-center justify-center gap-2.5 rounded-lg bg-[#19d466] px-6 text-[16px] font-bold text-white shadow-[0_8px_24px_rgba(25,212,102,0.32)] transition hover:brightness-105 sm:w-auto"
-          >
-            <FaIcon iconClassName="fa-brands fa-whatsapp" className="text-lg" aria-hidden="true" />
-            {hero.whatsappLabel}
-          </a>
-          <p className="mt-3 text-[13px] text-white/55">
-            {hero.phoneLinePrefix}{" "}
-            <a href={content.phone.telHref} className="font-semibold text-white/85 underline">
-              {content.phone.display}
-            </a>
-          </p>
+        {/* Product cutout */}
+        <div className="order-1 lg:order-2">
+          <div className="mx-auto w-full max-w-[460px]">
+            <BangaloreHeroSlider slides={hero.slides} />
+          </div>
         </div>
       </div>
     </section>
@@ -277,8 +268,76 @@ function AreaChips({ areas }) {
   );
 }
 
+// A real physical store (Gurgaon or Noida). `withMap` embeds the (lazy) Google map;
+// we keep at most one embedded map per page to protect the performance budget, so
+// dual-store pages (Delhi, Faridabad) link out to Maps instead.
+function StoreCard({ store, withMap }) {
+  return (
+    <article className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <div className="p-6">
+        <h3 className="text-lg font-extrabold text-slate-900">{store.name}</h3>
+        <div className="mt-4 grid gap-3 text-[15px] leading-[1.5] text-slate-600">
+          <div className="grid grid-cols-[22px_1fr] items-start gap-3">
+            <FaIcon iconClassName="fa-solid fa-location-dot" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
+            <span>
+              {store.addressLines.map((line) => (
+                <span key={line} className="block">
+                  {line}
+                </span>
+              ))}
+            </span>
+          </div>
+          <div className="grid grid-cols-[22px_1fr] items-start gap-3">
+            <FaIcon iconClassName="fa-solid fa-phone" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
+            <a href={store.phoneHref}>{store.phone}</a>
+          </div>
+          <div className="grid grid-cols-[22px_1fr] items-start gap-3">
+            <FaIcon iconClassName="fa-solid fa-clock" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
+            <span>{store.hours}</span>
+          </div>
+        </div>
+        <div className="mt-5 flex flex-wrap gap-2.5">
+          <a
+            href={store.directionsHref}
+            data-laptopex-whatsapp-link="1"
+            target="_blank"
+            rel="noopener"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#2dbb4f] px-4 text-[14px] font-bold text-white transition hover:bg-[#229b40]"
+          >
+            <FaIcon iconClassName="fa-brands fa-whatsapp" aria-hidden="true" />
+            Directions
+          </a>
+          <a
+            href={store.mapHref}
+            target="_blank"
+            rel="noopener"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 text-[14px] font-bold text-[#2563eb] transition hover:bg-slate-50"
+          >
+            Open in Maps
+            <FaIcon iconClassName="fa-solid fa-arrow-up-right-from-square" className="text-[11px]" aria-hidden="true" />
+          </a>
+        </div>
+      </div>
+      {withMap ? (
+        <div className="relative h-[260px] border-t border-slate-200 bg-[#eef5ff]">
+          <iframe
+            title={`${store.name} map`}
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+            src={store.mapEmbedUrl}
+            className="h-full w-full border-0"
+          />
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
 function DeliverySection({ content }) {
   const store = content.store;
+  const isOwn = store.mode === "own";
+  const singleNearest = !isOwn && store.stores.length === 1;
+
   return (
     <section id="visit-delivery" className="scroll-mt-24 bg-white px-4 py-12 md:py-16">
       <div className="mx-auto max-w-[1240px]">
@@ -288,94 +347,73 @@ function DeliverySection({ content }) {
           </p>
           <h2 className="text-2xl font-bold text-slate-900 md:text-[30px]">{store.heading}</h2>
           <HeadingUnderline />
-          <p className="mx-auto mt-4 max-w-[780px] text-base leading-[1.65] text-slate-600">
+          <p className="mx-auto mt-4 max-w-[820px] text-base leading-[1.65] text-slate-600">
             {store.intro}
           </p>
         </div>
 
-        {store.hasOffice ? (
+        {isOwn ? (
+          <div className="mx-auto max-w-[960px]">
+            <StoreCard store={store.stores[0]} withMap />
+          </div>
+        ) : (
           <>
-            <div className="grid gap-5 lg:grid-cols-[minmax(320px,2fr)_minmax(0,3fr)]">
-              <article className="flex flex-col justify-center rounded-2xl bg-slate-50 p-7">
-                <h3 className="text-lg font-extrabold text-slate-900">{store.officeHeading}</h3>
-                <div className="mt-5 grid gap-4 text-[15px] leading-[1.55] text-slate-600">
-                  <div className="grid grid-cols-[22px_1fr] items-start gap-3.5">
-                    <FaIcon iconClassName="fa-solid fa-location-dot" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
-                    <span>
-                      {store.addressLines.map((line) => (
-                        <span key={line} className="block">
-                          {line}
-                        </span>
-                      ))}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-[22px_1fr] items-start gap-3.5">
-                    <FaIcon iconClassName="fa-solid fa-phone" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
-                    <a href={store.phoneHref}>{store.phone}</a>
-                  </div>
-                  <div className="grid grid-cols-[22px_1fr] items-start gap-3.5">
-                    <FaIcon iconClassName="fa-solid fa-clock" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
-                    <span>{store.hours}</span>
-                  </div>
+            <div className="rounded-2xl border border-[#ff8a00]/25 bg-[#ff8a00]/[0.06] p-5 md:p-6">
+              <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <span className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-[#ff8a00]/15 text-[#ff8a00]">
+                    <FaIcon iconClassName="fa-solid fa-truck-fast" className="text-lg" aria-hidden="true" />
+                  </span>
+                  <p className="text-[15px] font-semibold text-slate-700">{store.coverageLine}</p>
                 </div>
                 <a
-                  href={store.directionsHref}
+                  href={store.whatsappCheckHref}
                   data-laptopex-whatsapp-link="1"
                   target="_blank"
                   rel="noopener"
-                  className="mt-7 inline-flex h-[50px] items-center justify-center gap-2.5 rounded-lg bg-[#2dbb4f] text-[16px] font-bold text-white transition hover:bg-[#229b40]"
+                  className="inline-flex h-11 flex-none items-center justify-center gap-2 rounded-lg bg-[#19d466] px-5 text-[14px] font-bold text-white transition hover:brightness-105"
                 >
                   <FaIcon iconClassName="fa-brands fa-whatsapp" aria-hidden="true" />
-                  {store.directionsLabel}
+                  {store.whatsappCheckLabel}
                 </a>
-              </article>
-
-              <div className="relative h-[300px] overflow-hidden rounded-2xl border border-slate-200 bg-[#eef5ff] sm:h-[400px]">
-                <a
-                  href={store.mapHref}
-                  target="_blank"
-                  rel="noopener"
-                  className="absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded bg-white px-3 py-2 text-[14px] font-extrabold text-[#2563eb] shadow-[0_6px_18px_rgba(17,24,39,0.12)]"
-                >
-                  {store.mapLabel}
-                  <FaIcon iconClassName="fa-solid fa-arrow-up-right-from-square" className="text-[12px]" aria-hidden="true" />
-                </a>
-                <div className="absolute inset-x-3 bottom-3 z-10 rounded-md bg-white/95 px-3 py-2.5 text-[13px] font-extrabold leading-[1.45] text-slate-900 shadow-[0_8px_22px_rgba(17,24,39,0.14)]">
-                  {store.mapOverlayTitle}
-                  <span className="block font-medium text-slate-600">{store.mapOverlayAddress}</span>
-                </div>
-                <iframe
-                  title={`LaptopEx ${content.cityName} office map`}
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                  src={store.mapEmbedUrl}
-                  className="h-full w-full border-0"
-                />
               </div>
             </div>
 
-            <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-6">
-              <h3 className="text-base font-extrabold text-slate-900">{content.areasHeading}</h3>
-              <AreaChips areas={content.localAreas} />
-              <a
-                href={store.whatsappCheckHref}
-                data-laptopex-whatsapp-link="1"
-                target="_blank"
-                rel="noopener"
-                className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#19d466] px-5 text-[14px] font-bold text-white transition hover:brightness-105"
-              >
-                <FaIcon iconClassName="fa-brands fa-whatsapp" aria-hidden="true" />
-                {store.whatsappCheckLabel}
-              </a>
+            <div className="mt-9 text-center">
+              <h3 className="text-lg font-extrabold text-slate-900">{store.nearestLabel}</h3>
+              <p className="mt-1.5 text-[14px] text-slate-500">
+                Reachable from most parts of {content.cityName} if you&rsquo;d like to see the laptops
+                in person first.
+              </p>
+            </div>
+            <div
+              className={`mt-5 grid gap-5 ${
+                store.stores.length > 1 ? "md:grid-cols-2" : "mx-auto max-w-[620px]"
+              }`}
+            >
+              {store.stores.map((s) => (
+                <StoreCard key={s.key} store={s} withMap={singleNearest} />
+              ))}
             </div>
           </>
-        ) : (
-          <NcrDeliveryNote
-            store={store}
-            localAreas={content.localAreas}
-            cityName={content.cityName}
-          />
         )}
+
+        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-6">
+          <h3 className="text-base font-extrabold text-slate-900">{content.areasHeading}</h3>
+          <AreaChips areas={content.localAreas} />
+          {isOwn ? (
+            <a
+              href={store.whatsappCheckHref}
+              data-laptopex-whatsapp-link="1"
+              target="_blank"
+              rel="noopener"
+              className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#19d466] px-5 text-[14px] font-bold text-white transition hover:brightness-105"
+            >
+              <FaIcon iconClassName="fa-brands fa-whatsapp" aria-hidden="true" />
+              {store.whatsappCheckLabel}
+            </a>
+          ) : null}
+        </div>
       </div>
     </section>
   );
@@ -426,17 +464,15 @@ function LocalContext({ content }) {
           </p>
           <h2 className="text-2xl font-bold text-slate-900 md:text-[30px]">{local.heading}</h2>
           <HeadingUnderline />
-          <p className="mx-auto mt-4 max-w-[920px] text-base leading-[1.7] text-slate-600">
-            {local.intro}
-          </p>
         </div>
-        <p className="mx-auto max-w-[1040px] text-center text-base leading-[1.72] text-[#2f3744]">
-          {local.paragraphOne}
-        </p>
-        <p className="mx-auto mt-4 max-w-[1040px] text-center text-base leading-[1.72] text-[#2f3744]">
-          {local.paragraphTwo}
-        </p>
-        <div className="mt-9 grid grid-cols-2 gap-y-7 border-t border-slate-200 pt-7 sm:grid-cols-4 sm:gap-x-6">
+        <div className="mx-auto max-w-[900px] space-y-4">
+          {local.paragraphs.map((para, index) => (
+            <p key={index} className="text-[15px] leading-[1.78] text-[#2f3744] md:text-base">
+              {para}
+            </p>
+          ))}
+        </div>
+        <div className="mt-10 grid grid-cols-2 gap-y-7 border-t border-slate-200 pt-8 sm:grid-cols-4 sm:gap-x-6">
           {local.stats.map((stat) => (
             <div key={stat.title} className="text-center">
               <div className="mx-auto mb-3.5 h-12 w-12" style={{ color: stat.color }}>

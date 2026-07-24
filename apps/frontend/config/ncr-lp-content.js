@@ -3,31 +3,31 @@
  *
  * One template (`components/public/lp/NcrCityLandingTemplate.jsx`) renders every
  * city from the object returned by `resolveNcrCityContent(cityKey)`. Adding a new
- * NCR city is a config edit here (plus adding its slug to the route's
- * `generateStaticParams`) — never a new page component.
+ * NCR city is a config edit here (plus adding its route slug to
+ * `NCR_LIVE_ROUTE_SLUGS`) — never a new page component.
  *
- * Authoring status (kept honest for SEO / Landing Page Experience):
- *  - `gurgaon`   — fully authored: unique H1, meta, local-context prose, 10 FAQs.
- *  - `delhi-ncr` — neutral hub variant used by the geo-detecting fallback page.
- *  - `noida | delhi | ghaziabad | faridabad` — factual structured data is real
- *    (areas, office / doorstep framing, nearest office, meta), but their
- *    long-form local-context prose and 10 FAQs still fall back to the shared,
- *    city-interpolated defaults below. These four do NOT yet have their own
- *    indexed `/lp/second-hand-laptop-{city}/` route — they exist only as override
- *    states of the noindex geo page — so there is no duplicate-content risk. Their
- *    unique prose + FAQs are authored in the follow-up pass before their indexed
- *    routes go live.
+ * Five indexed city pages, no geo-detection page: location-based ad routing is
+ * handled in Google Ads (Location Feed + Ad Customizers), not in code.
  *
- * VERIFY-WITH-BUSINESS (assumptions flagged for the handoff report):
- *  - Local area lists are the brief's proposed lists — confirm before publishing.
- *  - Delivery timings are intentionally soft ("check your area on WhatsApp"); no
- *    per-area timings are fabricated for NCR.
- *  - Office addresses / geo coordinates for Gurgaon & Noida need a final check.
+ * Store display (S7) — real stores exist only in Gurgaon and Noida:
+ *   - gurgaon / noida  -> own store + LocalBusiness schema keyed to that city.
+ *   - delhi / faridabad -> BOTH Gurgaon + Noida shown as "nearest stores".
+ *   - ghaziabad        -> Noida shown as the "nearest store".
+ *   Office-less cities NEVER emit a LocalBusiness schema claiming presence there;
+ *   the nearest-store info is display-only content (no false local-business claim).
+ *
+ * VERIFY-WITH-BUSINESS (flagged in the handoff report):
+ *   - Local area lists are the brief's proposed lists — confirm before publishing.
+ *   - Delivery timings are intentionally soft ("check your area on WhatsApp").
+ *   - Gurgaon/Noida office addresses + geo coordinates need a final check (the
+ *     coordinates feed the LocalBusiness schema).
  */
 
 const BASE_PHONE_DISPLAY = "+91 73031 34098";
 const BASE_PHONE_TEL = "tel:+917303134098";
 const BASE_WHATSAPP = "917303134098";
+const SCHEMA_TELEPHONE = "+917303134098";
+const OFFICE_HOURS = "Mon–Sat: 10:00 AM – 7:00 PM";
 
 export const NCR_BUDGET_OPTIONS = [
   "Under ₹20,000",
@@ -76,6 +76,60 @@ const TRUST_STRIP = [
   { icon: "fa-users", label: "20,000+ Customers" },
   { icon: "fa-indian-rupee-sign", label: "Zero Advance Payment" },
 ];
+
+// The two real, physical LaptopEx stores. Referenced by their own city pages (own
+// store + schema) and displayed as "nearest store" content on office-less pages.
+const STORE_LOCATIONS = {
+  gurgaon: {
+    key: "gurgaon",
+    name: "LaptopEx — Sector 47, Gurgaon",
+    addressLines: ["1X29, First Floor, ILD Trade Center,", "Sector 47, Gurgaon, Haryana 122018"],
+    phone: BASE_PHONE_DISPLAY,
+    phoneHref: BASE_PHONE_TEL,
+    hours: OFFICE_HOURS,
+    mapOverlayTitle: "LaptopEx — Sector 47, Gurgaon",
+    mapOverlayAddress: "1X29, ILD Trade Center, Sector 47, Gurgaon 122018",
+    mapEmbedUrl:
+      "https://www.google.com/maps?q=ILD%20Trade%20Center%20Sector%2047%20Gurgaon&output=embed",
+    mapHref: "https://www.google.com/maps/search/ILD+Trade+Center+Sector+47+Gurgaon",
+    directionsHref: waHref(
+      BASE_WHATSAPP,
+      "Hi LaptopEx, please share directions to your Gurgaon (Sector 47) store.",
+    ),
+    // Approximate — VERIFY before publishing LocalBusiness schema.
+    schema: {
+      addressLocality: "Gurugram",
+      addressRegion: "Haryana",
+      postalCode: "122018",
+      latitude: 28.4211,
+      longitude: 77.0469,
+    },
+  },
+  noida: {
+    key: "noida",
+    name: "LaptopEx — Head Office, Sector 3, Noida",
+    addressLines: ["Ground Floor, Office No. 1, D-29,", "Sector 3, Noida, Uttar Pradesh 201301"],
+    phone: BASE_PHONE_DISPLAY,
+    phoneHref: BASE_PHONE_TEL,
+    hours: OFFICE_HOURS,
+    mapOverlayTitle: "LaptopEx — Head Office, Sector 3, Noida",
+    mapOverlayAddress: "D-29, Sector 3, Noida 201301",
+    mapEmbedUrl: "https://www.google.com/maps?q=D-29%20Sector%203%20Noida&output=embed",
+    mapHref: "https://www.google.com/maps/search/D-29+Sector+3+Noida",
+    directionsHref: waHref(
+      BASE_WHATSAPP,
+      "Hi LaptopEx, please share directions to your Noida (Sector 3) head office.",
+    ),
+    // Approximate — VERIFY before publishing LocalBusiness schema.
+    schema: {
+      addressLocality: "Noida",
+      addressRegion: "Uttar Pradesh",
+      postalCode: "201301",
+      latitude: 28.5865,
+      longitude: 77.317,
+    },
+  },
+};
 
 function uspCards(city) {
   return {
@@ -229,17 +283,16 @@ function brands(city) {
   };
 }
 
-// Shared, city-interpolated local-context prose. Cities that have their own prose
-// (see CITY_OVERRIDES) replace this; the placeholder cities use it until their
-// unique copy is authored.
+// Fallback prose for any future city added before its unique copy is written.
 function defaultLocalContext(city) {
   return {
     eyebrow: "Local Context",
     heading: `Why ${city} Professionals Choose LaptopEx`,
-    intro: `From startups to established firms, LaptopEx helps teams across ${city} equip their people with reliable, high-performance laptops — without overspending.`,
-    paragraphOne: `Whether you're setting up a new office, growing a team or kitting out remote staff, LaptopEx supplies refurbished business laptops in ${city} built for real work, at a fraction of new-device pricing.`,
-    paragraphTwo:
+    paragraphs: [
+      `From startups to established firms, LaptopEx helps teams across ${city} equip their people with reliable, high-performance laptops — without overspending.`,
+      `Whether you're setting up a new office, growing a team or kitting out remote staff, LaptopEx supplies refurbished business laptops in ${city} built for real work, at a fraction of new-device pricing.`,
       "Premium configurations for growing teams, students, institutions and corporate offices. Bulk ordering, GST billing and dedicated business support come standard, so procurement stays simple.",
+    ],
     stats: [
       { icon: "fa-display", color: "#22b34e", title: "Startups & Freelancers" },
       { icon: "fa-building", color: "#2b88c8", title: "IT Offices & Campuses" },
@@ -249,63 +302,9 @@ function defaultLocalContext(city) {
   };
 }
 
-// Shared, city-interpolated FAQs used by placeholder cities. Fully-authored cities
-// supply their own array in CITY_FAQS.
-function defaultFaqs(city, areasSentence, storeAnswer) {
-  return [
-    {
-      question: "What is the difference between a refurbished laptop and a second hand laptop?",
-      answer:
-        "A refurbished laptop is professionally inspected, tested and restored before sale, and comes with a warranty. A typical second hand laptop is sold as-is, usually with no quality checks and no cover.",
-    },
-    {
-      question: `Where can I buy a reliable refurbished laptop in ${city}?`,
-      answer: `LaptopEx offers certified refurbished Dell, HP and Lenovo laptops in ${city}. Order online or on WhatsApp for a free doorstep demo — you check the laptop before you pay.`,
-    },
-    {
-      question: `Do you deliver across ${city}?`,
-      answer: areasSentence,
-    },
-    {
-      question: "Can I check the laptop before paying?",
-      answer:
-        "Yes. With Pay After Delivery, our executive brings the laptop to you. You test performance, battery, screen and ports yourself, and only pay if you're satisfied.",
-    },
-    {
-      question: "How exactly does Pay After Delivery work?",
-      answer:
-        "When you place an order, our executive brings the laptop to your home or office. You check it right there — performance, battery, screen, everything. Happy? Pay on the spot. Not happy? Hand it back and pay nothing. It's an in-person open-box delivery — no advance, no risk.",
-    },
-    {
-      question: "What does the 3-year on-site warranty cover?",
-      answer:
-        "It covers hardware faults for three years, serviced on-site — our engineer comes to you, so you never ship the laptop. Support is honoured through our 90+ partner network across India.",
-    },
-    {
-      question: "What's the return process within 20 days?",
-      answer:
-        "Changed your mind within 20 days? Tell us and we arrange a pickup at no cost. Once the laptop reaches us and passes a quick check, we process your full refund — no questions asked.",
-    },
-    {
-      question: `Which laptop is best for students or professionals in ${city}?`,
-      answer: `It depends on your work and budget. We stock Dell, HP and Lenovo business laptops suited to students, software professionals, designers and business users across ${city}. Our team can help you pick the right configuration.`,
-    },
-    {
-      question: `Can I buy in bulk for my company in ${city}?`,
-      answer: `Yes. LaptopEx supplies bulk refurbished laptops to startups, SMEs, institutions and corporate offices across ${city}, with GST billing and dedicated business support.`,
-    },
-    {
-      question: `Do you have a store in ${city}?`,
-      answer: storeAnswer,
-    },
-  ];
-}
-
-const OFFICE_HOURS = "Mon–Sat: 10:00 AM – 7:00 PM";
-
 // ---------------------------------------------------------------------------
-// Per-city data. `office` present => hasOffice true (physical store + LocalBusiness
-// schema). `doorstep` present => office-less city (doorstep-first, no LocalBusiness).
+// Per-city data. `ownStore` => this city has a physical store (LocalBusiness
+// schema). `nearestStores` => office-less city; list the real stores to display.
 // ---------------------------------------------------------------------------
 const CITY_DATA = {
   gurgaon: {
@@ -313,8 +312,7 @@ const CITY_DATA = {
     cityNameAlt: ["Gurugram"],
     routeSlug: "second-hand-laptop-gurgaon",
     canonicalPath: "/second-hand-laptop-in-gurgaon", // confirmed to exist
-    metaTitle:
-      "Refurbished & Second Hand Laptops in Gurgaon | 3-Year Warranty – LaptopEx",
+    metaTitle: "Refurbished & Second Hand Laptops in Gurgaon | 3-Year Warranty – LaptopEx",
     metaDescription:
       "Buy certified refurbished laptops in Gurgaon with a 3-year on-site warranty, 20-day return and pay-after-delivery. Free doorstep demo across Cyber City, Sohna Road, DLF & more.",
     localAreas: [
@@ -330,26 +328,7 @@ const CITY_DATA = {
       "Manesar",
     ],
     happyCustomersPriorityCity: "Gurgaon",
-    office: {
-      officeHeading: "LaptopEx — Sector 47, Gurgaon",
-      addressLines: [
-        "1X29, First Floor, ILD Trade Center,",
-        "Sector 47, Gurgaon, Haryana 122018",
-      ],
-      phone: BASE_PHONE_DISPLAY,
-      phoneHref: BASE_PHONE_TEL,
-      hours: OFFICE_HOURS,
-      mapOverlayTitle: "LaptopEx — Sector 47, Gurgaon",
-      mapOverlayAddress: "1X29, ILD Trade Center, Sector 47, Gurgaon 122018",
-      mapEmbedUrl:
-        "https://www.google.com/maps?q=ILD%20Trade%20Center%20Sector%2047%20Gurgaon&output=embed",
-      mapHref: "https://www.google.com/maps/search/ILD+Trade+Center+Sector+47+Gurgaon",
-      // Approximate — VERIFY before publishing LocalBusiness schema.
-      geo: { latitude: 28.4211, longitude: 77.0469 },
-      addressLocality: "Gurugram",
-      addressRegion: "Haryana",
-      postalCode: "122018",
-    },
+    ownStore: "gurgaon",
   },
 
   noida: {
@@ -357,10 +336,9 @@ const CITY_DATA = {
     cityNameAlt: ["Greater Noida"],
     routeSlug: "second-hand-laptop-noida",
     canonicalPath: "/lp/second-hand-laptop-noida", // no confirmed generic page → self-reference
-    metaTitle:
-      "Refurbished & Second Hand Laptops in Noida | 3-Year Warranty – LaptopEx",
+    metaTitle: "Refurbished & Second Hand Laptops in Noida | 3-Year Warranty – LaptopEx",
     metaDescription:
-      "Buy certified refurbished laptops in Noida with a 3-year on-site warranty, 20-day return and pay-after-delivery. Head-office pickup in Sector 3; free doorstep demo across Noida.",
+      "Second hand & refurbished laptops in Noida with 3-year on-site warranty, 20-day return, and pay-after-delivery. Visit our Sector 3 store or get free doorstep demo.",
     localAreas: [
       "Sector 62",
       "Sector 63",
@@ -374,26 +352,7 @@ const CITY_DATA = {
       "Sector 137",
     ],
     happyCustomersPriorityCity: "Noida",
-    office: {
-      officeHeading: "LaptopEx — Head Office, Sector 3, Noida",
-      addressLines: [
-        "Ground Floor, Office No. 1, D-29,",
-        "Sector 3, Noida, Uttar Pradesh 201301",
-      ],
-      phone: BASE_PHONE_DISPLAY,
-      phoneHref: BASE_PHONE_TEL,
-      hours: OFFICE_HOURS,
-      mapOverlayTitle: "LaptopEx — Head Office, Sector 3, Noida",
-      mapOverlayAddress: "D-29, Sector 3, Noida 201301",
-      mapEmbedUrl:
-        "https://www.google.com/maps?q=D-29%20Sector%203%20Noida&output=embed",
-      mapHref: "https://www.google.com/maps/search/D-29+Sector+3+Noida",
-      // Approximate — VERIFY before publishing LocalBusiness schema.
-      geo: { latitude: 28.5865, longitude: 77.317 },
-      addressLocality: "Noida",
-      addressRegion: "Uttar Pradesh",
-      postalCode: "201301",
-    },
+    ownStore: "noida",
   },
 
   delhi: {
@@ -401,10 +360,9 @@ const CITY_DATA = {
     cityNameAlt: ["New Delhi"],
     routeSlug: "second-hand-laptop-delhi",
     canonicalPath: "/lp/second-hand-laptop-delhi",
-    metaTitle:
-      "Refurbished & Second Hand Laptops in Delhi | 3-Year Warranty – LaptopEx",
+    metaTitle: "Refurbished & Second Hand Laptops in Delhi | 3-Year Warranty – LaptopEx",
     metaDescription:
-      "Buy certified refurbished laptops in Delhi with a 3-year on-site warranty, 20-day return and pay-after-delivery. Free doorstep demo across Nehru Place, Dwarka, Rohini & more.",
+      "Second hand & refurbished laptops delivered across Delhi with 3-year on-site warranty, 20-day return, and pay-after-delivery. Free doorstep demo, no store visit needed.",
     localAreas: [
       "Mayur Vihar",
       "Laxmi Nagar",
@@ -418,7 +376,7 @@ const CITY_DATA = {
       "Preet Vihar",
     ],
     happyCustomersPriorityCity: "Delhi",
-    doorstep: { nearestOffice: "Noida" },
+    nearestStores: ["gurgaon", "noida"],
   },
 
   ghaziabad: {
@@ -426,10 +384,9 @@ const CITY_DATA = {
     cityNameAlt: [],
     routeSlug: "second-hand-laptop-ghaziabad",
     canonicalPath: "/lp/second-hand-laptop-ghaziabad",
-    metaTitle:
-      "Refurbished & Second Hand Laptops in Ghaziabad | 3-Year Warranty – LaptopEx",
+    metaTitle: "Refurbished & Second Hand Laptops in Ghaziabad | 3-Year Warranty – LaptopEx",
     metaDescription:
-      "Buy certified refurbished laptops in Ghaziabad with a 3-year on-site warranty, 20-day return and pay-after-delivery. Free doorstep demo across Indirapuram, Vaishali & more.",
+      "Second hand & refurbished laptops delivered across Ghaziabad with 3-year on-site warranty, 20-day return, pay-after-delivery. Nearest store in Noida Sector 3.",
     localAreas: [
       "Indirapuram",
       "Vaishali",
@@ -440,7 +397,7 @@ const CITY_DATA = {
       "Mohan Nagar",
     ],
     happyCustomersPriorityCity: "Ghaziabad",
-    doorstep: { nearestOffice: "Noida" },
+    nearestStores: ["noida"],
   },
 
   faridabad: {
@@ -448,10 +405,9 @@ const CITY_DATA = {
     cityNameAlt: [],
     routeSlug: "second-hand-laptop-faridabad",
     canonicalPath: "/lp/second-hand-laptop-faridabad",
-    metaTitle:
-      "Refurbished & Second Hand Laptops in Faridabad | 3-Year Warranty – LaptopEx",
+    metaTitle: "Refurbished & Second Hand Laptops in Faridabad | 3-Year Warranty – LaptopEx",
     metaDescription:
-      "Buy certified refurbished laptops in Faridabad with a 3-year on-site warranty, 20-day return and pay-after-delivery. Free doorstep demo across NIT, Ballabgarh & Greater Faridabad.",
+      "Second hand & refurbished laptops delivered across Faridabad with 3-year on-site warranty, 20-day return, and pay-after-delivery. Free doorstep demo, no store visit needed.",
     localAreas: [
       "Sector 15",
       "Sector 21",
@@ -461,58 +417,93 @@ const CITY_DATA = {
       "Sector 81",
     ],
     happyCustomersPriorityCity: "Faridabad",
-    doorstep: { nearestOffice: "Gurgaon" },
-  },
-
-  // Neutral hub used by the geo-detecting fallback page when detection fails or
-  // returns a non-NCR / unresolved location.
-  "delhi-ncr": {
-    cityName: "Delhi NCR",
-    cityNameAlt: ["NCR", "Delhi", "Gurgaon", "Noida"],
-    routeSlug: "second-hand-laptop-delhi-ncr",
-    canonicalPath: "/lp/second-hand-laptop-delhi-ncr", // self-reference (no generic page)
-    metaTitle:
-      "Refurbished & Second Hand Laptops in Delhi NCR | 3-Year Warranty – LaptopEx",
-    metaDescription:
-      "Buy certified refurbished laptops across Delhi NCR — Gurgaon, Noida, Delhi, Ghaziabad, Faridabad — with a 3-year on-site warranty, 20-day return and free doorstep demo.",
-    localAreas: [
-      "Gurgaon",
-      "Noida",
-      "Delhi",
-      "Ghaziabad",
-      "Faridabad",
-      "Greater Noida",
-      "Dwarka",
-      "Indirapuram",
-    ],
-    happyCustomersPriorityCity: "Delhi",
-    doorstep: { nearestOffice: "Noida or Gurgaon", isHub: true },
+    nearestStores: ["gurgaon", "noida"],
   },
 };
 
-// Fully-authored, unique local-context prose (SEO — one per indexed city).
-const CITY_OVERRIDES = {
+// Unique, per-city local-context prose (S10) and FAQ arrays (S12) — the SEO core.
+const CITY_LOCAL_CONTEXT = {
   gurgaon: {
-    localContext: {
-      eyebrow: "Local Context",
-      heading: "Why Gurgaon Businesses Choose LaptopEx",
-      intro:
-        "Gurgaon runs on laptops — corporate floors in Cyber City, agencies on Sohna Road, and lean startups scaling out of Udyog Vihar. LaptopEx keeps those teams equipped without blowing the IT budget.",
-      paragraphOne:
-        "When a vendor team in DLF Cyber City needs ten machines by Monday, or a founder off Golf Course Road is kitting out a first hire, buying new rarely makes sense. Our refurbished Dell, HP and Lenovo business laptops land at a fraction of new-device pricing, tested and ready for daily production work — with a free doorstep demo anywhere from Manesar to MG Road so procurement never has to gamble.",
-      paragraphTwo:
-        "Bulk orders for MNC vendor teams and startups come with GST billing, staggered delivery and dedicated business support. Pay After Delivery means finance signs off only after the machines are inspected in your own office — no advance, no risk on a purchase order.",
-      stats: [
-        { icon: "fa-building", color: "#2b88c8", title: "Cyber City & Udyog Vihar Offices" },
-        { icon: "fa-rocket", color: "#22b34e", title: "Startups & Vendor Teams" },
-        { icon: "fa-file-invoice", color: "#8e44ad", title: "GST Bulk Procurement" },
-        { icon: "fa-headset", color: "#e67e22", title: "Dedicated Business Support" },
-      ],
-    },
+    eyebrow: "Local Context",
+    heading: "Why Gurgaon Businesses Choose LaptopEx",
+    paragraphs: [
+      "Gurgaon runs on laptops — corporate floors in Cyber City, agencies on Sohna Road, and lean startups scaling out of Udyog Vihar. LaptopEx keeps those teams equipped without blowing the IT budget.",
+      "When a vendor team in DLF Cyber City needs ten machines by Monday, or a founder off Golf Course Road is kitting out a first hire, buying new rarely makes sense. Our refurbished Dell, HP and Lenovo business laptops land at a fraction of new-device pricing, tested and ready for daily production work — with a free doorstep demo anywhere from Manesar to MG Road so procurement never has to gamble.",
+      "Bulk orders for MNC vendor teams and startups come with GST billing, staggered delivery and dedicated business support. Pay After Delivery means finance signs off only after the machines are inspected in your own office — no advance, no risk on a purchase order.",
+    ],
+    stats: [
+      { icon: "fa-building", color: "#2b88c8", title: "Cyber City & Udyog Vihar Offices" },
+      { icon: "fa-rocket", color: "#22b34e", title: "Startups & Vendor Teams" },
+      { icon: "fa-file-invoice", color: "#8e44ad", title: "GST Bulk Procurement" },
+      { icon: "fa-headset", color: "#e67e22", title: "Dedicated Business Support" },
+    ],
+  },
+  noida: {
+    eyebrow: "Local Context",
+    heading: "Why Noida Chooses LaptopEx",
+    paragraphs: [
+      "Noida's Sector 62 and Sector 63 house some of the region's busiest IT and BPO campuses — and every one of them runs on a laptop refresh cycle that doesn't wait for new-unit lead times. When a 40-seat floor needs machines by Monday, teams here don't have the runway for a two-week import wait. That's the gap LaptopEx's Noida operation was built to close: certified refurbished business laptops, ready same-week, backed by a warranty that survives IT-audit scrutiny.",
+      "This is also a college-heavy market — Noida and Greater Noida host a dense cluster of engineering and design institutes, and a large share of our Noida customers are students buying their first serious machine on a fixed budget. For that buyer, the 20-day return policy matters as much as the price: a laptop that turns out to be the wrong spec for their coursework can go back, no argument, no restocking fee.",
+      "Film City brings a third, distinct customer: editors and production teams who need specific configurations — high RAM, discrete graphics, fast storage — on short notice for a shoot or a deadline. We keep configuration variety in stock for exactly this reason, and our Sector 3 team can talk specs, not just price.",
+      "Because our head office is physically in Sector 3, Noida also gets our fastest support response of any city we serve — most on-site warranty visits here are same-day.",
+    ],
+    stats: [
+      { icon: "fa-building", color: "#2b88c8", title: "Sector 62/63 IT & BPO" },
+      { icon: "fa-graduation-cap", color: "#22b34e", title: "Students & Institutes" },
+      { icon: "fa-film", color: "#8e44ad", title: "Film City Production" },
+      { icon: "fa-bolt", color: "#e67e22", title: "Same-Day HO Support" },
+    ],
+  },
+  delhi: {
+    eyebrow: "Local Context",
+    heading: "Why Delhi Chooses LaptopEx",
+    paragraphs: [
+      "Nehru Place has been Delhi's laptop and computer-hardware market for decades — and it's exactly the market where “refurbished” and “second hand” get used loosely, with no consistent grading or warranty behind either word. That ambiguity is the single biggest reason Delhi buyers hesitate before a used-laptop purchase. LaptopEx's answer to that is structural, not just marketing: every unit carries a written 3-year on-site warranty and a 20-day return window, terms you can hold us to, not verbal assurances at a shop counter.",
+      "Delhi doesn't have a LaptopEx store of its own — we serve the city entirely through doorstep delivery, with our nearest physical locations in Gurgaon and Noida. For most Delhi buyers this is actually the more convenient option: instead of navigating to Nehru Place or Karol Bagh and comparing units across multiple shop counters, our executive brings the laptop to your home or office anywhere in Delhi — Dwarka, Rohini, Mayur Vihar, Saket, wherever you are — and you test it there before paying.",
+      "A large share of our Delhi customers are small businesses and freelancers around Karol Bagh and Preet Vihar who need a reliable second or third machine without new-unit pricing, and students across the university belt who need their first serious laptop within a fixed budget. Both groups get the same core protection: pay only after you've checked the laptop yourself.",
+      "If you'd rather see the laptops in person before booking a home demo, our Gurgaon and Noida stores are both a short drive from most parts of Delhi — full addresses and directions are below.",
+    ],
+    stats: [
+      { icon: "fa-store-slash", color: "#2b88c8", title: "Beyond the Nehru Place Hunt" },
+      { icon: "fa-truck-fast", color: "#22b34e", title: "Doorstep Across Delhi" },
+      { icon: "fa-briefcase", color: "#8e44ad", title: "Small Business & Freelance" },
+      { icon: "fa-graduation-cap", color: "#e67e22", title: "The University Belt" },
+    ],
+  },
+  ghaziabad: {
+    eyebrow: "Local Context",
+    heading: "Why Ghaziabad Chooses LaptopEx",
+    paragraphs: [
+      "Indirapuram and Vaishali have grown into a commuter belt for people working in Noida and Delhi, and that commute shapes how our Ghaziabad customers shop — they want a laptop sorted quickly, without a weekend trip across the city, and they're comparing value carefully because rent and commute costs already eat into the budget that would otherwise go toward a brand-new machine.",
+      "That's exactly the case for refurbished: a 3-year-warrantied, properly graded refurbished business laptop covers the same work — spreadsheets, video calls, light development, coursework — as a new mid-range laptop, at a meaningfully lower price. We deliver directly to Indirapuram, Vaishali, Vasundhara, Kaushambi, Raj Nagar Extension, Crossings Republik, and Mohan Nagar, so there's no need to travel for it.",
+      "Ghaziabad doesn't have its own LaptopEx store, but our Noida Sector 3 office is close enough that most of our Ghaziabad customers get same-window doorstep service — often within hours of booking, not days. If you'd rather see the laptop in person, the Noida store is a straightforward drive from most of Ghaziabad.",
+      "Raj Nagar Extension and Crossings Republik in particular have a lot of first-time working professionals setting up their first home office — for that buyer, the pay-after-delivery model removes the biggest risk: you're never paying before you've actually used the machine.",
+    ],
+    stats: [
+      { icon: "fa-train", color: "#2b88c8", title: "Noida/Delhi Commuter Belt" },
+      { icon: "fa-city", color: "#22b34e", title: "Indirapuram & Vaishali" },
+      { icon: "fa-house-laptop", color: "#8e44ad", title: "First Home Offices" },
+      { icon: "fa-bolt", color: "#e67e22", title: "Noida-Fast Doorstep" },
+    ],
+  },
+  faridabad: {
+    eyebrow: "Local Context",
+    heading: "Why Faridabad Chooses LaptopEx",
+    paragraphs: [
+      "Faridabad's manufacturing and SME belt runs on lean equipment budgets — a factory office or a small trading firm buying laptops for its accounts and dispatch team isn't looking to match corporate-new-laptop pricing, but does need machines that won't fail mid-month. That's the exact gap refurbished business laptops fill: enterprise-grade hardware (the kind originally built for corporate fleets, not consumer throwaway laptops) at a fraction of new pricing, with a warranty that actually backs it.",
+      "We deliver directly across Sector 15, Sector 21, NIT Faridabad, Ballabgarh, Greater Faridabad (Neharpar), and Sector 81 — for a first-time buyer in this market, that means comparing laptops at home rather than trekking to a Delhi or Gurgaon showroom and hoping the unit they're shown matches what actually gets delivered.",
+      "Faridabad doesn't have its own LaptopEx store, but it sits close to both our Gurgaon and Noida locations, and most Faridabad orders get same-window doorstep delivery. NIT Faridabad and the newer Greater Faridabad (Neharpar) developments also bring a steady stream of students and young professionals setting up their first laptop on a tight budget — for them, the 20-day no-questions return matters as much as the initial price.",
+      "If you'd rather look at units in person before booking delivery, both our Gurgaon (Sector 47) and Noida (Sector 3) stores are accessible from Faridabad — addresses and directions are below.",
+    ],
+    stats: [
+      { icon: "fa-industry", color: "#2b88c8", title: "Manufacturing & SME Belt" },
+      { icon: "fa-graduation-cap", color: "#22b34e", title: "NIT & Neharpar" },
+      { icon: "fa-file-invoice", color: "#8e44ad", title: "Bulk Office Orders" },
+      { icon: "fa-location-dot", color: "#e67e22", title: "Gurgaon & Noida Nearby" },
+    ],
   },
 };
 
-// Fully-authored, unique FAQ arrays (SEO — one per indexed city).
 const CITY_FAQS = {
   gurgaon: [
     {
@@ -566,53 +557,249 @@ const CITY_FAQS = {
         "Yes — our Gurgaon office is at 1X29, First Floor, ILD Trade Center, Sector 47. Walk-ins are welcome Monday to Saturday, 10 AM–7 PM, or we'll bring the laptop to you for a free demo.",
     },
   ],
+  noida: [
+    {
+      question: "What's the difference between refurbished and second hand laptops?",
+      answer:
+        "Refurbished means the laptop has gone through a formal inspection, cleaning, and functional-testing process before resale — battery, screen, keyboard, ports, and performance are all checked and any faulty parts replaced. A “second hand” laptop sold without that process could have unverified issues. Every LaptopEx unit sold in Noida goes through our A++ grading before it's listed.",
+    },
+    {
+      question: "Where can I buy a reliable refurbished laptop in Noida?",
+      answer:
+        "Our Sector 3 office (Ground Floor, Office No. 1, D-29) stocks and sells refurbished laptops directly — walk in for a hands-on look, or request a doorstep demo anywhere in Noida.",
+    },
+    {
+      question: "Do you deliver across Noida?",
+      answer:
+        "Yes — we cover Sector 62, 63, 18, 15, 16, Film City, Noida Extension, Greater Noida, Sector 125 and 137. Message us on WhatsApp with your area to confirm delivery timing.",
+    },
+    {
+      question: "Can I check the laptop before paying?",
+      answer:
+        "Yes. Whether you visit our Sector 3 store or request doorstep delivery, you test the laptop — boot it, check the screen, keyboard, ports, and battery — before any payment changes hands.",
+    },
+    {
+      question: "How does Pay After Delivery work?",
+      answer:
+        "Book online or on WhatsApp, our executive brings the laptop to your address or you visit Sector 3, you inspect it fully, and you pay only if you're satisfied. If not, you simply hand it back — no charge.",
+    },
+    {
+      question: "What does the 3-year on-site warranty cover?",
+      answer:
+        "Hardware faults are fixed at your location — you don't ship the laptop anywhere. It covers Noida and Greater Noida directly through our local team, with backup from our 90+ service center network if you relocate.",
+    },
+    {
+      question: "What's the return process within 20 days?",
+      answer:
+        "If the laptop doesn't work out, contact us within 20 days of delivery for a full refund or replacement — no questions asked, no restocking fee.",
+    },
+    {
+      question: "Which laptop is best for students in Noida?",
+      answer:
+        "Most students at Noida/Greater Noida institutes do fine on an i5, 8GB RAM, SSD-storage business laptop (Dell Latitude or HP EliteBook range) — enough for coding, design software, and coursework without overpaying for specs they won't use. Our team can match a laptop to your course requirements.",
+    },
+    {
+      question: "Can I buy in bulk for my company in Noida?",
+      answer:
+        "Yes — we regularly supply Sector 62/63 offices and BPO floors with bulk refurbished laptop orders, with volume pricing and a single-point warranty contact. WhatsApp us your requirement for a quote.",
+    },
+    {
+      question: "Do you have a store in Noida?",
+      answer:
+        "Yes — our head office and store is at Ground Floor, Office No. 1, D-29, Sector 3, Noida, open Mon–Sat, 10 AM – 7 PM. Walk-ins welcome.",
+    },
+  ],
+  delhi: [
+    {
+      question: "What's the difference between refurbished and second hand laptops?",
+      answer:
+        "Refurbished means professionally tested and graded before resale — battery health, screen, keyboard, and ports all checked, faulty parts replaced. Delhi's Nehru Place market often sells “second hand” units with no such process. Every LaptopEx laptop is A++ graded before listing, regardless of which term you search for.",
+    },
+    {
+      question: "Where can I buy a reliable refurbished laptop in Delhi, without the Nehru Place hunt?",
+      answer:
+        "We deliver directly to your address anywhere in Delhi — no need to compare shop counters. Book online or on WhatsApp and we bring the laptop to you.",
+    },
+    {
+      question: "Do you deliver across Delhi?",
+      answer:
+        "Yes — we regularly deliver to Dwarka, Rohini, Pitampura, Karol Bagh, Saket, Janakpuri, Mayur Vihar, Laxmi Nagar, Nehru Place, and Preet Vihar. Message your area on WhatsApp to confirm timing.",
+    },
+    {
+      question: "Can I check the laptop before paying, even without a Delhi store?",
+      answer:
+        "Yes — that's the core of our doorstep model. Our executive brings the laptop to you, you test it fully, and you pay only if satisfied.",
+    },
+    {
+      question: "How does Pay After Delivery work in Delhi?",
+      answer:
+        "Book your laptop, our executive delivers it to your Delhi address, you check performance, screen, keyboard, and battery on the spot, and you pay only if it meets your expectations. Not satisfied — hand it back, no charge.",
+    },
+    {
+      question: "What does the 3-year on-site warranty cover in Delhi?",
+      answer:
+        "Any hardware fault is fixed at your location in Delhi — you never need to ship the laptop out or travel to a service center for standard repairs.",
+    },
+    {
+      question: "What's the 20-day return process?",
+      answer:
+        "Contact us within 20 days of delivery for any reason — full refund or replacement, no questions asked.",
+    },
+    {
+      question: "Do you have a physical store in Delhi?",
+      answer:
+        "Not yet — we serve Delhi through doorstep delivery. Our nearest stores are in Gurgaon (ILD Trade Center, Sector 47) and Noida (Sector 3), both open for walk-ins if you'd prefer to see laptops in person first.",
+    },
+    {
+      question: "Which laptop suits Nehru Place-style bulk/reseller buyers?",
+      answer:
+        "We do supply in bulk with volume pricing and a single warranty point of contact — better suited to businesses than the mixed-quality bulk lots common in the Nehru Place market. WhatsApp your requirement.",
+    },
+    {
+      question: "Which laptop is best for students in Delhi?",
+      answer:
+        "An i5/8GB/SSD business laptop (Dell Latitude, HP EliteBook range) covers most university coursework without overspending. Tell us your course and budget on WhatsApp for a specific recommendation.",
+    },
+  ],
+  ghaziabad: [
+    {
+      question: "What's the difference between refurbished and second hand laptops?",
+      answer:
+        "Refurbished laptops are professionally tested and graded — battery, screen, keyboard, ports checked and faulty parts replaced — before resale. A second hand laptop bought without that process carries unknown risk. Every LaptopEx unit is A++ graded first.",
+    },
+    {
+      question: "Where can I buy a reliable refurbished laptop in Ghaziabad?",
+      answer:
+        "We deliver directly to your address across Ghaziabad — no need to travel. Our nearest physical store is in Noida (Sector 3) if you'd prefer to see laptops in person first.",
+    },
+    {
+      question: "Do you deliver across Ghaziabad?",
+      answer:
+        "Yes — Indirapuram, Vaishali, Vasundhara, Kaushambi, Raj Nagar Extension, Crossings Republik, and Mohan Nagar are all covered. Message your area on WhatsApp to confirm delivery timing.",
+    },
+    {
+      question: "Can I check the laptop before paying?",
+      answer:
+        "Yes — our executive brings it to your Ghaziabad address, you test it fully (performance, screen, keyboard, battery), and you pay only if satisfied.",
+    },
+    {
+      question: "How does Pay After Delivery work?",
+      answer:
+        "Book online or on WhatsApp, we deliver to your address in Ghaziabad, you inspect the laptop, and payment happens only after you're satisfied. Not happy — return it, no charge.",
+    },
+    {
+      question: "What does the 3-year on-site warranty cover in Ghaziabad?",
+      answer:
+        "Hardware issues get fixed at your location — no need to travel to a service center for standard repairs, backed by our Noida team and our wider 90+ center network.",
+    },
+    {
+      question: "What's the 20-day return process?",
+      answer:
+        "Contact us within 20 days of delivery for any reason — full refund or replacement, no questions asked, no restocking fee.",
+    },
+    {
+      question: "Do you have a store in Ghaziabad?",
+      answer:
+        "Not yet — we serve Ghaziabad through doorstep delivery from our nearest store in Noida, Sector 3, a short drive from most of Ghaziabad.",
+    },
+    {
+      question: "Can I order in bulk for my office in Ghaziabad?",
+      answer:
+        "Yes — we supply bulk orders with volume pricing for offices in Indirapuram, Vasundhara, and nearby business areas. WhatsApp your requirement for a quote.",
+    },
+    {
+      question: "Which laptop is best for a first home office setup in Ghaziabad?",
+      answer:
+        "An i5/8GB/SSD business laptop (Dell Latitude or HP EliteBook range) handles video calls, spreadsheets, and general office work reliably. Tell us your budget on WhatsApp and we'll recommend a specific model.",
+    },
+  ],
+  faridabad: [
+    {
+      question: "What's the difference between refurbished and second hand laptops?",
+      answer:
+        "Refurbished means the laptop is professionally tested, graded, and had any faulty parts replaced before resale. A second hand laptop without that process is a gamble. Every LaptopEx unit is A++ graded first, regardless of the term you searched.",
+    },
+    {
+      question: "Where can I buy a reliable refurbished laptop in Faridabad?",
+      answer:
+        "We deliver directly to your address across Faridabad — no travel needed. Our nearest stores are in Gurgaon and Noida if you'd like to see laptops in person first.",
+    },
+    {
+      question: "Do you deliver across Faridabad?",
+      answer:
+        "Yes — Sector 15, Sector 21, NIT Faridabad, Ballabgarh, Greater Faridabad (Neharpar), and Sector 81 are all covered. Confirm your area's timing on WhatsApp.",
+    },
+    {
+      question: "Can I check the laptop before paying?",
+      answer:
+        "Yes — our executive brings it to your Faridabad address, you test performance, screen, keyboard, and battery, and you pay only if satisfied.",
+    },
+    {
+      question: "How does Pay After Delivery work?",
+      answer:
+        "Book online or on WhatsApp, we deliver to your Faridabad address, you inspect the laptop fully, and you pay only once you're satisfied. Not happy — return it, no charge.",
+    },
+    {
+      question: "What does the 3-year on-site warranty cover in Faridabad?",
+      answer:
+        "Hardware faults are fixed at your location — no shipping the laptop out, backed by our Gurgaon/Noida teams and our wider 90+ service center network.",
+    },
+    {
+      question: "What's the 20-day return process?",
+      answer:
+        "Contact us within 20 days of delivery for any reason — full refund or replacement, no questions asked.",
+    },
+    {
+      question: "Do you have a store in Faridabad?",
+      answer:
+        "Not yet — we serve Faridabad through doorstep delivery, with our nearest stores in Gurgaon (Sector 47) and Noida (Sector 3), both accessible from Faridabad if you'd prefer to visit.",
+    },
+    {
+      question: "Can I order in bulk for my Faridabad office/factory floor?",
+      answer:
+        "Yes — we regularly supply bulk orders to Faridabad's SME and manufacturing offices, with volume pricing and one warranty point of contact. WhatsApp your requirement.",
+    },
+    {
+      question: "Which laptop is best for a Faridabad small business on a budget?",
+      answer:
+        "An i5/8GB/SSD business laptop (Dell Latitude or HP EliteBook range) handles accounts, billing, and office software reliably without new-unit pricing. Tell us your team size and budget on WhatsApp for a bulk recommendation.",
+    },
+  ],
 };
 
-function buildStore(city, data) {
-  const areasList = data.localAreas.slice(0, 4).join(", ");
-
-  if (data.office) {
-    return {
-      hasOffice: true,
-      eyebrow: "Visit Or Get It Delivered",
-      heading: `Visit Our ${city} Office`,
-      intro: `Order online or on WhatsApp and we'll deliver across ${city} — check the laptop with our executive before you pay. Prefer to see it first? Walk into our office, we're happy to help.`,
-      ...data.office,
-      directionsLabel: "WhatsApp for Directions",
-      directionsHref: waHref(
-        BASE_WHATSAPP,
-        `Hi LaptopEx, please share directions to your ${city} office.`,
-      ),
-      mapLabel: "Open in Maps",
-      coverageLine: `Same-day delivery available across most of ${city}. Message us with your area to confirm timing.`,
-      whatsappCheckLabel: "Check delivery time for your area",
-      whatsappCheckHref: waHref(
-        BASE_WHATSAPP,
-        `Hi LaptopEx, can you confirm delivery time for my area in ${city}?`,
-      ),
-    };
-  }
-
-  const nearest = data.doorstep?.nearestOffice || "Noida";
-  return {
-    hasOffice: false,
-    eyebrow: "Doorstep Delivery",
-    heading: data.doorstep?.isHub
-      ? "We Deliver Across Delhi NCR"
-      : `We Deliver Across ${city}`,
-    intro: data.doorstep?.isHub
-      ? "Wherever you are in Delhi NCR, our executive brings the laptop to you — you check it before you pay. Prefer to visit? Our nearest offices are in Noida and Gurgaon."
-      : `We don't have a walk-in store in ${city} yet — and we won't pretend otherwise. Instead, our executive brings the laptop to you: check performance, battery, screen and ports at your home or office, and pay only if you're satisfied.`,
-    nearestOfficeLine: data.doorstep?.isHub
-      ? "Nearest offices: Noida (Head Office) and Gurgaon (Sector 47)."
-      : `Prefer to visit in person? Our nearest office is in ${nearest} — just ask and we'll share directions.`,
-    coverageLine: `Same-day delivery available across most of ${city}. We'll confirm the exact timing for your area on WhatsApp.`,
+function buildStore(key, city, data) {
+  const common = {
+    coverageLine: `Same-day delivery available across most of ${city}. Message us with your area to confirm timing.`,
     whatsappCheckLabel: "Check delivery time for your area",
     whatsappCheckHref: waHref(
       BASE_WHATSAPP,
-      `Hi LaptopEx, can you confirm delivery time for my area in ${city === "Delhi NCR" ? "Delhi NCR" : city}?`,
+      `Hi LaptopEx, can you confirm delivery time for my area in ${city}?`,
     ),
-    areasList,
+  };
+
+  if (data.ownStore) {
+    return {
+      ...common,
+      hasOffice: true,
+      mode: "own",
+      eyebrow: "Visit Or Get It Delivered",
+      heading: `Visit Our ${city} Store`,
+      intro: `Order online or on WhatsApp and we'll deliver across ${city} — check the laptop with our executive before you pay. Prefer to see it first? Our store is open for walk-ins.`,
+      stores: [STORE_LOCATIONS[data.ownStore]],
+      nearestLabel: "",
+    };
+  }
+
+  const stores = (data.nearestStores || []).map((storeKey) => STORE_LOCATIONS[storeKey]);
+  return {
+    ...common,
+    hasOffice: false,
+    mode: "nearest",
+    eyebrow: "Doorstep Delivery",
+    heading: `We Deliver Across ${city}`,
+    intro: `We don't have a walk-in store in ${city} yet — and we won't pretend otherwise. Our executive brings the laptop to your home or office: check performance, battery, screen and ports, and pay only if you're satisfied.`,
+    stores,
+    nearestLabel: stores.length > 1 ? "Your nearest LaptopEx stores" : "Your nearest LaptopEx store",
   };
 }
 
@@ -629,20 +816,12 @@ export function resolveNcrCityContent(cityKey) {
   }
 
   const city = data.cityName;
-  const overrides = CITY_OVERRIDES[key] || {};
+  const hasOffice = Boolean(data.ownStore);
+  const warrantyLine = hasOffice
+    ? "— 3-Year On-Site Warranty"
+    : "— 3-Year On-Site Warranty, Delivered to Your Door";
 
-  const areasSentence = data.office
-    ? `Yes — we cover ${data.localAreas.slice(0, 5).join(", ")} and more, with same-day delivery available across most of ${city}. Message us your area to confirm timing.`
-    : `Yes — we deliver doorstep across ${city}, including ${data.localAreas.slice(0, 5).join(", ")}. Same-day delivery is available in most areas; confirm timing for your locality on WhatsApp.`;
-
-  const storeAnswer = data.office
-    ? `Yes — our ${city} office welcomes walk-ins Monday to Saturday, 10 AM–7 PM. You can also get a free doorstep demo instead.`
-    : `We don't have a walk-in store in ${city} yet. Our executive brings the laptop to you for a free demo, and our nearest office is in ${data.doorstep?.nearestOffice || "Noida"} if you'd prefer to visit.`;
-
-  const heroWhatsappHref = waHref(
-    BASE_WHATSAPP,
-    `Hi LaptopEx, I want to buy a second hand laptop in ${city}.`,
-  );
+  const ownStore = hasOffice ? STORE_LOCATIONS[data.ownStore] : null;
 
   return {
     cityKey: key,
@@ -660,14 +839,12 @@ export function resolveNcrCityContent(cityKey) {
     hero: {
       titleLine1: "Buy Refurbished & Second Hand Laptops",
       cityLabel: `in ${city}`,
-      warrantyLine: "— 3-Year On-Site Warranty",
+      warrantyLine,
       ratingText: HERO_RATING,
       badges: HERO_BADGES,
       slides: HERO_SLIDES,
-      formHeading: "Get a free demo at your doorstep",
-      formSubheading: "Tell us what you need — we'll call you back.",
       whatsappLabel: "Chat on WhatsApp",
-      whatsappHref: heroWhatsappHref,
+      whatsappHref: waHref(BASE_WHATSAPP, `Hi LaptopEx, I want to buy a second hand laptop in ${city}.`),
       phoneLinePrefix: "Or call us directly at",
     },
     leadFormSource: `ncr-lp-${key}`,
@@ -691,52 +868,48 @@ export function resolveNcrCityContent(cityKey) {
       heading: "Not sure which laptop you need?",
       text: `Tell us your budget and how you'll use it — our team will recommend the right refurbished laptop and bring it to your doorstep anywhere in ${city}.`,
     },
-    store: buildStore(city, data),
+    store: buildStore(key, city, data),
     localAreas: data.localAreas,
-    areasHeading: data.office
-      ? `Delivery areas across ${city}`
-      : `We deliver across ${city}`,
+    areasHeading: hasOffice ? `Delivery areas across ${city}` : `Areas we deliver to in ${city}`,
     happyCustomersPriorityCity: data.happyCustomersPriorityCity || "",
     checklist: CHECKLIST,
-    localContext: overrides.localContext || defaultLocalContext(city),
+    localContext: CITY_LOCAL_CONTEXT[key] || defaultLocalContext(city),
     brands: brands(city),
     faqEyebrow: "Got Questions?",
     faqHeading: `Frequently Asked Questions — Refurbished Laptops in ${city}`,
-    faqs: CITY_FAQS[key] || defaultFaqs(city, areasSentence, storeAnswer),
+    faqs: CITY_FAQS[key] || [],
     schema: {
       breadcrumb: [
         { name: "Home", item: "/" },
         { name: `Second Hand Laptops in ${city}`, item: `/lp/${data.routeSlug}/` },
       ],
-      localBusiness: data.office
+      // LocalBusiness ONLY for cities with a real store, keyed to that real store's
+      // actual city. Office-less pages display nearest-store info but make no schema
+      // claim of a location there.
+      localBusiness: ownStore
         ? {
             name: `LaptopEx — ${city}`,
-            streetAddress: data.office.addressLines.join(" ").replace(/,+\s*$/, ""),
-            addressLocality: data.office.addressLocality,
-            addressRegion: data.office.addressRegion,
-            postalCode: data.office.postalCode,
-            latitude: data.office.geo.latitude,
-            longitude: data.office.geo.longitude,
-            telephone: "+917303134098",
+            streetAddress: ownStore.addressLines.join(" ").replace(/,+\s*$/, ""),
+            addressLocality: ownStore.schema.addressLocality,
+            addressRegion: ownStore.schema.addressRegion,
+            postalCode: ownStore.schema.postalCode,
+            latitude: ownStore.schema.latitude,
+            longitude: ownStore.schema.longitude,
+            telephone: SCHEMA_TELEPHONE,
           }
         : null,
     },
   };
 }
 
-// City keys the geo-detecting fallback page can resolve to (excludes the neutral hub).
-export const NCR_CITY_KEYS = ["gurgaon", "noida", "delhi", "ghaziabad", "faridabad"];
-
-// key -> display name, for the geo page's "Change location" switcher.
-export const NCR_CITY_LABELS = NCR_CITY_KEYS.reduce((acc, key) => {
-  acc[key] = CITY_DATA[key].cityName;
-  return acc;
-}, {});
-
-// Route slugs that currently have a live, indexed /lp/[ncrSlug]/ page.
-// Gurgaon ships this pass; the other four are added here (and authored above)
-// in the follow-up pass.
-export const NCR_LIVE_ROUTE_SLUGS = ["second-hand-laptop-gurgaon"];
+// Route slugs with a live, indexed /lp/[ncrSlug]/ page. All five NCR cities.
+export const NCR_LIVE_ROUTE_SLUGS = [
+  "second-hand-laptop-gurgaon",
+  "second-hand-laptop-noida",
+  "second-hand-laptop-delhi",
+  "second-hand-laptop-ghaziabad",
+  "second-hand-laptop-faridabad",
+];
 
 // Map a /lp/[ncrSlug] route param back to a city key.
 export function cityKeyFromRouteSlug(routeSlug) {
