@@ -8,14 +8,16 @@ import { resolveCityTemplateRuntimeData } from "@/components/public/city/templat
 import { buildAbsoluteUrl, getSiteUrl, resolveCanonicalUrl } from "@/utils/seo";
 import { resolveProductCardPricing } from "@/utils/productCardPricing";
 import { getProductWarrantyLabel } from "@/utils/productWarranty";
+import { getGbpListingForPage } from "@/config/gbp-listings";
 
 const DEFAULT_PAGE_TITLE_PREFIX = "Second Hand Laptop in";
 const DEFAULT_SERVICE_TYPE = "Refurbished Laptop Sales";
-const BANGALORE_GMB_URL =
-  "https://www.google.com/maps/place/LaptopEx-+Bangalore+Head+Office/@12.9141027,77.6296504,17z/data=!3m1!4b1!4m6!3m5!1s0x3bae15a2593dedf5:0xcb6c94838b460ca8!8m2!3d12.9141027!4d77.6296504!16s%2Fg%2F11xs8_66lw";
-const BANGALORE_BUSINESS_NAME = "LaptopEx- Bangalore Head Office";
-const BANGALORE_REVIEW_RATING_VALUE = "4.9";
-const BANGALORE_REVIEW_COUNT = "133";
+// NOTE: no aggregateRating is emitted anywhere in this file, and none should be.
+// The Bangalore GBP does exist (it sits under a separate Google account, which is
+// why an earlier audit concluded otherwise) — but its reviews live on Google.
+// Marking up ratings collected on another platform is against Google's
+// structured-data guidelines; they already surface the rating themselves.
+// Verified store facts live in config/gbp-listings.js.
 const datasetProductsCache = new Map();
 
 const CITY_STATE_MAP = {
@@ -83,22 +85,6 @@ function getProductAvailability(product) {
   return hasInStockVariation || baseStatus === "in_stock"
     ? "https://schema.org/InStock"
     : "https://schema.org/OutOfStock";
-}
-
-function getSettingsReviewCount(settings) {
-  const count = Number.parseInt(normalizeText(settings?.googleReviewsPageRatingCount), 10);
-  if (!Number.isFinite(count) || count <= 0) {
-    return null;
-  }
-  return String(count);
-}
-
-function getSettingsRatingValue(settings) {
-  const rating = Number(normalizeText(settings?.googleReviewsPageRatingScore));
-  if (!Number.isFinite(rating) || rating <= 0) {
-    return "4.9";
-  }
-  return String(rating);
 }
 
 function getPrimaryPhone(settings) {
@@ -564,37 +550,37 @@ export async function buildCityPageStructuredDataGraph(cityPage, { slug = "" } =
     url: pageUrl,
   };
 
-  const isBangalorePage =
-    pageSlug === "second-hand-laptop-in-bangalore" || normalizeText(cityName).toLowerCase() === "bangalore";
-  const settingsReviewCount = getSettingsReviewCount(settings);
-  const localBusinessSchema = isBangalorePage
+  // A page backed by a confirmed, verified physical listing emits a complete
+  // store node (precise subtype, street address, geo, hours, price range and the
+  // verified profile as sameAs). Everything else falls back to the degraded
+  // LocalBusiness below, which makes no store claim. No aggregateRating in any
+  // branch — the reviews live on Google and are theirs to display.
+  const verifiedStore = getGbpListingForPage(pageSlug, cityName);
+  const localBusinessSchema = verifiedStore
     ? {
-        "@type": "LocalBusiness",
+        "@type": verifiedStore.schemaType,
         "@id": `${pageUrl}#localbusiness`,
-        name: BANGALORE_BUSINESS_NAME,
+        name: verifiedStore.name,
         url: pageUrl,
-        telephone: "+91-7303134098",
+        telephone: verifiedStore.telephone,
         image: logoUrl,
         address: {
           "@type": "PostalAddress",
-          streetAddress: "1st Floor, L63, 15th Cross, HSR Layout 6th Sector",
-          addressLocality: "Bengaluru",
-          addressRegion: "Karnataka",
-          postalCode: "560102",
+          streetAddress: verifiedStore.streetAddress,
+          addressLocality: verifiedStore.addressLocality,
+          addressRegion: verifiedStore.addressRegion,
+          postalCode: verifiedStore.postalCode,
           addressCountry: "IN",
         },
-        openingHours: "Mo-Sa 10:00-19:00",
-        priceRange: "₹₹",
-        aggregateRating: {
-          "@type": "AggregateRating",
-          ratingValue: BANGALORE_REVIEW_RATING_VALUE,
-          reviewCount: BANGALORE_REVIEW_COUNT,
+        geo: {
+          "@type": "GeoCoordinates",
+          latitude: verifiedStore.latitude,
+          longitude: verifiedStore.longitude,
         },
-        areaServed: {
-          "@type": "City",
-          name: "Bengaluru",
-        },
-        sameAs: [BANGALORE_GMB_URL],
+        openingHours: verifiedStore.openingHours,
+        priceRange: verifiedStore.priceRange,
+        areaServed: verifiedStore.areaServed.map((name) => ({ "@type": "City", name })),
+        sameAs: [verifiedStore.profileUrl],
         parentOrganization: { "@id": organizationId },
       }
     : gmbUrl

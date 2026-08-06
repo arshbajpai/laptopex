@@ -17,21 +17,21 @@ const STEPS = [
     number: 3,
     icon: "/lp/second-hand-laptop-bangalore/icon-pay-satisfaction-v2.webp",
     title: "Pay After Satisfaction",
-    text: "Only pay once you're happy with it — no advance, no pressure.",
+    text: "Happy with it? Pay on the spot. Not satisfied? Just hand it back to our executive right there — no questions asked, no charges.",
   },
   {
     number: 4,
     icon: "/lp/second-hand-laptop-bangalore/icon-return-box-v2.webp",
-    title: "Not Satisfied?",
-    text: "Simply don't pay — hand it back to our executive on the spot, no questions asked.",
+    title: "20-Day Return",
+    text: "Used your refurbished laptop for a few days and changed your mind? Return it any time within 20 days for a full refund — no questions asked.",
   },
 ];
 
 export default function BangaloreHowItWorksSection() {
   return (
-    <section id="how-it-works" className="bg-white px-4 py-14 md:py-20">
+    <section id="how-it-works" className="bg-white px-4 py-10 md:py-14">
       <div className="mx-auto max-w-[1240px] rounded-[28px] border border-[#d4a129]/35 bg-gradient-to-br from-[#061221] to-[#0d2440] p-6 shadow-[0_24px_60px_rgba(6,12,22,0.35)] md:p-12">
-        <div className="mb-10 text-center">
+        <div className="mb-8 text-center">
           <div className="flex items-center justify-center gap-4">
             <span className="hidden h-px flex-1 max-w-[120px] bg-gradient-to-r from-transparent to-[#d4a129]/70 sm:block" />
             <span className="text-lg text-[#d4a129]">&#10022;</span>
@@ -75,7 +75,7 @@ export default function BangaloreHowItWorksSection() {
           ))}
         </div>
 
-        <div className="mt-8 grid gap-6 rounded-2xl border border-[#d4a129]/25 bg-[#d4a129]/[0.04] p-6 sm:grid-cols-[1fr_1px_1fr] sm:items-center md:p-8">
+        <div className="mt-6 grid gap-5 rounded-2xl border border-[#d4a129]/25 bg-[#d4a129]/[0.04] p-5 sm:grid-cols-[1fr_1px_1fr] sm:items-center md:p-7">
           <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
             <div className="relative h-[92px] w-[92px] flex-none drop-shadow-[0_16px_18px_rgba(0,0,0,0.42)] md:h-[100px] md:w-[100px]">
               <Image

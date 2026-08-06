@@ -8,6 +8,13 @@ import {
   normalizeRfid as normalizeOwnershipRfid,
 } from "@/utils/rfidOwnership";
 import { enforceRfidOwnerAcrossLeads } from "@/utils/rfidOwnershipCleanup";
+import {
+  DEFAULT_LEAD_REGION_KEY,
+  LEAD_REGION_OPTIONS,
+  getLeadRegionLabel,
+  normalizeLeadRegionKey,
+  resolveLeadRegionFromLocation,
+} from "@/utils/leadRegion";
 
 export const DEFAULT_WHATSAPP_PHONE = "917983990134";
 export const WHATSAPP_DISTRIBUTION_METHOD = "weighted_round_robin";
@@ -104,6 +111,93 @@ function normalizeQueue(queue) {
   return queue.map((item) => normalizeText(item)).filter(Boolean);
 }
 
+function normalizeParticipants(participants) {
+  if (!Array.isArray(participants)) {
+    return [];
+  }
+
+  return participants
+    .map((participant) => ({
+      userId: normalizeText(participant?.userId),
+      name: normalizeText(participant?.name),
+      phone: normalizePhone(participant?.phone),
+      weight: normalizeWeight(participant?.weight),
+    }))
+    .filter((participant) => participant.userId && participant.weight > 0);
+}
+
+function normalizeRegionDistributions(configDoc = {}) {
+  const legacyParticipants = normalizeParticipants(configDoc?.participants);
+  const regionInputs = Array.isArray(configDoc?.regions) ? configDoc.regions : [];
+  const inputByKey = new Map(
+    regionInputs.map((region) => [normalizeLeadRegionKey(region?.key), region]),
+  );
+
+  return LEAD_REGION_OPTIONS.map((option) => {
+    const input = inputByKey.get(option.key) || {};
+    const participants = normalizeParticipants(input?.participants);
+    const fallbackParticipants =
+      option.key === DEFAULT_LEAD_REGION_KEY && participants.length === 0
+        ? legacyParticipants
+        : participants;
+
+    return {
+      key: option.key,
+      label: normalizeText(input?.label) || option.label,
+      participants: fallbackParticipants,
+      queue: normalizeQueue(input?.queue),
+      pointer: Math.max(0, Number(input?.pointer) || 0),
+    };
+  });
+}
+
+function rebuildRegionQueues(regions) {
+  return regions.map((region) => ({
+    ...region,
+    queue: buildWeightedQueue(region.participants),
+  }));
+}
+
+function regionsMatch(leftRegions, rightRegions) {
+  if (leftRegions.length !== rightRegions.length) {
+    return false;
+  }
+
+  for (let index = 0; index < leftRegions.length; index += 1) {
+    const left = leftRegions[index];
+    const right = rightRegions[index];
+    if (
+      left.key !== right.key ||
+      left.pointer !== right.pointer ||
+      left.participants.length !== right.participants.length ||
+      !queuesMatch(normalizeQueue(left.queue), normalizeQueue(right.queue))
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function findRegion(regions, key) {
+  const normalizedKey = normalizeLeadRegionKey(key);
+  return regions.find((region) => region.key === normalizedKey) || null;
+}
+
+function selectSchedulableRegion(regions, requestedRegionKey) {
+  const requested = findRegion(regions, requestedRegionKey);
+  if (requested?.queue?.length > 0 && requested?.participants?.length > 0) {
+    return requested;
+  }
+
+  const fallback = findRegion(regions, DEFAULT_LEAD_REGION_KEY);
+  if (fallback?.queue?.length > 0 && fallback?.participants?.length > 0) {
+    return fallback;
+  }
+
+  return requested || fallback || null;
+}
+
 function normalizeRfid(value) {
   return normalizeOwnershipRfid(value);
 }
@@ -178,12 +272,15 @@ export async function getCurrentWhatsAppDistributionConfig() {
   const participants = Array.isArray(baseConfig?.participants) ? baseConfig.participants : [];
   const rebuiltQueue = buildWeightedQueue(participants);
   const storedQueue = normalizeQueue(baseConfig?.queue);
+  const storedRegions = normalizeRegionDistributions(baseConfig);
+  const rebuiltRegions = rebuildRegionQueues(storedRegions);
 
-  if (queuesMatch(storedQueue, rebuiltQueue)) {
+  if (queuesMatch(storedQueue, rebuiltQueue) && regionsMatch(storedRegions, rebuiltRegions)) {
     return {
       ...baseConfig,
       participants,
       queue: storedQueue,
+      regions: rebuiltRegions,
     };
   }
 
@@ -192,12 +289,13 @@ export async function getCurrentWhatsAppDistributionConfig() {
       ...baseConfig,
       participants,
       queue: rebuiltQueue,
+      regions: rebuiltRegions,
     };
   }
 
   const refreshedConfig = await WhatsAppDistributionConfig.findOneAndUpdate(
     { _id: baseConfig._id },
-    { $set: { queue: rebuiltQueue } },
+    { $set: { queue: rebuiltQueue, regions: rebuiltRegions } },
     { returnDocument: "after" },
   ).lean();
 
@@ -207,6 +305,7 @@ export async function getCurrentWhatsAppDistributionConfig() {
       ? refreshedConfig.participants
       : participants,
     queue: rebuiltQueue,
+    regions: rebuiltRegions,
   };
 }
 
@@ -214,12 +313,20 @@ export async function assignNextWhatsAppLead({
   rfid = "",
   pageUrl = "",
   timestamp = "",
+  location = {},
 } = {}) {
   const normalizedRfid = normalizeRfid(rfid);
+  const requestedRegionKey = resolveLeadRegionFromLocation(location);
   const baseConfig = await getCurrentWhatsAppDistributionConfig();
   const fallbackPhone = await resolveFallbackWhatsAppPhone(baseConfig);
-  const queue = normalizeQueue(baseConfig?.queue);
-  const participants = Array.isArray(baseConfig?.participants) ? baseConfig.participants : [];
+  const regions = normalizeRegionDistributions(baseConfig);
+  const scheduledRegion = selectSchedulableRegion(regions, requestedRegionKey);
+  const queue = normalizeQueue(scheduledRegion?.queue);
+  const participants = Array.isArray(scheduledRegion?.participants)
+    ? scheduledRegion.participants
+    : [];
+  const regionKey = scheduledRegion?.key || DEFAULT_LEAD_REGION_KEY;
+  const regionFallback = regionKey !== requestedRegionKey;
 
   if (normalizedRfid) {
     const ownership = await getRfidOwnership(normalizedRfid, { touch: true, source: "whatsapp" });
@@ -237,6 +344,8 @@ export async function assignNextWhatsAppLead({
         fallback: !normalizeText(ownership.assignedUserId),
         ownershipReused: true,
         assignmentCreated: false,
+        requestedRegionKey,
+        regionKey,
       };
     }
   }
@@ -249,6 +358,10 @@ export async function assignNextWhatsAppLead({
       assignedPhone: fallbackPhone,
       metadata: {
         distributionMethod: WHATSAPP_DISTRIBUTION_METHOD,
+        requestedRegionKey,
+        regionKey,
+        regionLabel: getLeadRegionLabel(regionKey),
+        regionFallback,
         queueAvailable: queue.length > 0,
         assignedAtClientTimestamp: normalizeText(timestamp),
         fallback: true,
@@ -274,16 +387,21 @@ export async function assignNextWhatsAppLead({
       fallback: true,
       ownershipReused: false,
       assignmentCreated: true,
+      requestedRegionKey,
+      regionKey,
     };
   }
 
   const previousConfig = await WhatsAppDistributionConfig.findOneAndUpdate(
-    {},
-    { $inc: { pointer: 1 } },
+    { _id: baseConfig?._id, "regions.key": regionKey },
+    { $inc: { "regions.$.pointer": 1 } },
     { returnDocument: "before" },
   ).lean();
 
-  const pointer = Number(previousConfig?.pointer) || 0;
+  const previousRegion = Array.isArray(previousConfig?.regions)
+    ? previousConfig.regions.find((region) => normalizeLeadRegionKey(region?.key) === regionKey)
+    : null;
+  const pointer = Number(previousRegion?.pointer) || 0;
   const queueIndex = ((pointer % queue.length) + queue.length) % queue.length;
   const assignedUserId = normalizeText(queue[queueIndex]);
 
@@ -303,6 +421,10 @@ export async function assignNextWhatsAppLead({
     assignedPhone,
     metadata: {
       distributionMethod: WHATSAPP_DISTRIBUTION_METHOD,
+      requestedRegionKey,
+      regionKey,
+      regionLabel: getLeadRegionLabel(regionKey),
+      regionFallback,
       queueIndex,
       pointerBeforeIncrement: pointer,
       assignedAtClientTimestamp: normalizeText(timestamp),
@@ -321,9 +443,11 @@ export async function assignNextWhatsAppLead({
       rfid: normalizedRfid,
       source: "whatsapp",
       candidate: finalAssignee,
-      metadata: {
-        queueIndex,
-        pointerBeforeIncrement: pointer,
+        metadata: {
+          requestedRegionKey,
+          regionKey,
+          queueIndex,
+          pointerBeforeIncrement: pointer,
       },
     });
     if (ownership?.owner) {
@@ -357,6 +481,8 @@ export async function assignNextWhatsAppLead({
     fallback: !normalizeText(finalAssignee.assignedUserId),
     ownershipReused,
     assignmentCreated: true,
+    requestedRegionKey,
+    regionKey,
   };
 }
 
@@ -371,9 +497,11 @@ export async function getTodayWhatsAppAnalytics() {
     },
     {
       $group: {
-        _id: "$assignedUserId",
+        _id: { userId: "$assignedUserId", regionKey: "$metadata.regionKey" },
         assignedUserName: { $first: "$assignedUserName" },
         assignedPhone: { $first: "$assignedPhone" },
+        regionKey: { $first: "$metadata.regionKey" },
+        regionLabel: { $first: "$metadata.regionLabel" },
         leads: { $sum: 1 },
       },
     },
@@ -381,9 +509,11 @@ export async function getTodayWhatsAppAnalytics() {
   ]);
 
   return results.map((item) => ({
-    userId: item?._id ? String(item._id) : "",
+    userId: item?._id?.userId ? String(item._id.userId) : "",
     name: normalizeText(item?.assignedUserName) || "Default",
     phone: normalizeText(item?.assignedPhone),
+    regionKey: normalizeLeadRegionKey(item?.regionKey),
+    regionLabel: normalizeText(item?.regionLabel) || getLeadRegionLabel(item?.regionKey),
     leads: Number(item?.leads) || 0,
   }));
 }

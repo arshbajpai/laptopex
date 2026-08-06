@@ -1,0 +1,27 @@
+# Repo-wide ignores. Per-app rules live in apps/*/.gitignore.
+
+# Build artifacts — these are produced by `npm run build` / packaging and were
+# sitting untracked at ~663 MB combined. They must never enter history.
+*.tgz
+.next/
+out/
+node_modules/
+
+# Local dev logs
+*-dev.log
+*.log
+
+# Local scratch. apps/frontend/tmp holds DB backups written by the city-page
+# migration scripts (live page content, not source). The root tmp/ holds working
+# copies of images whose finished versions already live under public/.
+tmp/
+apps/frontend/tmp/
+apps/admin/tmp/
+
+# Design/reference screenshots dropped at the repo root
+ChatGPT Image *.png
+
+# Environment / secrets (apps/*/.gitignore already covers .env*, kept here too)
+.env
+.env.*
+!.env.example

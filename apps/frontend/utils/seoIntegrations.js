@@ -287,6 +287,21 @@ export function extractSeoIntegrationsFromHtml(htmlInput) {
   return integrations;
 }
 
+/**
+ * Build the inline tracking bootstrap injected into every page.
+ *
+ * NOTE: everything inside the returned template literal ships to every visitor,
+ * so keep in-script comments to one line. Longer rationale belongs out here.
+ *
+ * Why there is no gtag.js loader in bootstrapPrimaryTag():
+ *   The Google Tag (AW-673493595) fires from inside GTM container GTM-5FNDJQT
+ *   on "Initialization - All Pages". Loading googletagmanager.com/gtag/js from
+ *   the page as well meant the same tag ran twice. Conversion tracking here is
+ *   entirely dataLayer-driven (form_submitted, call_click, whatsapp_chat,
+ *   purchase) and GTM creates window.dataLayer itself, so nothing on the site
+ *   ever calls window.gtag(). Meta Pixel is likewise GTM-owned ("FB Pixel -
+ *   HMT"); only Microsoft Clarity still loads directly from the page.
+ */
 export function buildTrackingBootstrapScript(integrationsInput) {
   const integrations = normalizeSeoIntegrations(integrationsInput);
   const hasAnyConfig = [
@@ -464,21 +479,7 @@ export function buildTrackingBootstrapScript(integrationsInput) {
         loadScript("https://www.googletagmanager.com/gtm.js?id=" + encodeURIComponent(cfg.googleTagManagerId));
       }
 
-      var primaryGtagId = cfg.googleAnalyticsId || cfg.googleAdsId;
-      if (primaryGtagId) {
-        loadScript("https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(primaryGtagId));
-        window.dataLayer = window.dataLayer || [];
-        window.gtag = window.gtag || function () {
-          window.dataLayer.push(arguments);
-        };
-        window.gtag("js", new Date());
-        if (cfg.googleAnalyticsId) {
-          window.gtag("config", cfg.googleAnalyticsId);
-        }
-        if (cfg.googleAdsId) {
-          window.gtag("config", cfg.googleAdsId);
-        }
-      }
+      // No standalone gtag.js loader by design - see note above this function.
     }
 
     function schedulePrimaryTag() {

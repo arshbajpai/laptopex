@@ -1,0 +1,91 @@
+Command for transfer Build in Server
+
+# Frontend build local par
+cd apps/frontend
+npm run build
+
+# Frontend build server par send
+scp -r .next root@172.105.52.43:/var/www/laptopex/apps/frontend/
+scp -r public root@172.105.52.43:/var/www/laptopex/apps/frontend/
+
+# Frontend restart
+ssh root@172.105.52.43 "pm2 restart laptopex-frontend"
+
+
+
+
+
+# Admin build local par
+cd ../admin
+npm run build
+
+# Admin build server par send
+scp -r .next root@172.105.52.43:/var/www/laptopex/apps/admin/
+scp -r public root@172.105.52.43:/var/www/laptopex/apps/admin/
+
+# Admin restart
+ssh root@172.105.52.43 "pm2 restart laptopex-admin && pm2 save"
+
+
+ssh root@172.105.52.43 "rm -rf /var/www/laptopex/apps/frontend/.next /var/www/laptopex/apps/admin/.next"
+
+
+
+Local pr chalane ke liye 
+
+cd apps/frontend
+npm run dev -- -p 3001
+
+
+cd apps/admin
+npm run dev -- -p 3002
+
+
+Build test krne ke liye 
+
+cd apps/frontend
+npm run build
+npm run start -- -p 3001
+
+cd apps/admin
+npm run build
+npm run start -- -p 3002
+
+
+git status
+git add .
+git commit -m "Your commit message"
+git push origin main
+
+
+
+Get-NetTCPConnection -LocalPort 3001 -State Listen | ForEach-Object {
+  Stop-Process -Id $_.OwningProcess -Force
+}
+
+
+Get-NetTCPConnection -LocalPort 3002 -State Listen | ForEach-Object {
+  Stop-Process -Id $_.OwningProcess -Force
+}
+
+
+cd C:\xampp\htdocs\laptopex\laptopex\apps\admin
+npm run build
+
+tar -czf admin-build.tgz .next public
+
+scp admin-build.tgz root@172.105.52.43:/tmp/admin-build.tgz
+
+ssh root@172.105.52.43 'cd /var/www/laptopex/apps/admin && rm -rf /tmp/admin-build && mkdir -p /tmp/admin-build && tar -xzf /tmp/admin-build.tgz -C /tmp/admin-build && test -f /tmp/admin-build/.next/BUILD_ID && mv .next .next-old-$(date +%Y%m%d%H%M%S) && mv public public-old-$(date +%Y%m%d%H%M%S) && mv /tmp/admin-build/.next .next && mv /tmp/admin-build/public public && pm2 restart laptopex-admin --update-env && pm2 save'
+
+
+
+
+cd C:\xampp\htdocs\laptopex\laptopex\apps\frontend
+npm run build
+
+tar -czf frontend-build.tgz .next public
+
+scp frontend-build.tgz root@172.105.52.43:/tmp/frontend-build.tgz
+
+ssh root@172.105.52.43 'cd /var/www/laptopex/apps/frontend && rm -rf /tmp/frontend-build && mkdir -p /tmp/frontend-build && tar -xzf /tmp/frontend-build.tgz -C /tmp/frontend-build && test -f /tmp/frontend-build/.next/BUILD_ID && TS=$(date +%Y%m%d%H%M%S) && mv .next .next-old-$TS && mv public public-old-$TS && mv /tmp/frontend-build/.next .next && mv /tmp/frontend-build/public public && pm2 restart laptopex-frontend --update-env && pm2 save'

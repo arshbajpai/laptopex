@@ -9,7 +9,7 @@ const STATS = [
 
 export default function BangaloreLocalContextSection() {
   return (
-    <section id="bangalore-professionals" className="bg-white px-4 py-14 md:py-18">
+    <section id="bangalore-professionals" className="bg-white px-4 py-10 md:py-14">
       <div className="mx-auto max-w-[1180px]">
         <div className="mb-7 text-center">
           <p className="mb-3.5 text-xs font-extrabold uppercase tracking-[2.2px] text-[#22b34e]">
@@ -48,23 +48,6 @@ export default function BangaloreLocalContextSection() {
             </div>
           ))}
         </div>
-      </div>
-
-      <div className="mx-auto mt-14 max-w-[1180px] space-y-4 md:mt-18">
-        <h2 className="text-center text-2xl font-bold text-[#070d25] md:text-[30px]">
-          Refurbished Laptops In Bangalore
-        </h2>
-        <p className="text-base leading-[1.7] text-[#2f3744]">
-          A refurbished laptop gives you the performance of a premium business laptop at a
-          noticeably lower price than buying new. Built originally for enterprise environments,
-          these machines tend to be more durable and better equipped for daily professional
-          workloads than typical consumer laptops in the same price range.
-        </p>
-        <p className="text-base leading-[1.7] text-[#2f3744]">
-          Choosing a certified refurbished laptop also means extending the working life of a
-          well-built device rather than adding to new-device demand — a smaller, practical way to
-          buy smarter.
-        </p>
       </div>
     </section>
   );

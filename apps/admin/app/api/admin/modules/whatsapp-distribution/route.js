@@ -16,6 +16,12 @@ import {
   normalizeWeight,
   resolveFallbackWhatsAppPhone,
 } from "@/utils/whatsappDistribution";
+import {
+  DEFAULT_LEAD_REGION_KEY,
+  LEAD_REGION_OPTIONS,
+  getLeadRegionLabel,
+  normalizeLeadRegionKey,
+} from "@/utils/leadRegion";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -45,6 +51,38 @@ function toConfigPayload(configDoc, fallbackPhone) {
     : [];
 
   const totalWeight = participants.reduce((sum, participant) => sum + participant.weight, 0);
+  const regionInputs = Array.isArray(configDoc?.regions) ? configDoc.regions : [];
+  const regionByKey = new Map(
+    regionInputs.map((region) => [normalizeLeadRegionKey(region?.key), region]),
+  );
+  const regions = LEAD_REGION_OPTIONS.map((option) => {
+    const region = regionByKey.get(option.key) || {};
+    const regionParticipants = Array.isArray(region?.participants)
+      ? region.participants.map((participant) => ({
+          userId: participant?.userId ? String(participant.userId) : "",
+          name: normalizeText(participant?.name),
+          phone: normalizePhone(participant?.phone),
+          weight: normalizeWeight(participant?.weight),
+        }))
+      : [];
+    const finalParticipants =
+      option.key === DEFAULT_LEAD_REGION_KEY && regionParticipants.length === 0
+        ? participants
+        : regionParticipants;
+    const regionWeight = finalParticipants.reduce(
+      (sum, participant) => sum + participant.weight,
+      0,
+    );
+
+    return {
+      key: option.key,
+      label: normalizeText(region?.label) || option.label,
+      participants: finalParticipants,
+      totalWeight: regionWeight,
+      pointer: Number(region?.pointer) || 0,
+      queueSize: Array.isArray(region?.queue) ? region.queue.length : 0,
+    };
+  });
 
   return {
     method: WHATSAPP_DISTRIBUTION_METHOD,
@@ -54,6 +92,7 @@ function toConfigPayload(configDoc, fallbackPhone) {
     queueSize: Array.isArray(configDoc?.queue) ? configDoc.queue.length : 0,
     participants,
     totalWeight,
+    regions,
     updatedAt: configDoc?.updatedAt ? new Date(configDoc.updatedAt).toISOString() : "",
   };
 }
@@ -88,6 +127,19 @@ async function fetchAssignableUsers() {
     .lean();
 
   return users.map(toAssignableUserPayload).filter((user) => Boolean(user.userId));
+}
+
+function getRegionInputs(body) {
+  const rawRegions = Array.isArray(body?.regions) ? body.regions : [];
+  if (rawRegions.length > 0) {
+    return rawRegions;
+  }
+
+  const legacyParticipants = Array.isArray(body?.participants) ? body.participants : [];
+  return LEAD_REGION_OPTIONS.map((region) => ({
+    key: region.key,
+    participants: region.key === DEFAULT_LEAD_REGION_KEY ? legacyParticipants : [],
+  }));
 }
 
 function ensureConfigPermission(auth) {
@@ -151,7 +203,7 @@ export async function PUT(request) {
     const method = normalizeText(body?.method) || WHATSAPP_DISTRIBUTION_METHOD;
     const enabled = body?.enabled !== false;
     const defaultPhone = normalizePhone(body?.defaultPhone);
-    const participantInputs = Array.isArray(body?.participants) ? body.participants : [];
+    const regionInputs = getRegionInputs(body);
 
     if (method !== WHATSAPP_DISTRIBUTION_METHOD) {
       return NextResponse.json(
@@ -164,64 +216,89 @@ export async function PUT(request) {
     const assignableUsers = await fetchAssignableUsers();
     const assignableById = new Map(assignableUsers.map((user) => [user.userId, user]));
 
-    const participants = [];
-    let weightSum = 0;
+    const regions = [];
 
-    for (const item of participantInputs) {
-      const userId = normalizeText(item?.userId);
-      const weight = normalizeWeight(item?.weight);
-      if (!userId) {
-        continue;
+    for (const option of LEAD_REGION_OPTIONS) {
+      const input =
+        regionInputs.find((region) => normalizeLeadRegionKey(region?.key) === option.key) || {};
+      const participantInputs = Array.isArray(input?.participants) ? input.participants : [];
+      const participants = [];
+      let weightSum = 0;
+
+      for (const item of participantInputs) {
+        const userId = normalizeText(item?.userId);
+        const weight = normalizeWeight(item?.weight);
+        if (!userId) {
+          continue;
+        }
+
+        const user = assignableById.get(userId);
+        if (!user) {
+          return NextResponse.json(
+            { success: false, message: "One or more selected users are invalid." },
+            { status: 400 },
+          );
+        }
+
+        if (!user.phone) {
+          return NextResponse.json(
+            {
+              success: false,
+              message: `Please update WhatsApp/Mobile number for ${user.name} before adding to distribution.`,
+            },
+            { status: 400 },
+          );
+        }
+
+        if (weight <= 0) {
+          continue;
+        }
+
+        participants.push({
+          userId,
+          name: user.name,
+          phone: user.phone,
+          weight,
+        });
+        weightSum += weight;
       }
 
-      const user = assignableById.get(userId);
-      if (!user) {
-        return NextResponse.json(
-          { success: false, message: "One or more selected users are invalid." },
-          { status: 400 },
-        );
-      }
-
-      if (!user.phone) {
+      if (participants.length > 0 && weightSum !== 100) {
         return NextResponse.json(
           {
             success: false,
-            message: `Please update WhatsApp/Mobile number for ${user.name} before adding to distribution.`,
+            message: `${getLeadRegionLabel(option.key)} total weight must equal 100%.`,
           },
           { status: 400 },
         );
       }
 
-      if (weight <= 0) {
-        continue;
+      const queue = buildWeightedQueue(participants);
+      if (participants.length > 0 && queue.length !== 100) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Invalid ${getLeadRegionLabel(option.key)} queue. Please ensure weights total 100%.`,
+          },
+          { status: 400 },
+        );
       }
 
-      participants.push({
-        userId,
-        name: user.name,
-        phone: user.phone,
-        weight,
+      regions.push({
+        key: option.key,
+        label: option.label,
+        participants,
+        queue,
+        pointer: 0,
       });
-      weightSum += weight;
     }
 
-    if (participants.length > 0 && weightSum !== 100) {
-      return NextResponse.json(
-        { success: false, message: "Total weight must equal 100%." },
-        { status: 400 },
-      );
-    }
-
+    const defaultRegion =
+      regions.find((region) => region.key === DEFAULT_LEAD_REGION_KEY) || regions[0] || {};
+    const participants = Array.isArray(defaultRegion.participants)
+      ? defaultRegion.participants
+      : [];
     const queue = buildWeightedQueue(participants);
-    if (participants.length > 0 && queue.length !== 100) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Invalid distribution queue. Please ensure weights total 100%.",
-        },
-        { status: 400 },
-      );
-    }
 
     const fallbackPhone =
       defaultPhone ||
@@ -244,6 +321,7 @@ export async function PUT(request) {
           })),
           queue,
           pointer: 0,
+          regions,
           updatedByUserId: auth.admin.id || null,
         },
       },

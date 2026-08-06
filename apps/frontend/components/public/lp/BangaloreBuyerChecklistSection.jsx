@@ -30,7 +30,7 @@ const CHECKLIST_ITEMS = [
 
 export default function BangaloreBuyerChecklistSection() {
   return (
-    <section id="buyer-checklist" className="bg-gradient-to-b from-[#f8fbff] to-[#eef5ff] px-4 py-12 md:py-16">
+    <section id="buyer-checklist" className="bg-gradient-to-b from-[#f8fbff] to-[#eef5ff] px-4 py-10 md:py-12">
       <div className="mx-auto max-w-[1180px] text-center">
         <p className="mb-2 text-xs font-extrabold uppercase tracking-[1.5px] text-[#23b24a]">
           Buyer&rsquo;s Guide
@@ -43,7 +43,7 @@ export default function BangaloreBuyerChecklistSection() {
           near me, here&apos;s what&apos;s actually worth checking:
         </p>
 
-        <div className="mt-8 grid gap-4 text-left sm:grid-cols-2 lg:grid-cols-5">
+        <div className="mt-6 grid gap-4 text-left sm:grid-cols-2 lg:grid-cols-5">
           {CHECKLIST_ITEMS.map((item) => (
             <article
               key={item.title}

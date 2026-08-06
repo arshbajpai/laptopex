@@ -13,6 +13,12 @@ import {
   getTodayFormAnalytics,
   normalizeWeight,
 } from "@/utils/formSubmissionDistribution";
+import {
+  DEFAULT_LEAD_REGION_KEY,
+  LEAD_REGION_OPTIONS,
+  getLeadRegionLabel,
+  normalizeLeadRegionKey,
+} from "@/utils/leadRegion";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -55,6 +61,39 @@ function toConfigPayload(configDoc, assignableUsers) {
     : [];
 
   const totalWeight = participants.reduce((sum, participant) => sum + participant.weight, 0);
+  const regionInputs = Array.isArray(configDoc?.regions) ? configDoc.regions : [];
+  const regionByKey = new Map(
+    regionInputs.map((region) => [normalizeLeadRegionKey(region?.key), region]),
+  );
+  const regions = LEAD_REGION_OPTIONS.map((option) => {
+    const region = regionByKey.get(option.key) || {};
+    const regionParticipants = Array.isArray(region?.participants)
+      ? region.participants.map((participant) => ({
+          userId: participant?.userId ? String(participant.userId) : "",
+          name: normalizeText(participant?.name),
+          email: normalizeEmail(participant?.email),
+          phone: normalizePhone(participant?.phone),
+          weight: normalizeWeight(participant?.weight),
+        }))
+      : [];
+    const finalParticipants =
+      option.key === DEFAULT_LEAD_REGION_KEY && regionParticipants.length === 0
+        ? participants
+        : regionParticipants;
+    const regionWeight = finalParticipants.reduce(
+      (sum, participant) => sum + participant.weight,
+      0,
+    );
+
+    return {
+      key: option.key,
+      label: normalizeText(region?.label) || option.label,
+      participants: finalParticipants,
+      totalWeight: regionWeight,
+      pointer: Number(region?.pointer) || 0,
+      queueSize: Array.isArray(region?.queue) ? region.queue.length : 0,
+    };
+  });
   const availableUsers = Array.isArray(assignableUsers) ? assignableUsers : [];
   const defaultAssigneeUserId = normalizeText(configDoc?.defaultAssigneeUserId);
   const matchedDefaultUser = availableUsers.find((item) => item.userId === defaultAssigneeUserId);
@@ -67,6 +106,7 @@ function toConfigPayload(configDoc, assignableUsers) {
     queueSize: Array.isArray(configDoc?.queue) ? configDoc.queue.length : 0,
     participants,
     totalWeight,
+    regions,
     defaultAssigneeUserId: fallbackDefaultUser?.userId || defaultAssigneeUserId,
     defaultAssigneeName:
       normalizeText(configDoc?.defaultAssigneeName) || normalizeText(fallbackDefaultUser?.name),
@@ -128,6 +168,19 @@ async function fetchAssignableUsers() {
   return users.map(toAssignableUserPayload).filter((user) => Boolean(user.userId));
 }
 
+function getRegionInputs(body) {
+  const rawRegions = Array.isArray(body?.regions) ? body.regions : [];
+  if (rawRegions.length > 0) {
+    return rawRegions;
+  }
+
+  const legacyParticipants = Array.isArray(body?.participants) ? body.participants : [];
+  return LEAD_REGION_OPTIONS.map((region) => ({
+    key: region.key,
+    participants: region.key === DEFAULT_LEAD_REGION_KEY ? legacyParticipants : [],
+  }));
+}
+
 export async function GET(request) {
   const auth = await authorizeAdminRequest(request);
   const permissionError = ensureConfigPermission(auth);
@@ -171,7 +224,7 @@ export async function PUT(request) {
     const body = await request.json().catch(() => ({}));
     const method = normalizeText(body?.method) || FORM_DISTRIBUTION_METHOD;
     const enabled = body?.enabled !== false;
-    const participantInputs = Array.isArray(body?.participants) ? body.participants : [];
+    const regionInputs = getRegionInputs(body);
     const requestedDefaultAssigneeUserId = normalizeText(body?.defaultAssigneeUserId);
 
     if (method !== FORM_DISTRIBUTION_METHOD) {
@@ -185,55 +238,80 @@ export async function PUT(request) {
     const assignableUsers = await fetchAssignableUsers();
     const assignableById = new Map(assignableUsers.map((user) => [user.userId, user]));
 
-    const participants = [];
-    let weightSum = 0;
+    const regions = [];
 
-    for (const item of participantInputs) {
-      const userId = normalizeText(item?.userId);
-      const weight = normalizeWeight(item?.weight);
-      if (!userId) {
-        continue;
+    for (const option of LEAD_REGION_OPTIONS) {
+      const input =
+        regionInputs.find((region) => normalizeLeadRegionKey(region?.key) === option.key) || {};
+      const participantInputs = Array.isArray(input?.participants) ? input.participants : [];
+      const participants = [];
+      let weightSum = 0;
+
+      for (const item of participantInputs) {
+        const userId = normalizeText(item?.userId);
+        const weight = normalizeWeight(item?.weight);
+        if (!userId) {
+          continue;
+        }
+
+        const user = assignableById.get(userId);
+        if (!user) {
+          return NextResponse.json(
+            { success: false, message: "One or more selected users are invalid." },
+            { status: 400 },
+          );
+        }
+
+        if (weight <= 0) {
+          continue;
+        }
+
+        participants.push({
+          userId,
+          name: user.name,
+          email: user.email,
+          phone: user.phone,
+          weight,
+        });
+        weightSum += weight;
       }
 
-      const user = assignableById.get(userId);
-      if (!user) {
+      if (participants.length > 0 && weightSum !== 100) {
         return NextResponse.json(
-          { success: false, message: "One or more selected users are invalid." },
+          {
+            success: false,
+            message: `${getLeadRegionLabel(option.key)} total weight must equal 100%.`,
+          },
           { status: 400 },
         );
       }
 
-      if (weight <= 0) {
-        continue;
+      const queue = buildWeightedQueue(participants);
+      if (participants.length > 0 && queue.length !== 100) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Invalid ${getLeadRegionLabel(option.key)} queue. Please ensure weights total 100%.`,
+          },
+          { status: 400 },
+        );
       }
 
-      participants.push({
-        userId,
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-        weight,
+      regions.push({
+        key: option.key,
+        label: option.label,
+        participants,
+        queue,
+        pointer: 0,
       });
-      weightSum += weight;
     }
 
-    if (participants.length > 0 && weightSum !== 100) {
-      return NextResponse.json(
-        { success: false, message: "Total weight must equal 100%." },
-        { status: 400 },
-      );
-    }
-
+    const defaultRegion =
+      regions.find((region) => region.key === DEFAULT_LEAD_REGION_KEY) || regions[0] || {};
+    const participants = Array.isArray(defaultRegion.participants)
+      ? defaultRegion.participants
+      : [];
     const queue = buildWeightedQueue(participants);
-    if (participants.length > 0 && queue.length !== 100) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Invalid distribution queue. Please ensure weights total 100%.",
-        },
-        { status: 400 },
-      );
-    }
 
     const selectedDefaultAssignee =
       assignableById.get(requestedDefaultAssigneeUserId) ||
@@ -260,6 +338,7 @@ export async function PUT(request) {
           })),
           queue,
           pointer: 0,
+          regions,
           updatedByUserId: auth.admin.id || null,
         },
       },

@@ -5,11 +5,13 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import InlineEditableField from "@/components/admin/city-pages/InlineEditableField";
 import InlineEditableImageField from "@/components/admin/city-pages/InlineEditableImageField";
+import NoidaTemplateFields from "@/components/admin/city-pages/NoidaTemplateFields";
 
 const TEMPLATE_OPTIONS = [
   { id: "city_1", label: "City Template 1 (Gurgaon Style)" },
   { id: "city_2", label: "City Template 2 (Amravati Style)" },
   { id: "city_3", label: "City Template 3 (Bangalore LP Style)" },
+  { id: "city_4", label: "City Template 4 (Noida Style)" },
 ];
 
 const DEFAULT_INFO_CARD = {
@@ -70,7 +72,12 @@ function setNestedValue(target, path, value) {
     const hasCurrentValue = current[key] !== undefined && current[key] !== null;
 
     if (!hasCurrentValue) {
-      current[key] = typeof nextKey === "number" ? [] : {};
+      // A numeric string is an array index too — paths built from list indices
+      // arrive as strings (e.g. ["content","store","stores","0","name"]) and
+      // would otherwise create a plain object where an array is required.
+      const nextIsIndex =
+        typeof nextKey === "number" || (typeof nextKey === "string" && /^\d+$/.test(nextKey));
+      current[key] = nextIsIndex ? [] : {};
     }
 
     current = current[key];
@@ -159,12 +166,18 @@ function normalizeContent(value) {
     infoCards: normalizeInfoCards(content?.infoCards),
     brandRows: normalizeBrandRows(content?.brandRows),
     heroSlides: normalizeHeroSlides(content?.heroSlides),
+    // Each nested object spreads the saved value FIRST so keys belonging to other
+    // templates survive a load/save round-trip. Without the spread, opening a page
+    // in this editor and pressing Save silently deleted every key not listed here
+    // (e.g. the Noida template's hero.ratingText / hero.badges).
     office: {
+      ...(content?.office || {}),
       heading: content?.office?.heading || "",
       address: content?.office?.address || "",
       mapEmbedUrl: content?.office?.mapEmbedUrl || "",
     },
     hero: {
+      ...(content?.hero || {}),
       title: content?.hero?.title || "",
       callbackHref: content?.hero?.callbackHref || "",
       callbackLabel: content?.hero?.callbackLabel || "",
@@ -175,10 +188,12 @@ function normalizeContent(value) {
       features: normalizeHeroFeatures(content?.hero?.features),
     },
     quote: {
+      ...(content?.quote || {}),
       imageUrl: content?.quote?.imageUrl || "",
       imageAlt: content?.quote?.imageAlt || "",
     },
     partnerCta: {
+      ...(content?.partnerCta || {}),
       heading: content?.partnerCta?.heading || "",
       backgroundImage: content?.partnerCta?.backgroundImage || "",
     },
@@ -247,7 +262,7 @@ function validateForm(form) {
     return "City name is required.";
   }
 
-  if (!["city_1", "city_2", "city_3"].includes(form.templateId)) {
+  if (!["city_1", "city_2", "city_3", "city_4"].includes(form.templateId)) {
     return "Template selection is invalid.";
   }
 
@@ -690,7 +705,7 @@ export default function AdminCityPageEditor() {
             placeholder="recent-added"
           />
 
-          {form.templateId === "city_1" || form.templateId === "city_3" ? (
+          {form.templateId === "city_1" || form.templateId === "city_3" || form.templateId === "city_4" ? (
             <>
               <InlineEditableField
                 label="3-Year Warranty Data Set"
@@ -825,6 +840,14 @@ export default function AdminCityPageEditor() {
           </div>
         ))}
       </ArraySection>
+
+      {form.templateId === "city_4" ? (
+        <NoidaTemplateFields
+          form={form}
+          getValue={(path, fallback) => getNestedValue(form, path, fallback)}
+          updateField={updateField}
+        />
+      ) : null}
 
       {form.templateId === "city_3" ? (
         <ArraySection

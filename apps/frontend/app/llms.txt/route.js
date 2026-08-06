@@ -27,6 +27,14 @@ LaptopEx helps customers buy refurbished and second hand commercial laptops from
 - [Laptops under 15000](${siteUrl}/laptop-under-15000)
 - [Laptops under 25000](${siteUrl}/laptop-under-25000)
 
+## Trust & Buying Guides
+
+- [3-Year Warranty](${siteUrl}/3-year-warranty)
+- [20-Day Return Policy](${siteUrl}/20-day-return-policy)
+- [Pay After Delivery](${siteUrl}/pay-after-delivery)
+- [All India Service Center](${siteUrl}/all-india-service-center)
+- [Why Buy Refurbished Laptop](${siteUrl}/why-buy-refurbished-laptop)
+
 ## Locations
 
 - [Delhi](${siteUrl}/second-hand-laptop-in-delhi)

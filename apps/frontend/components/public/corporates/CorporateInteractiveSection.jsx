@@ -185,64 +185,64 @@ export default function CorporateInteractiveSection() {
     <>
       <section
         id="corporate-calculator"
-        className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:p-8"
+        className="rounded-3xl border border-white/10 bg-gradient-to-br from-[#0a1628] to-[#0d2440] p-6 shadow-sm md:p-8"
       >
-        <h2 className="text-2xl font-bold text-slate-900 md:text-3xl">Cost Savings Calculator</h2>
-        <p className="mt-2 text-sm leading-6 text-slate-600">
+        <h2 className="text-2xl font-bold text-white md:text-3xl">Cost Savings Calculator</h2>
+        <p className="mt-2 text-sm leading-6 text-slate-300">
           Compare your current procurement cost vs LaptopEx corporate pricing.
         </p>
 
         <div className="mt-6 grid gap-4 md:grid-cols-3">
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-slate-700">Number of Employees</span>
+            <span className="text-sm font-semibold text-slate-200">Number of Employees</span>
             <input
               type="number"
               min={1}
               value={employees}
               onChange={(event) => setEmployees(event.target.value)}
-              className="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm focus:border-[#ffd531] focus:outline-none focus:ring-2 focus:ring-[#ffd531]/30"
+              className="h-11 w-full rounded-xl border border-white/20 bg-white/[0.07] px-3 text-sm font-semibold text-white focus:border-[#ffd531] focus:outline-none focus:ring-2 focus:ring-[#ffd531]/30"
             />
           </label>
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-slate-700">Average New Laptop Price</span>
+            <span className="text-sm font-semibold text-slate-200">Average New Laptop Price</span>
             <input
               type="number"
               min={1}
               value={newLaptopPrice}
               onChange={(event) => setNewLaptopPrice(event.target.value)}
-              className="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm focus:border-[#ffd531] focus:outline-none focus:ring-2 focus:ring-[#ffd531]/30"
+              className="h-11 w-full rounded-xl border border-white/20 bg-white/[0.07] px-3 text-sm font-semibold text-white focus:border-[#ffd531] focus:outline-none focus:ring-2 focus:ring-[#ffd531]/30"
             />
           </label>
           <label className="space-y-2">
-            <span className="text-sm font-semibold text-slate-700">LaptopEx Corporate Price</span>
+            <span className="text-sm font-semibold text-slate-200">LaptopEx Corporate Price</span>
             <input
               type="number"
               min={1}
               value={laptopexPrice}
               onChange={(event) => setLaptopexPrice(event.target.value)}
-              className="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm focus:border-[#ffd531] focus:outline-none focus:ring-2 focus:ring-[#ffd531]/30"
+              className="h-11 w-full rounded-xl border border-white/20 bg-white/[0.07] px-3 text-sm font-semibold text-white focus:border-[#ffd531] focus:outline-none focus:ring-2 focus:ring-[#ffd531]/30"
             />
           </label>
         </div>
 
         <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-            <p className="text-xs uppercase tracking-wide text-slate-500">New Laptop Cost</p>
-            <p className="mt-2 text-xl font-semibold text-slate-900">{formatInr(calculator.newCost)}</p>
+          <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-4">
+            <p className="text-xs uppercase tracking-wide text-slate-400">New Laptop Cost</p>
+            <p className="mt-2 text-xl font-semibold text-white">{formatInr(calculator.newCost)}</p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-            <p className="text-xs uppercase tracking-wide text-slate-500">LaptopEx Cost</p>
-            <p className="mt-2 text-xl font-semibold text-slate-900">{formatInr(calculator.refurbCost)}</p>
+          <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-4">
+            <p className="text-xs uppercase tracking-wide text-slate-400">LaptopEx Cost</p>
+            <p className="mt-2 text-xl font-semibold text-white">{formatInr(calculator.refurbCost)}</p>
           </div>
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-            <p className="text-xs uppercase tracking-wide text-emerald-700">Savings Per Laptop</p>
-            <p className="mt-2 text-xl font-semibold text-emerald-800">
+          <div className="rounded-2xl border border-emerald-400/40 bg-emerald-500/[0.14] p-4">
+            <p className="text-xs uppercase tracking-wide text-emerald-300">Savings Per Laptop</p>
+            <p className="mt-2 text-xl font-semibold text-emerald-300">
               {formatInr(calculator.perLaptopSavings)}
             </p>
           </div>
-          <div className="rounded-2xl border border-[#ffd531]/60 bg-[#fff9db] p-4">
-            <p className="text-xs uppercase tracking-wide text-slate-700">Total Savings</p>
-            <p className="mt-2 text-xl font-semibold text-slate-900">
+          <div className="rounded-2xl border border-[#ffd531]/45 bg-[#ffd531]/[0.14] p-4">
+            <p className="text-xs uppercase tracking-wide text-[#f3d08a]">Total Savings</p>
+            <p className="mt-2 text-xl font-semibold text-[#ffd531]">
               {formatInr(calculator.totalSavings)}
             </p>
           </div>

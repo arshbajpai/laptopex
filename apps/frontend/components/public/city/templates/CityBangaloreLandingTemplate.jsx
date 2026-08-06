@@ -1,6 +1,7 @@
 import Image from "next/image";
 import ProductDataSetGridSection from "@/components/public/home/ProductDataSetGridSection";
 import FaIcon from "@/components/shared/FaIcon";
+import BangaloreDeliveryZones from "@/components/public/lp/BangaloreDeliveryZones";
 import BangaloreHeroSlider from "@/components/public/lp/BangaloreHeroSlider";
 import BangaloreHappyCustomersSection from "@/components/public/lp/BangaloreHappyCustomersSection";
 import {
@@ -18,8 +19,7 @@ const TRUST_USP_ICON_STYLES = [
   { icon: "fa-retweet", iconBg: "bg-[#f7a400]/10", iconColor: "text-[#f7a400]" },
   { icon: "fa-smile-beam", iconBg: "bg-[#f7a400]/10", iconColor: "text-[#f7a400]" },
   {
-    icon: "fa-handshake",
-    variant: "regular",
+    icon: "fa-location-dot",
     iconBg: "bg-[#f7a400]/10",
     iconColor: "text-[#f7a400]",
   },
@@ -289,42 +289,7 @@ function StoreSection({ content }) {
           </div>
         </div>
 
-        <article className="mt-5 rounded-lg border border-[#d9e2ef] bg-white p-6">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex h-[25px] items-center rounded-[3px] bg-[#22b34e] px-3.5 text-[11px] font-extrabold uppercase tracking-wide text-white">
-              {store.sameDayLabel}
-            </span>
-            <h3 className="text-base font-extrabold text-[#111827]">{store.sameDayHeading}</h3>
-          </div>
-          <div className="mt-2.5 flex flex-wrap gap-2.5">
-            {(store.sameDayAreas || []).map((area) => (
-              <span
-                key={area}
-                className="inline-flex h-8 items-center rounded-full border border-[#bbdec9] bg-[#eefaf2] px-3.5 text-sm font-bold text-[#12843a]"
-              >
-                {area}
-              </span>
-            ))}
-          </div>
-
-          <div className="mt-5 flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex h-[25px] items-center rounded-[3px] bg-[#111427] px-3.5 text-[11px] font-extrabold uppercase tracking-wide text-white">
-              {store.nextDayLabel}
-            </span>
-            <h3 className="text-base font-extrabold text-[#111827]">{store.nextDayHeading}</h3>
-          </div>
-          <div className="mt-2.5 flex flex-wrap gap-2.5">
-            {(store.nextDayAreas || []).map((area) => (
-              <span
-                key={area}
-                className="inline-flex h-8 items-center rounded-full border border-[#d7dee9] bg-[#f5f7fb] px-3.5 text-sm font-bold text-[#4b5563]"
-              >
-                {area}
-              </span>
-            ))}
-          </div>
-          <p className="mt-3.5 text-[13px] italic text-[#8b95a5]">{store.timingNote}</p>
-        </article>
+        <BangaloreDeliveryZones />
       </div>
     </section>
   );
@@ -362,7 +327,7 @@ function PriceGuaranteeSection({ content }) {
         <div className="relative mx-auto h-[190px] w-[190px] md:h-[240px] md:w-[240px]">
           <Image
             src="/images/home/lowest-price-transparant.webp"
-            alt="Lowest price guarantee for refurbished laptops"
+            alt="Lowest prices on refurbished laptops"
             fill
             loading="lazy"
             sizes="240px"
@@ -492,26 +457,35 @@ function BrandsSection({ content }) {
 }
 
 function FaqSection({ content, faqs }) {
-  const faqItems = Array.isArray(faqs) && faqs.length > 0 ? faqs : BANGALORE_LP_FAQS;
-  const faqSchema = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: faqItems.map((item) => ({
-      "@type": "Question",
-      name: item.question,
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: item.answer,
-      },
-    })),
-  };
+  const usingSavedFaqs = Array.isArray(faqs) && faqs.length > 0;
+  const faqItems = usingSavedFaqs ? faqs : BANGALORE_LP_FAQS;
+  // The page's JSON-LD @graph (utils/cityStructuredData → buildFaqSchema) already
+  // emits a FAQPage built from cityPage.faq, so emitting one here too put two
+  // FAQPage nodes on the URL. When cityPage.faq is empty buildFaqSchema returns
+  // null, and this becomes the only — and correct — FAQPage for the copy shown.
+  const faqSchema = usingSavedFaqs
+    ? null
+    : {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: faqItems.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
+      };
 
   return (
     <section id="faq" className="bg-[#f3f5f8] px-4 py-14 md:py-20">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
-      />
+      {faqSchema ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+        />
+      ) : null}
       <div className="mx-auto max-w-[960px]">
         <div className="mb-8 text-center">
           <p className="mb-3.5 text-xs font-extrabold uppercase tracking-[2.2px] text-[#22b34e]">
@@ -587,10 +561,12 @@ export default async function CityBangaloreLandingTemplate({ cityPage }) {
             <p className="mt-3 max-w-[680px] text-sm font-medium leading-[1.65] text-white/90 [text-shadow:0_2px_12px_rgba(0,0,0,0.72)] md:text-[15px]">
               {hero.description}
             </p>
-            <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-[#d4a129]/35 bg-[#d4a129]/[0.13] px-4 py-2 text-xs font-bold text-[#f2c84a]">
-              <span aria-hidden="true">&#9733;</span>
-              {hero.ratingText}
-            </div>
+            {/* No star glyph — the badge carries only claims we can source. */}
+            {hero.ratingText ? (
+              <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-[#d4a129]/35 bg-[#d4a129]/[0.13] px-4 py-2 text-xs font-bold text-[#f2c84a]">
+                {hero.ratingText}
+              </div>
+            ) : null}
             <div className="mt-7 grid grid-cols-2 items-center gap-2.5 sm:flex sm:flex-wrap sm:gap-3.5">
               <a href={hero.whatsappHref} className="inline-flex h-11 items-center justify-center gap-2 rounded-[8px] bg-[#25d366] px-3 text-[13px] font-bold text-white shadow-[0_6px_20px_rgba(37,211,102,0.35)] transition hover:brightness-105 sm:h-14 sm:gap-2.5 sm:rounded-[10px] sm:px-6 sm:text-base">
                 <FaIcon iconClassName="fa-brands fa-whatsapp" className="text-lg" aria-hidden="true" />

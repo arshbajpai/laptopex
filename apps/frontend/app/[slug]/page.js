@@ -27,6 +27,7 @@ import CustomerFeed from "@/models/CustomerFeed";
 import Page from "@/models/Page";
 import { toRenderableCityPage } from "@/utils/cityPageAccess";
 import { buildCityPageStructuredDataGraph } from "@/utils/cityStructuredData";
+import { assertStaticParams, connectForStaticParams } from "@/utils/staticParamsGuard";
 import {
   BANGALORE_CANONICAL_URL,
   BANGALORE_META_DESCRIPTION,
@@ -196,9 +197,14 @@ function normalizeSlugValue(value) {
 }
 
 export async function generateStaticParams() {
-  try {
-    await connectToDatabase();
+  // Connection failures abort the build rather than silently yielding an empty
+  // list — see utils/staticParamsGuard.js for why.
+  const connected = await connectForStaticParams("[slug]");
+  if (!connected) {
+    return [];
+  }
 
+  try {
     const now = new Date();
     const [categoryRows, cityRows, pageRows, blogRows] = await Promise.all([
       Category.find({
@@ -256,9 +262,19 @@ export async function generateStaticParams() {
       slugs.forEach((slug) => addSlug(slug));
     });
 
-    return staticParams;
-  } catch {
-    return [];
+    // This route carries the city pages, categories, CMS pages and blog slugs —
+    // by far the biggest slice of the site. An empty result here is the exact
+    // failure that used to pass unnoticed.
+    return assertStaticParams("[slug]", staticParams, { minimum: 50 });
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("Build aborted")) {
+      throw error;
+    }
+    throw new Error(
+      `Build aborted while generating static params for "[slug]": ${
+        error?.message || "unknown error"
+      }`,
+    );
   }
 }
 

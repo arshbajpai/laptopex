@@ -66,13 +66,13 @@ const FAQ_SCHEMA = {
 
 export default function BangaloreFaqSection() {
   return (
-    <section id="faq" className="bg-[#f3f5f8] px-4 py-14 md:py-20">
+    <section id="faq" className="bg-[#f3f5f8] px-4 py-10 md:py-14">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(FAQ_SCHEMA) }}
       />
       <div className="mx-auto max-w-[960px]">
-        <div className="mb-8 text-center">
+        <div className="mb-6 text-center">
           <p className="mb-3.5 text-xs font-extrabold uppercase tracking-[2.2px] text-[#22b34e]">
             Got Questions?
           </p>

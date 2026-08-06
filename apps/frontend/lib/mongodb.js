@@ -13,14 +13,21 @@ if (!globalCache.__mongooseCache) {
 
 const cached = globalCache.__mongooseCache;
 
+// `next build` sets NEXT_PHASE=phase-production-build. During a build we can
+// afford to wait out a slow Atlas handshake — the alternative is a build that
+// drops hundreds of pages. At runtime we must keep failing fast instead, or a
+// database blip would leave user requests hanging for half a minute.
+const IS_BUILD_PHASE = process.env.NEXT_PHASE === "phase-production-build";
+const CONNECT_TIMEOUT_MS = IS_BUILD_PHASE ? 30000 : 8000;
+
 const CONNECTION_OPTIONS = {
   dbName: MONGODB_DB,
   autoIndex: process.env.NODE_ENV !== "production",
   bufferCommands: false,
   maxPoolSize: 10,
-  serverSelectionTimeoutMS: 8000,
-  connectTimeoutMS: 8000,
-  socketTimeoutMS: 20000,
+  serverSelectionTimeoutMS: CONNECT_TIMEOUT_MS,
+  connectTimeoutMS: CONNECT_TIMEOUT_MS,
+  socketTimeoutMS: IS_BUILD_PHASE ? 45000 : 20000,
   family: 4,
 };
 

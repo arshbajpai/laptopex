@@ -16,6 +16,14 @@ import { buildCustomerFeedAltText } from "@/utils/customerFeeds";
 
 export const dynamic = "force-dynamic";
 
+const USP_STATIC_PAGE_SLUGS = [
+  "3-year-warranty",
+  "20-day-return-policy",
+  "pay-after-delivery",
+  "all-india-service-center",
+  "why-buy-refurbished-laptop",
+];
+
 function escapeXml(value) {
   return value
     .replace(/&/g, "&amp;")
@@ -227,7 +235,7 @@ async function buildBangaloreImageSitemapEntries(siteUrl, cityPage = null) {
   addImage("/lp/second-hand-laptop-bangalore/icon-warranty-badge.webp", "3 year on-site warranty badge");
   addImage("/lp/second-hand-laptop-bangalore/icon-india-map.webp", "All over India service center coverage");
   addImage("/lp/second-hand-laptop-bangalore/iso-certified-badge.webp", "LaptopEx ISO 9001:2015 certified quality assurance badge");
-  addImage("/images/home/lowest-price-transparant.webp", "Lowest price guarantee for refurbished laptops");
+  addImage("/images/home/lowest-price-transparant.webp", "Lowest prices on refurbished laptops");
 
   return Array.from(imageMap.values());
 }
@@ -350,6 +358,19 @@ export async function GET() {
       }
       entries.push({
         loc: `${siteUrl}/${item.slug}/`,
+        updatedAt: null,
+      });
+    });
+
+    const existingLocs = new Set(entries.map((entry) => entry.loc));
+    USP_STATIC_PAGE_SLUGS.forEach((slug) => {
+      const loc = `${siteUrl}/${slug}/`;
+      if (existingLocs.has(loc)) {
+        return;
+      }
+      existingLocs.add(loc);
+      entries.push({
+        loc,
         updatedAt: null,
       });
     });

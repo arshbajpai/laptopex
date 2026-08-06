@@ -43,9 +43,12 @@ function optimizeFooterBackgroundImageUrl(url) {
 }
 
 /**
- * @param {{ settings?: any }} props
+ * @param {{ settings?: any, className?: string }} props
  */
-export default async function WebsiteFooter({ settings: preloadedSettings = null } = {}) {
+export default async function WebsiteFooter({
+  settings: preloadedSettings = null,
+  className = "mt-16",
+} = {}) {
   const payload = preloadedSettings ? null : await fetchFromApi("/api/settings/footer");
   const settings = preloadedSettings || payload?.settings || DEFAULT_FOOTER_SETTINGS;
   const footerBackgroundImage = optimizeFooterBackgroundImageUrl(
@@ -55,7 +58,7 @@ export default async function WebsiteFooter({ settings: preloadedSettings = null
 
   return (
     <footer
-      className="mt-16 w-full bg-black text-[#d1d1d1]"
+      className={`${className} w-full bg-black text-[#d1d1d1]`}
       style={{
         backgroundImage: `url('${footerBackgroundImage}')`,
         backgroundSize: "cover",

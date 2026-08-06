@@ -112,9 +112,8 @@ export default function GoogleReviewsCarouselClient({
               />
             </div>
 
-            <div className="mt-4 flex items-center gap-1 text-[24px] leading-none text-[#f4b400]">
-              <span>{"\u2605".repeat(5)}</span>
-              <span className="ml-1 text-[14px] text-[#4285f4]">&#10004;</span>
+            <div className="mt-4 flex items-center gap-1 leading-none">
+              <span className="text-[14px] text-[#4285f4]">&#10004;</span>
             </div>
 
             <p

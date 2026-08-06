@@ -72,6 +72,24 @@ function resolveLoginRedirectPath({ isSuperAdmin = false, permissions = [] } = {
   return "/";
 }
 
+function resolveAdminCookieDomain(request) {
+  const host = String(request?.headers?.get?.("host") || "")
+    .split(":")[0]
+    .trim()
+    .toLowerCase();
+
+  if (!ADMIN_COOKIE_DOMAIN || !host || host === "localhost" || host === "127.0.0.1") {
+    return undefined;
+  }
+
+  const normalizedDomain = ADMIN_COOKIE_DOMAIN.replace(/^\./, "").toLowerCase();
+  if (host === normalizedDomain || host.endsWith(`.${normalizedDomain}`)) {
+    return ADMIN_COOKIE_DOMAIN;
+  }
+
+  return undefined;
+}
+
 async function ensureAdminIpExclusion({ ipAddress, user, roleMeta }) {
   const normalizedIp = normalizeIpAddress(ipAddress);
   if (!normalizedIp) {
@@ -226,7 +244,9 @@ export async function POST(request) {
         sameSite: "lax",
         maxAge: ADMIN_SESSION_TIMEOUT_SECONDS,
         path: "/",
-        ...(ADMIN_COOKIE_DOMAIN ? { domain: ADMIN_COOKIE_DOMAIN } : {}),
+        ...(resolveAdminCookieDomain(request)
+          ? { domain: resolveAdminCookieDomain(request) }
+          : {}),
       }),
     );
 

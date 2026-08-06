@@ -1,4 +1,10 @@
-import { buildAbsoluteUrl } from "@/utils/seo";
+import { buildAbsoluteUrl, getSiteUrl } from "@/utils/seo";
+
+// buildAbsoluteUrl() normalises every path to a trailing slash, which corrupts a
+// file URL (…/hero.webp/ 404s). Asset URLs are built directly instead.
+function assetUrl(path) {
+  return `${getSiteUrl()}/${String(path).replace(/^\/+/, "")}`;
+}
 
 // JSON-LD for the NCR landing pages:
 //  - BreadcrumbList: always.
@@ -8,6 +14,9 @@ import { buildAbsoluteUrl } from "@/utils/seo";
 //
 // FAQPage is intentionally NOT emitted here — the FAQ section already emits it, and
 // duplicating it would create two FAQPage graphs on one page.
+//
+// NO aggregateRating is emitted. The previous hardcoded 4.9 / 20000 had no
+// verifiable source. Wire one in only from real, attributable review data.
 export default function DelhiNcrSchema({ content }) {
   const schema = content?.schema || {};
   const graphs = [];
@@ -28,18 +37,20 @@ export default function DelhiNcrSchema({ content }) {
 
   const lb = schema.localBusiness;
   if (lb) {
-    const pageUrl = buildAbsoluteUrl(`/lp/${content.routeSlug}/`);
-    graphs.push({
+    // `schemaPageUrl` lets a page that is not served from /lp/<slug>/ (e.g. the
+    // indexable Noida page) key its schema to the URL it actually lives at.
+    const pageUrl = buildAbsoluteUrl(content.schemaPageUrl || `/lp/${content.routeSlug}/`);
+    const store = {
       "@context": "https://schema.org",
-      "@type": "Store",
+      // ElectronicsStore is the precise subtype; falls back to Store for cities
+      // that have not declared one.
+      "@type": lb.type || "Store",
       "@id": `${pageUrl}#localbusiness`,
       name: lb.name,
       url: pageUrl,
       telephone: lb.telephone,
-      priceRange: "₹₹",
-      image: buildAbsoluteUrl(
-        "/lp/second-hand-laptop-bangalore/hero-dell-latitude-waterfall-cutout.webp",
-      ),
+      priceRange: lb.priceRange || "₹₹",
+      image: assetUrl("/lp/second-hand-laptop-bangalore/hero-dell-latitude-waterfall-cutout.webp"),
       address: {
         "@type": "PostalAddress",
         streetAddress: lb.streetAddress,
@@ -59,12 +70,18 @@ export default function DelhiNcrSchema({ content }) {
         opens: "10:00",
         closes: "19:00",
       },
-      aggregateRating: {
-        "@type": "AggregateRating",
-        ratingValue: "4.9",
-        reviewCount: "20000",
-      },
-    });
+    };
+
+    // sameAs is only emitted when a verified Google Business Profile URL exists
+    // for that exact location — never a guessed or shared link.
+    if (lb.gmbUrl) {
+      store.sameAs = [lb.gmbUrl];
+    }
+    if (Array.isArray(lb.areaServed) && lb.areaServed.length > 0) {
+      store.areaServed = lb.areaServed.map((name) => ({ "@type": "City", name }));
+    }
+
+    graphs.push(store);
   }
 
   if (graphs.length === 0) {

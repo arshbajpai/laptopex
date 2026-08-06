@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Image from "next/image";
 import ProductDataSetGridSection from "@/components/public/home/ProductDataSetGridSection";
 import FaIcon from "@/components/shared/FaIcon";
@@ -7,6 +8,7 @@ import HeroInlineLeadForm from "@/components/public/lp/HeroInlineLeadForm";
 import LpTrustStrip from "@/components/public/lp/LpTrustStrip";
 import LpStickyCtaBar from "@/components/public/lp/LpStickyCtaBar";
 import NcrDeliveryZones from "@/components/public/lp/NcrDeliveryZones";
+import OtherLocationsBanner from "@/components/public/lp/OtherLocationsBanner";
 import DelhiNcrSchema from "@/components/public/lp/DelhiNcrSchema";
 import { resolveCityTemplateRuntimeData } from "@/components/public/city/templateRuntime";
 
@@ -51,10 +53,13 @@ function Hero({ content }) {
             ))}
           </ul>
 
-          <p className="mt-5 inline-flex items-center gap-2 rounded-full border border-[#f2c84a]/30 bg-[#f2c84a]/[0.12] px-3.5 py-1.5 text-xs font-bold text-[#f2c84a]">
-            <span aria-hidden="true">★</span>
-            {hero.ratingText}
-          </p>
+          {/* Rendered only for a city with a verifiable Google Business Profile
+              rating behind it. No star glyph — the number carries itself. */}
+          {hero.ratingText ? (
+            <p className="mt-5 inline-flex items-center gap-2 rounded-full border border-[#f2c84a]/30 bg-[#f2c84a]/[0.12] px-3.5 py-1.5 text-xs font-bold text-[#f2c84a]">
+              {hero.ratingText}
+            </p>
+          ) : null}
 
           <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
             <a
@@ -111,7 +116,9 @@ function UspCards({ content }) {
               href={card.href}
               className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#ff8a00]/50 hover:shadow-md"
             >
-              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#ff8a00]/10 text-[#ff8a00]">
+              {/* Centred icon over left-aligned copy — same treatment the
+                  buyer's-checklist cards already use. */}
+              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#ff8a00]/10 text-[#ff8a00]">
                 <FaIcon iconClassName={`fa-solid ${card.icon}`} className="text-xl" aria-hidden="true" />
               </span>
               <h3 className="mt-4 text-base font-extrabold text-slate-900">{card.title}</h3>
@@ -127,6 +134,248 @@ function UspCards({ content }) {
             </a>
           ))}
         </div>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------- S4 · WORKSHOP STORY --------------------------- */
+// Optional (`content.workshop`). The one section on the page no competitor can
+// write: the office as a physical bench, not a mailing address.
+function WorkshopStory({ content }) {
+  const workshop = content.workshop;
+  if (!workshop) {
+    return null;
+  }
+  // Text-only for now: the photo grid is removed until real Sector 3 photographs
+  // exist. The section is sized to the prose column so it reads as a deliberate
+  // text block rather than a layout with a hole in it.
+  return (
+    <section className="bg-white px-4 py-12 md:py-16">
+      <div className="mx-auto max-w-[900px]">
+        <div className="mb-7 text-center">
+          <p className="mb-3.5 text-xs font-extrabold uppercase tracking-[2.2px] text-[#22b34e]">
+            {workshop.eyebrow}
+          </p>
+          <h2 className="text-2xl font-bold text-slate-900 md:text-[30px]">{workshop.heading}</h2>
+          <HeadingUnderline />
+        </div>
+        <div className="space-y-4">
+          {workshop.paragraphs.map((para, index) => (
+            <p key={index} className="text-[15px] leading-[1.78] text-[#2f3744] md:text-base">
+              {para}
+            </p>
+          ))}
+        </div>
+
+        {/* TODO(noida-workshop-photos): restore the 3-up photo grid once real
+            photographs of the Sector 3 bench, a technician at work and the graded
+            stock area exist. Captions and alt text are already authored in
+            `workshop.photos` (config/noida-page-content.js) — this block reads
+            straight from them. Never substitute stock imagery: the whole point of
+            the section is that the place is real and ours.
+
+        {workshop.photos?.length > 0 ? (
+          <div className="mt-9 grid gap-4 sm:grid-cols-3">
+            {workshop.photos.map((photo) => (
+              <figure key={photo.caption} className="overflow-hidden rounded-2xl border border-slate-200">
+                <div className="relative aspect-[4/3] bg-slate-100">
+                  <Image
+                    src={photo.src}
+                    alt={photo.alt}
+                    fill
+                    sizes="(max-width: 640px) 100vw, 33vw"
+                    loading="lazy"
+                    className="object-cover"
+                  />
+                </div>
+                <figcaption className="bg-white px-4 py-3 text-[13.5px] font-semibold text-slate-600">
+                  {photo.caption}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        ) : null}
+        */}
+      </div>
+    </section>
+  );
+}
+
+/* --------------------------- S4b · PRICE BANDS --------------------------- */
+// Optional (`content.priceBands`). The most extractable block on the page — an AI
+// Overview already exists for this query and cites marketplaces that publish
+// numbers. Rendered as a real <table> so it stays parseable.
+function PriceBands({ content }) {
+  const price = content.priceBands;
+  if (!price) {
+    return null;
+  }
+  return (
+    <section className="bg-slate-50 px-4 py-12 md:py-16">
+      <div className="mx-auto max-w-[1000px]">
+        <div className="mb-7 text-center">
+          <p className="mb-3.5 text-xs font-extrabold uppercase tracking-[2.2px] text-[#22b34e]">
+            {price.eyebrow}
+          </p>
+          <h2 className="text-2xl font-bold text-slate-900 md:text-[30px]">{price.heading}</h2>
+          <HeadingUnderline />
+          <p className="mx-auto mt-4 max-w-[760px] text-[15px] leading-[1.7] text-slate-600">
+            {price.intro}
+          </p>
+        </div>
+
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+          <table className="w-full min-w-[620px] border-collapse text-left">
+            <thead>
+              <tr className="bg-slate-50">
+                {price.columns.map((column) => (
+                  <th
+                    key={column}
+                    scope="col"
+                    className="border-b border-slate-200 px-5 py-3.5 text-[13px] font-extrabold uppercase tracking-wide text-slate-500"
+                  >
+                    {column}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {price.rows.map((row) => (
+                <tr key={row.useCase} className="border-b border-slate-100 last:border-b-0">
+                  <th
+                    scope="row"
+                    className="px-5 py-4 text-[14.5px] font-semibold leading-[1.55] text-slate-700"
+                  >
+                    {row.useCase}
+                  </th>
+                  <td className="px-5 py-4 text-[14.5px] leading-[1.55] text-slate-600">
+                    {row.config}
+                  </td>
+                  <td className="whitespace-nowrap px-5 py-4 text-[15px] font-extrabold text-slate-900">
+                    {row.price}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="mx-auto mt-6 max-w-[820px] space-y-3">
+          {price.notes.map((note, index) => (
+            <p key={index} className="text-[15px] leading-[1.7] text-slate-600">
+              {note}
+            </p>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* -------------------------- S4c · SPEC GUIDANCE -------------------------- */
+// Optional (`content.configGuide`). Advises against the upsell on purpose.
+function ConfigGuide({ content }) {
+  const guide = content.configGuide;
+  if (!guide) {
+    return null;
+  }
+  return (
+    <section className="bg-white px-4 py-12 md:py-16">
+      <div className="mx-auto max-w-[1000px]">
+        <div className="mb-7 text-center">
+          <p className="mb-3.5 text-xs font-extrabold uppercase tracking-[2.2px] text-[#22b34e]">
+            {guide.eyebrow}
+          </p>
+          <h2 className="text-2xl font-bold text-slate-900 md:text-[30px]">{guide.heading}</h2>
+          <HeadingUnderline />
+          <p className="mx-auto mt-4 max-w-[720px] text-[15px] leading-[1.7] text-slate-600">
+            {guide.intro}
+          </p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {guide.blocks.map((block) => (
+            <article key={block.title} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-6">
+              <h3 className="text-[16.5px] font-extrabold leading-snug text-slate-900">
+                {block.title}
+              </h3>
+              <p className="mt-3 text-[15px] leading-[1.7] text-slate-600">{block.text}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* --------------------------- S9b · IS IT SAFE ---------------------------- */
+// Optional (`content.safety`). A structured comparative source for the "is it
+// safe to buy used" question. The honest closing line is what makes it quotable.
+function SafetyComparison({ content }) {
+  const safety = content.safety;
+  if (!safety) {
+    return null;
+  }
+  return (
+    <section className="bg-white px-4 py-12 md:py-16">
+      <div className="mx-auto max-w-[1040px]">
+        <div className="mb-7 text-center">
+          <p className="mb-3.5 text-xs font-extrabold uppercase tracking-[2.2px] text-[#22b34e]">
+            {safety.eyebrow}
+          </p>
+          <h2 className="text-2xl font-bold text-slate-900 md:text-[30px]">{safety.heading}</h2>
+          <HeadingUnderline />
+        </div>
+        <div className="mx-auto max-w-[820px] space-y-4">
+          {safety.intro.map((para, index) => (
+            <p key={index} className="text-[15px] leading-[1.78] text-[#2f3744] md:text-base">
+              {para}
+            </p>
+          ))}
+        </div>
+
+        <div className="mt-8 overflow-x-auto rounded-2xl border border-slate-200">
+          <table className="w-full min-w-[680px] border-collapse text-left">
+            <thead>
+              <tr className="bg-slate-50">
+                {safety.columns.map((column, index) => (
+                  <th
+                    key={column || `col-${index}`}
+                    scope="col"
+                    className={`border-b border-slate-200 px-5 py-3.5 text-[13px] font-extrabold uppercase tracking-wide ${
+                      index === 1 ? "text-[#12843a]" : "text-slate-500"
+                    }`}
+                  >
+                    {column}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {safety.rows.map((row) => (
+                <tr key={row.label} className="border-b border-slate-100 last:border-b-0">
+                  <th
+                    scope="row"
+                    className="px-5 py-4 text-[14.5px] font-semibold leading-[1.5] text-slate-700"
+                  >
+                    {row.label}
+                  </th>
+                  <td className="bg-[#eefaf2]/60 px-5 py-4 text-[14.5px] font-extrabold leading-[1.5] text-[#12843a]">
+                    {row.us}
+                  </td>
+                  <td className="px-5 py-4 text-[14.5px] leading-[1.5] text-slate-600">
+                    {row.classified}
+                  </td>
+                  <td className="px-5 py-4 text-[14.5px] leading-[1.5] text-slate-600">{row.shop}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <p className="mx-auto mt-6 max-w-[820px] text-[15px] leading-[1.7] text-slate-600">
+          {safety.closing}
+        </p>
       </div>
     </section>
   );
@@ -274,62 +523,66 @@ function AreaChips({ areas }) {
 // dual-store pages (Delhi, Faridabad) link out to Maps instead.
 function StoreCard({ store, withMap }) {
   return (
-    <article className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <div className="p-6">
-        <h3 className="text-lg font-extrabold text-slate-900">{store.name}</h3>
-        <div className="mt-4 grid gap-3 text-[15px] leading-[1.5] text-slate-600">
-          <div className="grid grid-cols-[22px_1fr] items-start gap-3">
-            <FaIcon iconClassName="fa-solid fa-location-dot" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
-            <span>
-              {store.addressLines.map((line) => (
-                <span key={line} className="block">
-                  {line}
-                </span>
-              ))}
-            </span>
+    <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      {/* Address and map sit side by side at 50/50 from md up, and stack on mobile
+          where two half-width columns would leave both unreadable. */}
+      <div className={withMap ? "grid md:grid-cols-2" : ""}>
+        <div className="flex flex-col justify-center p-6">
+          <h3 className="text-lg font-extrabold text-slate-900">{store.name}</h3>
+          <div className="mt-4 grid gap-3 text-[15px] leading-[1.5] text-slate-600">
+            <div className="grid grid-cols-[22px_1fr] items-start gap-3">
+              <FaIcon iconClassName="fa-solid fa-location-dot" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
+              <span>
+                {store.addressLines.map((line) => (
+                  <span key={line} className="block">
+                    {line}
+                  </span>
+                ))}
+              </span>
+            </div>
+            <div className="grid grid-cols-[22px_1fr] items-start gap-3">
+              <FaIcon iconClassName="fa-solid fa-phone" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
+              <a href={store.phoneHref}>{store.phone}</a>
+            </div>
+            <div className="grid grid-cols-[22px_1fr] items-start gap-3">
+              <FaIcon iconClassName="fa-solid fa-clock" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
+              <span>{store.hours}</span>
+            </div>
           </div>
-          <div className="grid grid-cols-[22px_1fr] items-start gap-3">
-            <FaIcon iconClassName="fa-solid fa-phone" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
-            <a href={store.phoneHref}>{store.phone}</a>
-          </div>
-          <div className="grid grid-cols-[22px_1fr] items-start gap-3">
-            <FaIcon iconClassName="fa-solid fa-clock" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
-            <span>{store.hours}</span>
+          <div className="mt-5 flex flex-wrap gap-2.5">
+            <a
+              href={store.directionsHref}
+              data-laptopex-whatsapp-link="1"
+              target="_blank"
+              rel="noopener"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#2dbb4f] px-4 text-[14px] font-bold text-white transition hover:bg-[#229b40]"
+            >
+              <FaIcon iconClassName="fa-brands fa-whatsapp" aria-hidden="true" />
+              Directions
+            </a>
+            <a
+              href={store.mapHref}
+              target="_blank"
+              rel="noopener"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 text-[14px] font-bold text-[#2563eb] transition hover:bg-slate-50"
+            >
+              Open in Maps
+              <FaIcon iconClassName="fa-solid fa-arrow-up-right-from-square" className="text-[11px]" aria-hidden="true" />
+            </a>
           </div>
         </div>
-        <div className="mt-5 flex flex-wrap gap-2.5">
-          <a
-            href={store.directionsHref}
-            data-laptopex-whatsapp-link="1"
-            target="_blank"
-            rel="noopener"
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#2dbb4f] px-4 text-[14px] font-bold text-white transition hover:bg-[#229b40]"
-          >
-            <FaIcon iconClassName="fa-brands fa-whatsapp" aria-hidden="true" />
-            Directions
-          </a>
-          <a
-            href={store.mapHref}
-            target="_blank"
-            rel="noopener"
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 text-[14px] font-bold text-[#2563eb] transition hover:bg-slate-50"
-          >
-            Open in Maps
-            <FaIcon iconClassName="fa-solid fa-arrow-up-right-from-square" className="text-[11px]" aria-hidden="true" />
-          </a>
-        </div>
+        {withMap ? (
+          <div className="relative min-h-[300px] border-t border-slate-200 bg-[#eef5ff] md:min-h-[360px] md:border-l md:border-t-0">
+            <iframe
+              title={`${store.name} map`}
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              src={store.mapEmbedUrl}
+              className="absolute inset-0 h-full w-full border-0"
+            />
+          </div>
+        ) : null}
       </div>
-      {withMap ? (
-        <div className="relative h-[260px] border-t border-slate-200 bg-[#eef5ff]">
-          <iframe
-            title={`${store.name} map`}
-            loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
-            src={store.mapEmbedUrl}
-            className="h-full w-full border-0"
-          />
-        </div>
-      ) : null}
     </article>
   );
 }
@@ -531,21 +784,29 @@ function Brands({ content }) {
 /* ------------------------------- S12 · FAQ ------------------------------- */
 function Faq({ content }) {
   const faqs = content.faqs;
-  const faqSchema = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: faqs.map((item) => ({
-      "@type": "Question",
-      name: item.question,
-      acceptedAnswer: { "@type": "Answer", text: item.answer },
-    })),
-  };
+  // Emitted only when this template owns the page's JSON-LD. On the CMS city
+  // route the @graph from utils/cityStructuredData already carries a FAQPage
+  // built from the same FAQ rows, and two FAQPage nodes on one URL is a bug.
+  const faqSchema =
+    content.emitSchema === false
+      ? null
+      : {
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          mainEntity: faqs.map((item) => ({
+            "@type": "Question",
+            name: item.question,
+            acceptedAnswer: { "@type": "Answer", text: item.answer },
+          })),
+        };
   return (
     <section id="faq" className="bg-[#f3f5f8] px-4 py-12 md:py-16">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
-      />
+      {faqSchema ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+        />
+      ) : null}
       <div className="mx-auto max-w-[960px]">
         <div className="mb-8 text-center">
           <p className="mb-3.5 text-xs font-extrabold uppercase tracking-[2.2px] text-[#22b34e]">
@@ -594,6 +855,32 @@ function ClosingCta({ content }) {
 }
 
 /* ------------------------------ TEMPLATE --------------------------------- */
+// Section order for the paid-traffic /lp/ city pages. A page can override it with
+// `content.sectionOrder`; keys absent from the list are simply not rendered. Kept
+// config-driven so re-sequencing one page never silently re-sequences the others —
+// these are live Google Ads landing pages and section order moves conversion.
+// Hero is always first and sits outside the list.
+const DEFAULT_SECTION_ORDER = [
+  "trustStrip",
+  "usp",
+  "otherLocations",
+  "workshop",
+  "trendingGrid",
+  "priceBands",
+  "configGuide",
+  "howItWorks",
+  "premiumGrid",
+  "midCta",
+  "delivery",
+  "happyCustomers",
+  "checklist",
+  "safety",
+  "localContext",
+  "brands",
+  "faq",
+  "closingCta",
+];
+
 export default async function NcrCityLandingTemplate({ content }) {
   const { trendingSlug } = await resolveCityTemplateRuntimeData({
     datasets: {
@@ -604,45 +891,59 @@ export default async function NcrCityLandingTemplate({ content }) {
   });
   const premiumSlug = content.premium.slug;
 
+  const sections = {
+    trustStrip: <LpTrustStrip items={content.trustStrip} />,
+    usp: <UspCards content={content} />,
+    otherLocations:
+      content.showOtherLocations === false ? null : (
+        <OtherLocationsBanner currentCity={content.cityKey} />
+      ),
+    workshop: <WorkshopStory content={content} />,
+    trendingGrid: (
+      <ProductDataSetGridSection
+        dataSetSlug={trendingSlug}
+        title={content.trending.title}
+        description={content.trending.description}
+        limit={content.trending.limit}
+      />
+    ),
+    priceBands: <PriceBands content={content} />,
+    configGuide: <ConfigGuide content={content} />,
+    howItWorks: <HowItWorks content={content} />,
+    premiumGrid: (
+      <div className="pb-2">
+        <ProductDataSetGridSection
+          dataSetSlug={premiumSlug}
+          title={content.premium.title}
+          description={content.premium.description}
+          limit={content.premium.limit}
+        />
+      </div>
+    ),
+    midCta: <MidCta content={content} />,
+    delivery: <DeliverySection content={content} />,
+    happyCustomers: (
+      <BangaloreHappyCustomersSection priorityCity={content.happyCustomersPriorityCity} />
+    ),
+    checklist: <Checklist content={content} />,
+    safety: <SafetyComparison content={content} />,
+    localContext: <LocalContext content={content} />,
+    brands: <Brands content={content} />,
+    faq: <Faq content={content} />,
+    closingCta: <ClosingCta content={content} />,
+  };
+
+  const order = content.sectionOrder?.length ? content.sectionOrder : DEFAULT_SECTION_ORDER;
+
   return (
     <>
-      <DelhiNcrSchema content={content} />
+      {content.emitSchema === false ? null : <DelhiNcrSchema content={content} />}
 
       <main className="bg-white pb-16 md:pb-0">
         <Hero content={content} />
-
-        <LpTrustStrip items={content.trustStrip} />
-
-        <UspCards content={content} />
-
-        <div className="pt-4 md:pt-8">
-          <ProductDataSetGridSection
-            dataSetSlug={trendingSlug}
-            title={content.trending.title}
-            description={content.trending.description}
-            limit={content.trending.limit}
-          />
-        </div>
-
-        <HowItWorks content={content} />
-
-        <div className="pb-2">
-          <ProductDataSetGridSection
-            dataSetSlug={premiumSlug}
-            title={content.premium.title}
-            description={content.premium.description}
-            limit={content.premium.limit}
-          />
-        </div>
-
-        <MidCta content={content} />
-        <DeliverySection content={content} />
-        <BangaloreHappyCustomersSection priorityCity={content.happyCustomersPriorityCity} />
-        <Checklist content={content} />
-        <LocalContext content={content} />
-        <Brands content={content} />
-        <Faq content={content} />
-        <ClosingCta content={content} />
+        {order.map((key) => (
+          <Fragment key={key}>{sections[key] ?? null}</Fragment>
+        ))}
       </main>
 
       <LpStickyCtaBar

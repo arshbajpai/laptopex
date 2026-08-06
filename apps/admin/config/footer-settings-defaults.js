@@ -12,7 +12,8 @@ export const DEFAULT_FOOTER_SETTINGS = {
     },
     {
       title: "Bangalore Office",
-      address: "1st Floor, L63, 15th Cross, HSR Layout 6th Sector, Bengaluru 560102",
+      address:
+        "Basement, First Office, 78, 14th Main Rd, sector 6, HSR layout, Bengaluru, Karnataka, 560102",
       mapLink: "https://share.google/G9dr9ibcU6SlZzMRw",
     },
     {

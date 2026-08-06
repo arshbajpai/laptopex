@@ -87,6 +87,7 @@ export async function POST(request) {
       rfid: trackingContext.rfid || rfid,
       pageUrl: trackingContext.pageUrl || pageUrl,
       timestamp,
+      location: trackingContext.location,
     });
 
     try {

@@ -177,12 +177,13 @@ function detectOs(userAgent) {
 
 function normalizeLocationPayload(raw = {}, requestCookies = null) {
   const cookieCity = normalizeText(requestCookies?.get?.("city")?.value);
+  const cookieState = normalizeText(requestCookies?.get?.("state")?.value);
   const cookiePincode = normalizePincode(requestCookies?.get?.("pincode")?.value);
   const cookieSource = normalizeText(requestCookies?.get?.("location_source")?.value).toLowerCase();
 
   return {
     city: normalizeText(raw?.city || cookieCity),
-    state: normalizeText(raw?.state),
+    state: normalizeText(raw?.state || raw?.region || cookieState),
     country: normalizeText(raw?.country),
     pincode: normalizePincode(raw?.pincode || cookiePincode),
     locationSource: normalizeText(raw?.locationSource || raw?.location_source || cookieSource),

@@ -10,6 +10,21 @@ const participantSchema = new mongoose.Schema(
   { _id: false, strict: true },
 );
 
+const regionDistributionSchema = new mongoose.Schema(
+  {
+    key: {
+      type: String,
+      enum: ["north", "south", "west", "east", "default"],
+      required: true,
+    },
+    label: { type: String, trim: true, default: "" },
+    participants: { type: [participantSchema], default: [] },
+    queue: { type: [String], default: [] },
+    pointer: { type: Number, default: 0, min: 0 },
+  },
+  { _id: false, strict: true },
+);
+
 const whatsAppDistributionConfigSchema = new mongoose.Schema(
   {
     method: {
@@ -23,6 +38,7 @@ const whatsAppDistributionConfigSchema = new mongoose.Schema(
     participants: { type: [participantSchema], default: [] },
     queue: { type: [String], default: [] },
     pointer: { type: Number, default: 0, min: 0 },
+    regions: { type: [regionDistributionSchema], default: [] },
     updatedByUserId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   },
   {

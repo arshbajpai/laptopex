@@ -43,7 +43,7 @@ export default function PriceGuaranteeSection() {
           <div className="min-w-[220px] p-[10px] text-center">
             <Image
               src="/images/home/lowest-price-transparant.webp"
-              alt="Lowest price guarantee"
+              alt="Lowest prices on refurbished laptops"
               width={300}
               height={300}
               sizes="(max-width: 768px) 200px, 300px"

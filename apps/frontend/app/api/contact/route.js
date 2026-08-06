@@ -322,6 +322,7 @@ export async function POST(request) {
         pageUrl: trackingContext.pageUrl || pageUrl,
         timestamp: clientTimestamp,
         source,
+        location: trackingContext.location,
         metadata: {
           leadType,
           lookingFor,

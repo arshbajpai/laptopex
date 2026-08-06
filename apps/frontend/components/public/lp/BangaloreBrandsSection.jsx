@@ -30,9 +30,9 @@ const BRANDS = [
 
 export default function BangaloreBrandsSection() {
   return (
-    <section id="refurbished-laptop-brands" className="bg-white px-4 py-14 md:py-18">
+    <section id="refurbished-laptop-brands" className="bg-white px-4 py-10 md:py-14">
       <div className="mx-auto max-w-[1180px]">
-        <div className="mb-8 text-center">
+        <div className="mb-6 text-center">
           <p className="mb-3.5 text-xs font-extrabold uppercase tracking-[2.2px] text-[#22b34e]">
             By Brand
           </p>

@@ -8,7 +8,7 @@ export const BANGALORE_META_DESCRIPTION =
   "Buy certified refurbished laptops in Bangalore with a 3-year warranty, 20-day return & pay-after-delivery. HSR Layout store, doorstep delivery available.";
 
 export const BANGALORE_PRIMARY_OG_IMAGE =
-  "https://www.laptopex.com/lp/second-hand-laptop-bangalore/hero-laptop-1.webp";
+  "https://www.laptopex.com/lp/second-hand-laptop-bangalore/hero-dell-latitude-waterfall-cutout.webp";
 
 export const BANGALORE_OG_IMAGES = [
   BANGALORE_PRIMARY_OG_IMAGE,
@@ -17,28 +17,20 @@ export const BANGALORE_OG_IMAGES = [
 
 export const BANGALORE_HERO_IMAGES = [
   {
-    url: "https://www.laptopex.com/lp/second-hand-laptop-bangalore/hero-laptop-1.webp",
-    title: "Refurbished second hand laptop available in Bangalore",
+    url: "https://www.laptopex.com/lp/second-hand-laptop-bangalore/hero-dell-latitude-waterfall-cutout.webp",
+    title: "Dell Latitude refurbished laptop with warranty in Bangalore",
   },
   {
-    url: "https://www.laptopex.com/lp/second-hand-laptop-bangalore/hero-laptop-2.webp",
-    title: "Refurbished business laptop with 3 year warranty",
+    url: "https://www.laptopex.com/lp/second-hand-laptop-bangalore/hero-dell-latitude-river-cutout.webp",
+    title: "Dell refurbished laptop with 3 year warranty",
   },
   {
-    url: "https://www.laptopex.com/lp/second-hand-laptop-bangalore/hero-laptop-3.webp",
-    title: "Second hand laptop tested and certified by LaptopEx",
+    url: "https://www.laptopex.com/lp/second-hand-laptop-bangalore/hero-lenovo-thinkpad-windows-cutout.webp",
+    title: "Lenovo ThinkPad refurbished laptop for Bangalore professionals",
   },
   {
-    url: "https://www.laptopex.com/lp/second-hand-laptop-bangalore/hero-laptop-4.webp",
-    title: "Refurbished laptop deal for Bangalore customers",
-  },
-  {
-    url: "https://www.laptopex.com/lp/second-hand-laptop-bangalore/hero-laptop-5.webp",
-    title: "Second hand laptop with on-site warranty support",
-  },
-  {
-    url: "https://www.laptopex.com/lp/second-hand-laptop-bangalore/hero-laptop-6.webp",
-    title: "Refurbished laptop ready for delivery in Bangalore",
+    url: "https://www.laptopex.com/lp/second-hand-laptop-bangalore/hero-dell-business-laptop-city-cutout.webp",
+    title: "Dell business refurbished laptop with LaptopEx warranty",
   },
   {
     url: "https://www.laptopex.com/lp/second-hand-laptop-bangalore/hero-bangalore-skyline.webp",

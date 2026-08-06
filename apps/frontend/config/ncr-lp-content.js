@@ -23,6 +23,8 @@
  *     coordinates feed the LocalBusiness schema).
  */
 
+import { gbpRatingLine } from "@/config/gbp-listings";
+
 const BASE_PHONE_DISPLAY = "+91 73031 34098";
 const BASE_PHONE_TEL = "tel:+917303134098";
 const BASE_WHATSAPP = "917303134098";
@@ -53,10 +55,6 @@ const HERO_SLIDES = [
     alt: "Refurbished Lenovo ThinkPad laptop with warranty",
   },
   {
-    src: "/lp/second-hand-laptop-bangalore/hero-hp-elitebook-windows-cutout.webp",
-    alt: "Refurbished HP EliteBook laptop with warranty",
-  },
-  {
     src: "/lp/second-hand-laptop-bangalore/hero-dell-business-laptop-city-cutout.webp",
     alt: "Refurbished Dell business laptop with LaptopEx warranty",
   },
@@ -68,9 +66,13 @@ const HERO_BADGES = [
   "Pay After You Check It",
 ];
 
-const HERO_RATING = "4.9 Google Rating · 20,000+ Happy Customers";
+// Hero rating line. Emitted ONLY for a city whose Google Business Profile rating
+// we can point at — `heroRatingText` on that city's CITY_DATA entry. Every other
+// city renders no rating badge at all. The previous shared "4.9 Google Rating ·
+// 20,000+ Happy Customers" line was not backed by any verifiable profile and has
+// been removed rather than restated.
 
-const TRUST_STRIP = [
+export const TRUST_STRIP = [
   { icon: "fa-certificate", label: "ISO 9001:2015 Certified" },
   { icon: "fa-screwdriver-wrench", label: "90+ Service Centers" },
   { icon: "fa-users", label: "20,000+ Customers" },
@@ -114,19 +116,28 @@ const STORE_LOCATIONS = {
     hours: OFFICE_HOURS,
     mapOverlayTitle: "LaptopEx — Head Office, Sector 3, Noida",
     mapOverlayAddress: "D-29, Sector 3, Noida 201301",
-    mapEmbedUrl: "https://www.google.com/maps?q=D-29%20Sector%203%20Noida&output=embed",
-    mapHref: "https://www.google.com/maps/search/D-29+Sector+3+Noida",
+    // Query the business by NAME plus address, not the address alone — "D-29
+    // Sector 3 Noida" only dropped a generic address pin and never surfaced the
+    // LaptopEx listing. z=16 keeps it framed on the office rather than the city.
+    mapEmbedUrl:
+      "https://www.google.com/maps?q=LaptopEx%2C%20D-29%2C%20Sector%203%2C%20Noida%2C%20Uttar%20Pradesh%20201301&z=16&hl=en&output=embed",
+    mapHref: "https://www.google.com/maps/search/LaptopEx+D-29+Sector+3+Noida",
     directionsHref: waHref(
       BASE_WHATSAPP,
       "Hi LaptopEx, please share directions to your Noida (Sector 3) head office.",
     ),
-    // Approximate — VERIFY before publishing LocalBusiness schema.
     schema: {
+      type: "ElectronicsStore",
       addressLocality: "Noida",
       addressRegion: "Uttar Pradesh",
       postalCode: "201301",
-      latitude: 28.5865,
-      longitude: 77.317,
+      latitude: 28.5813025,
+      longitude: 77.3173432,
+      priceRange: "₹19,000 - ₹46,000",
+      // Verified Google Business Profile for THIS location (4.6 / 440 reviews),
+      // as supplied by the business. Knowledge Graph feature id: /g/11ft5r6kzl.
+      gmbUrl: "https://share.google/NbidWlY7pnfStyTA0",
+      areaServed: ["Noida", "Greater Noida"],
     },
   },
 };
@@ -324,51 +335,72 @@ const GURGAON_SAME_DAY = [
   "Golf Course Road", "Sector 21", "Sohna Road", "Manesar",
 ].map((name) => ({ name })); // TODO: add `distance` once Same-Day km are provided
 
+// Noida runs three tiers, not two — Greater Noida is genuinely next-day and was
+// previously (wrongly) lumped into Same-Day. Sector list per the ops-confirmed
+// brief; real driving-distance km are carried over only where they were actually
+// measured, and never invented for the rest.
 const NOIDA_SIX_HOUR = [
+  { name: "Sector 4", distance: "1.0 km" },
   { name: "Sector 15", distance: "1.0 km" },
   { name: "Sector 16", distance: "1.0 km" },
-  { name: "Sector 4", distance: "1.0 km" },
   { name: "Sector 18", distance: "2.2 km" },
   { name: "Sector 27", distance: "2.2 km" },
   { name: "Film City", distance: "2.4 km" },
-  { name: "Botanical Garden", distance: "2.9 km" },
   { name: "Sector 12", distance: "3.4 km" },
-  { name: "Sector 37", distance: "4.4 km" },
   { name: "Sector 22", distance: "4.8 km" },
-  { name: "Sector 44", distance: "5.1 km" },
-  { name: "Sector 34", distance: "6.0 km" },
+  { name: "Sector 2" },
+  { name: "Sector 58" },
+  { name: "Sector 62" },
+  { name: "Sector 63" },
 ];
 const NOIDA_SAME_DAY = [
-  "Sector 41", "Sector 51", "Sector 125", "Sector 50", "Sector 62",
-  "Sector 71", "Sector 63", "Sector 76", "Sector 100", "Sector 78",
-  "Sector 93", "Sector 110", "Noida Extension", "Sector 137", "Greater Noida",
+  "Sector 41", "Sector 50", "Sector 51", "Sector 71", "Sector 82",
+  "Sector 125", "Sector 137", "Sector 168", "Gaur City", "Noida Extension",
 ].map((name) => ({ name })); // TODO: add `distance` once Same-Day km are provided
+const NOIDA_NEXT_DAY = [
+  "All Greater Noida sectors", "Knowledge Park", "Alpha", "Beta", "Gamma",
+  "Institutional belt",
+].map((name) => ({ name }));
 
 function buildDeliveryZones(city, delivery) {
   if (!delivery) {
     return null;
   }
+  const tiers = [
+    {
+      id: "six-hour",
+      label: "6-Hour",
+      heading: "6-Hour Delivery",
+      badgeClassName: "bg-[#22b34e] text-white",
+      pillClassName: "border-[#bbdec9] bg-[#eefaf2] text-[#12843a]",
+      areas: delivery.sixHour,
+      visibleCount: 6,
+    },
+    {
+      id: "same-day",
+      label: "Same Day",
+      heading: "Same-Day Delivery",
+      badgeClassName: "bg-[#f7a400] text-[#111827]",
+      pillClassName: "border-[#f0d38a] bg-[#fff8e7] text-[#8a5a00]",
+      areas: delivery.sameDay,
+      visibleCount: 6,
+    },
+  ];
+
+  if (delivery.nextDay?.length) {
+    tiers.push({
+      id: "next-day",
+      label: "Next Day",
+      heading: "Next-Day Delivery",
+      badgeClassName: "bg-[#2b88c8] text-white",
+      pillClassName: "border-[#bcd8ec] bg-[#eff7fd] text-[#1d5f8c]",
+      areas: delivery.nextDay,
+      visibleCount: 6,
+    });
+  }
+
   return {
-    tiers: [
-      {
-        id: "six-hour",
-        label: "6-Hour",
-        heading: "6-Hour Delivery",
-        badgeClassName: "bg-[#22b34e] text-white",
-        pillClassName: "border-[#bbdec9] bg-[#eefaf2] text-[#12843a]",
-        areas: delivery.sixHour,
-        visibleCount: 6,
-      },
-      {
-        id: "same-day",
-        label: "Same Day",
-        heading: "Same Day Delivery",
-        badgeClassName: "bg-[#f7a400] text-[#111827]",
-        pillClassName: "border-[#f0d38a] bg-[#fff8e7] text-[#8a5a00]",
-        areas: delivery.sameDay,
-        visibleCount: 6,
-      },
-    ],
+    tiers,
     // Reassuring, inviting — never "we don't serve there".
     restMessage: `Don't see your area listed? We deliver across all of ${city} and beyond — message us your location on WhatsApp and we'll confirm the exact delivery time for you.`,
     restCtaLabel: "Confirm My Delivery Time",
@@ -415,7 +447,10 @@ const CITY_DATA = {
     cityName: "Noida",
     cityNameAlt: ["Greater Noida"],
     routeSlug: "second-hand-laptop-noida",
-    canonicalPath: "/lp/second-hand-laptop-noida", // no confirmed generic page → self-reference
+    // Self-referencing on purpose. The indexable Noida page now exists at
+    // /second-hand-laptop-in-noida/, but this route is noindex for paid traffic and
+    // pointing a noindex page's canonical at an indexable one is a mixed signal.
+    canonicalPath: "/lp/second-hand-laptop-noida",
     metaTitle: "Refurbished & Second Hand Laptops in Noida | 3-Year Warranty – LaptopEx",
     metaDescription:
       "Second hand & refurbished laptops in Noida with 3-year on-site warranty, 20-day return, and pay-after-delivery. Visit our Sector 3 store or get free doorstep demo.",
@@ -433,7 +468,11 @@ const CITY_DATA = {
     ],
     happyCustomersPriorityCity: "Noida",
     ownStore: "noida",
-    delivery: { sixHour: NOIDA_SIX_HOUR, sameDay: NOIDA_SAME_DAY },
+    // The only NCR city with a verified Google Business Profile behind it. The
+    // figures live in config/gbp-listings.js so Noida and Bangalore read from one
+    // mechanism and a stale rating surfaces at build time instead of rotting here.
+    heroRatingText: gbpRatingLine("noida"),
+    delivery: { sixHour: NOIDA_SIX_HOUR, sameDay: NOIDA_SAME_DAY, nextDay: NOIDA_NEXT_DAY },
   },
 
   delhi: {
@@ -652,7 +691,7 @@ const CITY_FAQS = {
     {
       question: "Do you deliver across Noida?",
       answer:
-        "Yes — we cover Sector 62, 63, 18, 15, 16, Film City, Noida Extension, Greater Noida, Sector 125 and 137. Message us on WhatsApp with your area to confirm delivery timing.",
+        "Yes, across all of Noida and Greater Noida. Sectors within about ten kilometres of our Sector 3 head office — 2, 4, 12, 15, 16, 18, 22, 27, 58, 62, 63 and Film City — usually get a six-hour delivery. The rest of Noida, including the Expressway sectors, Gaur City and Noida Extension, is same-day. Greater Noida is next-day across all sectors. Message us your area on WhatsApp and we'll confirm the exact timing before you order.",
     },
     {
       question: "Can I check the laptop before paying?",
@@ -910,6 +949,11 @@ export function resolveNcrCityContent(cityKey) {
     cityNameAlt: data.cityNameAlt || [],
     routeSlug: data.routeSlug,
     canonicalPath: data.canonicalPath,
+    // URL the JSON-LD keys itself to. Overridden by pages served outside /lp/.
+    schemaPageUrl: `/lp/${data.routeSlug}/`,
+    // Cross-links to the other NCR /lp/ pages. Off for indexable pages, which
+    // should not spend crawl budget pointing at noindex paid-traffic routes.
+    showOtherLocations: true,
     metaTitle: data.metaTitle,
     metaDescription: data.metaDescription,
     phone: {
@@ -921,8 +965,9 @@ export function resolveNcrCityContent(cityKey) {
       titleLine1: "Buy Refurbished & Second Hand Laptops",
       cityLabel: `in ${city}`,
       warrantyLine,
-      ratingText: HERO_RATING,
+      ratingText: data.heroRatingText || "",
       badges: HERO_BADGES,
+      // "" => the hero rating badge is not rendered at all.
       slides: HERO_SLIDES,
       whatsappLabel: "Chat on WhatsApp",
       whatsappHref: waHref(BASE_WHATSAPP, `Hi LaptopEx, I want to buy a second hand laptop in ${city}.`),
@@ -971,6 +1016,7 @@ export function resolveNcrCityContent(cityKey) {
       localBusiness: ownStore
         ? {
             name: `LaptopEx — ${city}`,
+            type: ownStore.schema.type || "Store",
             streetAddress: ownStore.addressLines.join(" ").replace(/,+\s*$/, ""),
             addressLocality: ownStore.schema.addressLocality,
             addressRegion: ownStore.schema.addressRegion,
@@ -978,6 +1024,10 @@ export function resolveNcrCityContent(cityKey) {
             latitude: ownStore.schema.latitude,
             longitude: ownStore.schema.longitude,
             telephone: SCHEMA_TELEPHONE,
+            priceRange: ownStore.schema.priceRange || "",
+            // Only present when a verified GBP exists for this exact location.
+            gmbUrl: ownStore.schema.gmbUrl || "",
+            areaServed: ownStore.schema.areaServed || [],
           }
         : null,
     },

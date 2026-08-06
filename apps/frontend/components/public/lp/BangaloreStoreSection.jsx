@@ -1,13 +1,11 @@
 import FaIcon from "@/components/shared/FaIcon";
-
-const SAME_DAY_AREAS = ["HSR Layout", "Koramangala", "Indiranagar", "BTM Layout"];
-const NEXT_DAY_AREAS = ["Whitefield", "Electronic City", "Marathahalli", "Jayanagar"];
+import BangaloreDeliveryZones from "@/components/public/lp/BangaloreDeliveryZones";
 
 export default function BangaloreStoreSection() {
   return (
-    <section id="visit-delivery" className="scroll-mt-24 bg-white px-4 py-12 md:py-16">
+    <section id="visit-delivery" className="scroll-mt-24 bg-white px-4 py-10 md:py-12">
       <div className="mx-auto max-w-[1240px]">
-        <div className="mx-auto mb-8 max-w-[890px] text-center">
+        <div className="mx-auto mb-6 max-w-[890px] text-center">
           <p className="mb-3 text-xs font-extrabold uppercase tracking-[2.2px] text-[#22b34e]">
             Walk-In Store
           </p>
@@ -28,14 +26,14 @@ export default function BangaloreStoreSection() {
               <div className="grid grid-cols-[22px_1fr] items-start gap-3.5 text-[15px] leading-[1.55] text-[#4b5563]">
                 <FaIcon iconClassName="fa-solid fa-location-dot" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
                 <span>
-                  6th Sector, HSR Layout,
+                  Basement, First Office, 78, 14th Main Rd,
                   <br />
-                  Bengaluru, Karnataka 560102
+                  sector 6, HSR layout, Bengaluru, Karnataka, 560102
                 </span>
               </div>
               <div className="grid grid-cols-[22px_1fr] items-start gap-3.5 text-[15px] leading-[1.55] text-[#4b5563]">
                 <FaIcon iconClassName="fa-solid fa-phone" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
-                <a href="tel:+919742758883">+91 97427 58883</a>
+                <a href="tel:+917303134098">+91 73031 34098</a>
               </div>
               <div className="grid grid-cols-[22px_1fr] items-start gap-3.5 text-[15px] leading-[1.55] text-[#4b5563]">
                 <FaIcon iconClassName="fa-solid fa-clock" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
@@ -66,7 +64,8 @@ export default function BangaloreStoreSection() {
             <div className="absolute inset-x-3 bottom-3 z-10 rounded-md bg-white/95 px-3 py-2.5 text-[13px] font-extrabold leading-[1.45] text-[#111827] shadow-[0_8px_22px_rgba(17,24,39,0.14)]">
               LaptopEx — HSR Layout{" "}
               <span className="block font-medium text-[#4b5563]">
-                L63, 15th Cross Road, 6th Sector, Bengaluru 560102
+                Basement, First Office, 78, 14th Main Rd, sector 6, HSR layout, Bengaluru,
+                Karnataka, 560102
               </span>
             </div>
             <iframe
@@ -79,44 +78,7 @@ export default function BangaloreStoreSection() {
           </div>
         </div>
 
-        <article className="mt-5 rounded-lg border border-[#d9e2ef] bg-white p-6">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex h-[25px] items-center rounded-[3px] bg-[#22b34e] px-3.5 text-[11px] font-extrabold uppercase tracking-wide text-white">
-              Same Day
-            </span>
-            <h3 className="text-base font-extrabold text-[#111827]">Delivery Across Bangalore</h3>
-          </div>
-          <div className="mt-2.5 flex flex-wrap gap-2.5">
-            {SAME_DAY_AREAS.map((area) => (
-              <span
-                key={area}
-                className="inline-flex h-8 items-center rounded-full border border-[#bbdec9] bg-[#eefaf2] px-3.5 text-sm font-bold text-[#12843a]"
-              >
-                {area}
-              </span>
-            ))}
-          </div>
-
-          <div className="mt-5 flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex h-[25px] items-center rounded-[3px] bg-[#111427] px-3.5 text-[11px] font-extrabold uppercase tracking-wide text-white">
-              Next Day
-            </span>
-            <h3 className="text-base font-extrabold text-[#111827]">Delivery Available Nearby</h3>
-          </div>
-          <div className="mt-2.5 flex flex-wrap gap-2.5">
-            {NEXT_DAY_AREAS.map((area) => (
-              <span
-                key={area}
-                className="inline-flex h-8 items-center rounded-full border border-[#d7dee9] bg-[#f5f7fb] px-3.5 text-sm font-bold text-[#4b5563]"
-              >
-                {area}
-              </span>
-            ))}
-          </div>
-          <p className="mt-3.5 text-[13px] italic text-[#8b95a5]">
-            Delivery timing depends on model availability and address confirmation.
-          </p>
-        </article>
+        <BangaloreDeliveryZones />
       </div>
     </section>
   );

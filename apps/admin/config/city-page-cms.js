@@ -4,6 +4,7 @@ export const CITY_PAGE_TEMPLATE_IDS = {
   CITY_1: "city_1",
   CITY_2: "city_2",
   CITY_3: "city_3",
+  CITY_4: "city_4",
 };
 
 export const CITY_PAGE_TEMPLATE_OPTIONS = [
@@ -24,6 +25,16 @@ export const CITY_PAGE_TEMPLATE_OPTIONS = [
     label: "City Template 3 (Bangalore LP Style)",
     sourceSlug: "second-hand-laptop-in-bangalore",
     rendererTemplateKey: CITY_TEMPLATE_KEYS.BANGALORE_LP,
+  },
+  {
+    // Noida-only. The copy is specific to the Sector 3 office (workshop story,
+    // sector-level delivery tiers, local price floor), so cloning it onto another
+    // city produces factually wrong claims even after city-name replacement.
+    id: CITY_PAGE_TEMPLATE_IDS.CITY_4,
+    label: "City Template 4 (Noida Style)",
+    sourceSlug: "second-hand-laptop-in-noida",
+    rendererTemplateKey: CITY_TEMPLATE_KEYS.NOIDA_LP,
+    cityLocked: "Noida",
   },
 ];
 

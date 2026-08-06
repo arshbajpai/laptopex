@@ -11,6 +11,7 @@ const LOCATION_UPDATED_EVENT_NAME = "laptopex:location-updated";
 
 const COOKIE_KEYS = {
   city: "city",
+  state: "state",
   pincode: "pincode",
   locationSource: "location_source",
 };
@@ -24,6 +25,13 @@ function isBrowser() {
 }
 
 function normalizeCity(value) {
+  if (typeof value !== "string") {
+    return "";
+  }
+  return value.replace(/\s+/g, " ").trim();
+}
+
+function normalizeState(value) {
   if (typeof value !== "string") {
     return "";
   }
@@ -66,6 +74,7 @@ function normalizeLocationSource(value) {
 function normalizeLocationPayload(value) {
   const source = normalizeLocationSource(value?.locationSource);
   const city = normalizeCity(value?.city);
+  const state = normalizeState(value?.state || value?.region);
   const pincode = normalizePincode(value?.pincode);
 
   if (!source || !city) {
@@ -74,6 +83,7 @@ function normalizeLocationPayload(value) {
 
   return {
     city,
+    state,
     pincode: pincode || "",
     locationSource: source,
   };
@@ -91,6 +101,7 @@ export function readLocationFromCookies() {
   const cookieMap = parseCookieString();
   return normalizeLocationPayload({
     city: cookieMap[COOKIE_KEYS.city],
+    state: cookieMap[COOKIE_KEYS.state],
     pincode: cookieMap[COOKIE_KEYS.pincode],
     locationSource: cookieMap[COOKIE_KEYS.locationSource],
   });
@@ -103,6 +114,7 @@ export function saveLocationToCookies(value) {
   }
 
   writeCookie(COOKIE_KEYS.city, normalized.city);
+  writeCookie(COOKIE_KEYS.state, normalized.state);
   writeCookie(COOKIE_KEYS.pincode, normalized.pincode);
   writeCookie(COOKIE_KEYS.locationSource, normalized.locationSource);
 
@@ -123,6 +135,7 @@ async function parseLocationApiResponse(response, fallbackSource) {
   const data = await response.json().catch(() => ({}));
   return normalizeLocationPayload({
     city: data?.location?.city,
+    state: data?.location?.state,
     pincode: data?.location?.pincode,
     locationSource: data?.location?.locationSource || fallbackSource,
   });
@@ -153,6 +166,13 @@ async function fetchLocationFromPublicIpProviders() {
 
       const normalized = normalizeLocationPayload({
         city: payload?.city || payload?.region || "",
+        state:
+          payload?.region ||
+          payload?.regionName ||
+          payload?.state ||
+          payload?.province ||
+          payload?.region_name ||
+          "",
         pincode: payload?.postal || payload?.zip || payload?.postal_code || "",
         locationSource: LOCATION_SOURCE.ip,
       });

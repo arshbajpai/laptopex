@@ -1,3 +1,5 @@
+import { gbpRatingLine } from "@/config/gbp-listings";
+
 export const BANGALORE_LP_DATASETS = {
   trending: "high-performance",
   premiumThreeYear: "3-year-warranty",
@@ -5,21 +7,33 @@ export const BANGALORE_LP_DATASETS = {
 
 export const BANGALORE_LP_CONTENT = {
   heroSlides: [
-    { src: "/lp/second-hand-laptop-bangalore/hero-laptop-1.webp", alt: "Refurbished second hand laptop available in Bangalore" },
-    { src: "/lp/second-hand-laptop-bangalore/hero-laptop-2.webp", alt: "Refurbished business laptop with 3 year warranty" },
-    { src: "/lp/second-hand-laptop-bangalore/hero-laptop-3.webp", alt: "Second hand laptop tested and certified by LaptopEx" },
-    { src: "/lp/second-hand-laptop-bangalore/hero-laptop-4.webp", alt: "Refurbished laptop deal for Bangalore customers" },
-    { src: "/lp/second-hand-laptop-bangalore/hero-laptop-5.webp", alt: "Second hand laptop with on-site warranty support" },
-    { src: "/lp/second-hand-laptop-bangalore/hero-laptop-6.webp", alt: "Refurbished laptop ready for delivery in Bangalore" },
+    {
+      src: "/lp/second-hand-laptop-bangalore/hero-dell-latitude-waterfall-cutout.webp",
+      alt: "Dell Latitude refurbished laptop with warranty in Bangalore",
+    },
+    {
+      src: "/lp/second-hand-laptop-bangalore/hero-dell-latitude-river-cutout.webp",
+      alt: "Dell refurbished laptop with 3 year warranty",
+    },
+    {
+      src: "/lp/second-hand-laptop-bangalore/hero-lenovo-thinkpad-windows-cutout.webp",
+      alt: "Lenovo ThinkPad refurbished laptop for Bangalore professionals",
+    },
+    {
+      src: "/lp/second-hand-laptop-bangalore/hero-dell-business-laptop-city-cutout.webp",
+      alt: "Dell business refurbished laptop with LaptopEx warranty",
+    },
   ],
   hero: {
     titleLine1: "Buy Refurbished & Second Hand Laptops",
     titleLine2: "in Bangalore",
     warrantyLine: "— 3-Year On-Site Warranty",
-    subtitle: "Premium Refurbished Laptops. Trusted Warranty. Pay After Delivery.",
-    description:
-      "Work, study, or business — whatever you need it for, every LaptopEx laptop is professionally tested, certified, and backed by a 3-Year Warranty before it reaches you.",
-    ratingText: "4.9/5 Google Rating · 20,000+ Happy Customers Across India",
+    subtitle: "",
+    description: "",
+    // The HSR Layout GBP was located and confirmed verified — it sits under a
+    // different Google account, which is why the first audit missed it. Figures
+    // come from config/gbp-listings.js; never hardcode them here.
+    ratingText: gbpRatingLine("bangalore"),
     whatsappLabel: "Chat on WhatsApp",
     quoteLabel: "Get Free Quote",
     phoneLinePrefix: "Or call us directly at",
@@ -30,8 +44,7 @@ export const BANGALORE_LP_CONTENT = {
   },
   trust: {
     heading: "Why Bangalore Trusts LaptopEx",
-    intro:
-      "Select your laptop and place your order — online, by phone, or on WhatsApp. Our executive delivers it to your doorstep, anywhere in Bangalore. Check it yourself before you decide. That's the LaptopEx promise.",
+    intro: "Premium Refurbished Laptops. Trusted Warranty. Pay After Delivery.",
     qualityText:
       "Buying a refurbished laptop shouldn't mean guessing whether it'll actually hold up. Every laptop that comes through our HSR Layout facility goes through a multi-point check — battery health, keyboard response, screen condition, port function — before it's cleared for sale. If something doesn't pass, it doesn't go out.",
     coverageText:
@@ -63,24 +76,21 @@ export const BANGALORE_LP_CONTENT = {
           "Not comfortable paying upfront? With Pay After Delivery, you can inspect and test your laptop before making the payment.",
       },
       {
-        icon: "fa-handshake",
-        variant: "regular",
+        icon: "fa-location-dot",
         iconBg: "bg-[#f7a400]/10",
         iconColor: "text-[#f7a400]",
-        title: "90+ Channel Partners",
+        title: "All Over India Service Center",
         text:
-          "Every refurbished laptop in Bangalore is sourced through our network of 90+ trusted channel partners, ensuring genuine, commercial-grade laptops that meet LaptopEx's quality standards.",
+          "Bought your refurbished laptop in Bangalore but moved to another city? Our network of 90+ service partners across India means reliable support is never far away, wherever you go.",
       },
     ],
   },
   trendingHeading: "Top Trending Second Hand Laptops In Bangalore",
-  trendingDescription:
-    "Explore our best-selling refurbished laptops, trusted by professionals, students, businesses and startups across Bangalore. Not sure which second hand laptop in Bangalore is right for you? We've made it easy. Our collection features some of the most popular used laptops in Bangalore from leading brands like Dell, HP and Lenovo. Office work, online classes, programming, graphic design, everyday browsing — our collection covers most use cases, and every listing tells you exactly what it's built for. Every refurbished laptop at LaptopEx is professionally inspected, performance-tested and ready to use. Compare the specifications, pick the model that suits you, or let our team help you find the right fit.",
+  trendingDescription: "",
   trendingLimit: 8,
   laptopHelp: {
-    heading: "Can't find the right laptop?",
-    text:
-      "Our inventory is updated regularly. Chat with our team on WhatsApp, request a quote, or visit our HSR Layout store if you'd prefer — we'll help you find the right fit.",
+    heading: "",
+    text: "",
   },
   howItWorks: {
     heading: "How It Works",
@@ -104,13 +114,15 @@ export const BANGALORE_LP_CONTENT = {
         number: 3,
         icon: "/lp/second-hand-laptop-bangalore/icon-pay-satisfaction-v2.webp",
         title: "Pay After Satisfaction",
-        text: "Only pay once you're happy with it — no advance, no pressure.",
+        text:
+          "Happy with it? Pay on the spot. Not satisfied? Just hand it back to our executive right there — no questions asked, no charges.",
       },
       {
         number: 4,
         icon: "/lp/second-hand-laptop-bangalore/icon-return-box-v2.webp",
-        title: "Not Satisfied?",
-        text: "Simply don't pay — hand it back to our executive on the spot, no questions asked.",
+        title: "20-Day Return",
+        text:
+          "Used your refurbished laptop for a few days and changed your mind? Return it any time within 20 days for a full refund — no questions asked.",
       },
     ],
     warrantyTitlePrefix: "3-Year",
@@ -124,30 +136,19 @@ export const BANGALORE_LP_CONTENT = {
   premiumThreeYearDescription:
     "LaptopEx frequently offers strong deals on Dell, HP and Lenovo corporate laptops — solid savings over buying new, without giving up performance or reliability. Stock changes often, so you'll regularly find new configurations for work, study, programming, design or everyday use. If something catches your eye, it's worth deciding quickly — popular models don't stay listed for long.",
   premiumThreeYearLimit: 8,
-  offerCards: [
-    {
-      title: "Exclusive Offers",
-      text:
-        "Save more with limited-time pricing on selected second hand laptops in Bangalore. New deals are added regularly.",
-    },
-    {
-      title: "Premium Laptops at Better Prices",
-      text: "Own commercial-grade laptops from Dell, HP and Lenovo for a fraction of the cost of buying new.",
-    },
-    {
-      title: "Fresh Deals Every Week",
-      text: "New arrivals and fresh offers added regularly, so there's always something worth checking.",
-    },
-  ],
+  offerCards: [],
   store: {
     eyebrow: "Walk-In Store",
     heading: "Visit Our Bangalore Store",
     intro:
       "Order online or on WhatsApp and we'll deliver across Bangalore — check the laptop with our executive before you pay. Prefer to see it in person first? Our HSR Layout store is open for walk-ins too.",
     officeHeading: "LaptopEx — HSR Layout",
-    addressLines: ["6th Sector, HSR Layout,", "Bengaluru, Karnataka 560102"],
-    phone: "+91 97427 58883",
-    phoneHref: "tel:+919742758883",
+    addressLines: [
+      "Basement, First Office, 78, 14th Main Rd,",
+      "sector 6, HSR layout, Bengaluru, Karnataka, 560102",
+    ],
+    phone: "+91 73031 34098",
+    phoneHref: "tel:+917303134098",
     hours: "Mon–Sat: 10:00 AM – 7:00 PM",
     directionsLabel: "WhatsApp for Directions",
     directionsHref:
@@ -155,19 +156,21 @@ export const BANGALORE_LP_CONTENT = {
     mapLabel: "Open in Maps",
     mapHref: "https://share.google/TKQpvmDDMii2HYWMs",
     mapOverlayTitle: "LaptopEx — HSR Layout",
-    mapOverlayAddress: "L63, 15th Cross Road, 6th Sector, Bengaluru 560102",
+    mapOverlayAddress:
+      "Basement, First Office, 78, 14th Main Rd, sector 6, HSR layout, Bengaluru, Karnataka, 560102",
     mapEmbedUrl: "https://www.google.com/maps?q=LaptopEx-%20Bangalore%20Head%20Office&output=embed",
     sameDayLabel: "Same Day",
-    sameDayHeading: "Delivery Across Bangalore",
-    sameDayAreas: ["HSR Layout", "Koramangala", "Indiranagar", "BTM Layout"],
+    sameDayHeading: "Same Day Delivery",
+    sameDayAreas: ["Indiranagar", "Jayanagar", "JP Nagar", "Bellandur", "Sarjapur Road", "Domlur"],
     nextDayLabel: "Next Day",
-    nextDayHeading: "Delivery Available Nearby",
-    nextDayAreas: ["Whitefield", "Electronic City", "Marathahalli", "Jayanagar"],
-    timingNote: "Delivery timing depends on model availability and address confirmation.",
+    nextDayHeading: "Next Day Delivery",
+    nextDayAreas: ["Electronic City", "Whitefield", "Marathahalli", "Malleshwaram", "Rajajinagar", "Hebbal"],
+    timingNote:
+      "Delivery timing depends on model availability, live traffic conditions, and exact address. For large areas (e.g. Sarjapur Road, Whitefield, Bannerghatta Road, Kanakapura Road), delivery time is based on distance to the nearest point in that area - your exact address may vary. Confirm exact timing with our team when you order.",
   },
   priceGuarantee: {
     heading: "No one beats our prices and quality",
-    text: "Find the same spec at a lower price anywhere else — we'll match it or refund the difference.",
+    text: "We keep our prices the lowest in the market on refurbished commercial laptops. Found the same configuration cheaper somewhere? Tell us.",
     chatLabel: "Chat Now",
     enquireLabel: "Enquire Now",
     chatHref: "https://wa.me/917983990134?text=Hi%20LaptopEx",
@@ -223,11 +226,6 @@ export const BANGALORE_LP_CONTENT = {
       { icon: "fa-chart-line", color: "#8e44ad", title: "Daily Production Use" },
       { icon: "fa-users", color: "#e67e22", title: "Bulk Corporate Orders" },
     ],
-    refurbishedHeading: "Refurbished Laptops In Bangalore",
-    refurbishedParagraphOne:
-      "A refurbished laptop gives you the performance of a premium business laptop at a noticeably lower price than buying new. Built originally for enterprise environments, these machines tend to be more durable and better equipped for daily professional workloads than typical consumer laptops in the same price range.",
-    refurbishedParagraphTwo:
-      "Choosing a certified refurbished laptop also means extending the working life of a well-built device rather than adding to new-device demand — a smaller, practical way to buy smarter.",
   },
   brands: {
     eyebrow: "By Brand",

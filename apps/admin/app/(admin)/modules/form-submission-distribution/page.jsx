@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { DEFAULT_LEAD_REGION_KEY, LEAD_REGION_OPTIONS } from "@/utils/leadRegion";
 
 const DEFAULT_FORM = {
   method: "weighted_round_robin",
@@ -26,10 +27,7 @@ function distributeIntegerWeights(userIds, rawById) {
     const floored = Math.max(0, Math.floor(raw));
     base[userId] = floored;
     used += floored;
-    fractions.push({
-      userId,
-      fraction: raw - floored,
-    });
+    fractions.push({ userId, fraction: raw - floored });
   });
 
   let remaining = Math.max(0, 100 - used);
@@ -53,8 +51,8 @@ function buildEqualWeights(userIds) {
     return {};
   }
 
-  const each = 100 / userIds.length;
   const raw = {};
+  const each = 100 / userIds.length;
   userIds.forEach((userId) => {
     raw[userId] = each;
   });
@@ -73,7 +71,6 @@ function rebalanceAfterWeightChange(userIds, currentWeights, changedUserId, next
   const clampedNext = Math.max(0, Math.min(100, Number(nextWeight) || 0));
   const otherIds = userIds.filter((userId) => userId !== changedUserId);
   const remaining = Math.max(0, 100 - clampedNext);
-
   const raw = { [changedUserId]: clampedNext };
   const currentOtherSum = otherIds.reduce(
     (sum, userId) => sum + Math.max(0, Number(currentWeights?.[userId]) || 0),
@@ -95,6 +92,49 @@ function rebalanceAfterWeightChange(userIds, currentWeights, changedUserId, next
   return distributeIntegerWeights(userIds, raw);
 }
 
+function buildEmptyRegionState() {
+  return LEAD_REGION_OPTIONS.reduce((accumulator, region) => {
+    accumulator[region.key] = { selectedUserIds: [], weightsByUserId: {} };
+    return accumulator;
+  }, {});
+}
+
+function buildRegionStateFromConfig(config) {
+  const nextState = buildEmptyRegionState();
+  const regions = Array.isArray(config?.regions) ? config.regions : [];
+  const sourceRegions =
+    regions.length > 0
+      ? regions
+      : [{ key: DEFAULT_LEAD_REGION_KEY, participants: config?.participants || [] }];
+
+  sourceRegions.forEach((region) => {
+    const key = LEAD_REGION_OPTIONS.some((option) => option.key === region?.key)
+      ? region.key
+      : DEFAULT_LEAD_REGION_KEY;
+    const participants = Array.isArray(region?.participants) ? region.participants : [];
+    const selectedUserIds = participants
+      .map((item) => normalizeText(item?.userId))
+      .filter(Boolean);
+    const weightsByUserId = {};
+    participants.forEach((item) => {
+      const userId = normalizeText(item?.userId);
+      if (userId) {
+        weightsByUserId[userId] = Number(item?.weight) || 0;
+      }
+    });
+    nextState[key] = { selectedUserIds, weightsByUserId };
+  });
+
+  return nextState;
+}
+
+function getRegionTotal(regionState) {
+  return (regionState?.selectedUserIds || []).reduce(
+    (sum, userId) => sum + (Number(regionState?.weightsByUserId?.[userId]) || 0),
+    0,
+  );
+}
+
 export default function AdminFormSubmissionDistributionPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -103,22 +143,33 @@ export default function AdminFormSubmissionDistributionPage() {
 
   const [form, setForm] = useState(DEFAULT_FORM);
   const [assignableUsers, setAssignableUsers] = useState([]);
-  const [selectedUserIds, setSelectedUserIds] = useState([]);
-  const [weightsByUserId, setWeightsByUserId] = useState({});
+  const [activeRegionKey, setActiveRegionKey] = useState(DEFAULT_LEAD_REGION_KEY);
+  const [regionsByKey, setRegionsByKey] = useState(buildEmptyRegionState);
   const [analytics, setAnalytics] = useState([]);
 
-  const selectedUsers = useMemo(() => {
-    const selectedSet = new Set(selectedUserIds);
-    return assignableUsers.filter((user) => selectedSet.has(user.userId));
-  }, [assignableUsers, selectedUserIds]);
-
-  const totalWeight = useMemo(
+  const activeRegion = useMemo(
     () =>
-      selectedUserIds.reduce(
-        (sum, userId) => sum + (Number(weightsByUserId?.[userId]) || 0),
-        0,
-      ),
-    [selectedUserIds, weightsByUserId],
+      regionsByKey[activeRegionKey] || {
+        selectedUserIds: [],
+        weightsByUserId: {},
+      },
+    [activeRegionKey, regionsByKey],
+  );
+
+  const selectedUsers = useMemo(() => {
+    const selectedSet = new Set(activeRegion.selectedUserIds);
+    return assignableUsers.filter((user) => selectedSet.has(user.userId));
+  }, [assignableUsers, activeRegion.selectedUserIds]);
+
+  const totalWeight = useMemo(() => getRegionTotal(activeRegion), [activeRegion]);
+
+  const allRegionsValid = useMemo(
+    () =>
+      LEAD_REGION_OPTIONS.every((region) => {
+        const state = regionsByKey[region.key];
+        return !state?.selectedUserIds?.length || getRegionTotal(state) === 100;
+      }),
+    [regionsByKey],
   );
 
   async function loadData() {
@@ -139,30 +190,13 @@ export default function AdminFormSubmissionDistributionPage() {
       }
 
       const nextConfig = data?.config || {};
-      const nextUsers = Array.isArray(data?.assignableUsers) ? data.assignableUsers : [];
-      const participantEntries = Array.isArray(nextConfig?.participants)
-        ? nextConfig.participants
-        : [];
-      const nextSelectedIds = participantEntries
-        .map((item) => normalizeText(item?.userId))
-        .filter(Boolean);
-      const nextWeights = {};
-      participantEntries.forEach((item) => {
-        const userId = normalizeText(item?.userId);
-        if (!userId) {
-          return;
-        }
-        nextWeights[userId] = Number(item?.weight) || 0;
-      });
-
       setForm({
         method: nextConfig?.method || "weighted_round_robin",
         enabled: nextConfig?.enabled !== false,
         defaultAssigneeUserId: nextConfig?.defaultAssigneeUserId || "",
       });
-      setAssignableUsers(nextUsers);
-      setSelectedUserIds(nextSelectedIds);
-      setWeightsByUserId(nextWeights);
+      setAssignableUsers(Array.isArray(data?.assignableUsers) ? data.assignableUsers : []);
+      setRegionsByKey(buildRegionStateFromConfig(nextConfig));
       setAnalytics(Array.isArray(data?.analytics?.today) ? data.analytics.today : []);
     } catch {
       setError("Failed to load settings.");
@@ -175,43 +209,55 @@ export default function AdminFormSubmissionDistributionPage() {
     loadData();
   }, []);
 
+  function updateActiveRegion(updater) {
+    setRegionsByKey((previous) => ({
+      ...previous,
+      [activeRegionKey]: updater(
+        previous[activeRegionKey] || { selectedUserIds: [], weightsByUserId: {} },
+      ),
+    }));
+  }
+
   function toggleUser(userId, checked) {
-    const nextSelected = checked
-      ? Array.from(new Set([...selectedUserIds, userId]))
-      : selectedUserIds.filter((id) => id !== userId);
-    setSelectedUserIds(nextSelected);
+    updateActiveRegion((current) => {
+      const nextSelected = checked
+        ? Array.from(new Set([...(current.selectedUserIds || []), userId]))
+        : (current.selectedUserIds || []).filter((id) => id !== userId);
 
-    if (nextSelected.length === 0) {
-      setWeightsByUserId({});
-      setForm((previous) => ({ ...previous, defaultAssigneeUserId: "" }));
-      return;
-    }
+      if (!nextSelected.includes(form.defaultAssigneeUserId)) {
+        setForm((previous) => ({
+          ...previous,
+          defaultAssigneeUserId: nextSelected[0] || previous.defaultAssigneeUserId || "",
+        }));
+      }
 
-    const nextWeights = buildEqualWeights(nextSelected);
-    setWeightsByUserId(nextWeights);
-    if (!nextSelected.includes(form.defaultAssigneeUserId)) {
-      setForm((previous) => ({
-        ...previous,
-        defaultAssigneeUserId: nextSelected[0] || "",
-      }));
-    }
+      return {
+        selectedUserIds: nextSelected,
+        weightsByUserId: nextSelected.length > 0 ? buildEqualWeights(nextSelected) : {},
+      };
+    });
   }
 
   function handleWeightChange(userId, nextWeight) {
-    const nextWeights = rebalanceAfterWeightChange(
-      selectedUserIds,
-      weightsByUserId,
-      userId,
-      nextWeight,
-    );
-    setWeightsByUserId(nextWeights);
+    updateActiveRegion((current) => ({
+      ...current,
+      weightsByUserId: rebalanceAfterWeightChange(
+        current.selectedUserIds,
+        current.weightsByUserId,
+        userId,
+        nextWeight,
+      ),
+    }));
   }
 
   function resetEqual() {
-    if (selectedUserIds.length === 0) {
+    if (activeRegion.selectedUserIds.length === 0) {
       return;
     }
-    setWeightsByUserId(buildEqualWeights(selectedUserIds));
+    updateActiveRegion((current) => ({
+      ...current,
+      weightsByUserId: buildEqualWeights(current.selectedUserIds),
+    }));
   }
 
   async function saveSettings() {
@@ -220,10 +266,16 @@ export default function AdminFormSubmissionDistributionPage() {
     setSuccess("");
 
     try {
-      const participants = selectedUserIds.map((userId) => ({
-        userId,
-        weight: Number(weightsByUserId?.[userId]) || 0,
-      }));
+      const regions = LEAD_REGION_OPTIONS.map((region) => {
+        const state = regionsByKey[region.key] || { selectedUserIds: [], weightsByUserId: {} };
+        return {
+          key: region.key,
+          participants: state.selectedUserIds.map((userId) => ({
+            userId,
+            weight: Number(state.weightsByUserId?.[userId]) || 0,
+          })),
+        };
+      });
 
       const response = await fetch("/api/admin/modules/form-submission-distribution", {
         method: "PUT",
@@ -232,7 +284,7 @@ export default function AdminFormSubmissionDistributionPage() {
           method: "weighted_round_robin",
           enabled: form.enabled,
           defaultAssigneeUserId: form.defaultAssigneeUserId,
-          participants,
+          regions,
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -257,7 +309,7 @@ export default function AdminFormSubmissionDistributionPage() {
           Module: Form Submission Distribution
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Configure Weighted Round Robin mapping for website form lead assignment.
+          Configure location-first Weighted Round Robin mapping for website form lead assignment.
         </p>
       </div>
 
@@ -271,10 +323,10 @@ export default function AdminFormSubmissionDistributionPage() {
             <h2 className="text-sm font-semibold text-slate-900">Distribution Method</h2>
             <label className="mt-3 inline-flex items-center gap-2 text-sm text-slate-700">
               <input type="radio" checked readOnly />
-              Weighted Round Robin
+              Location First + Weighted Round Robin
             </label>
             <p className="mt-1 text-xs text-slate-500">
-              Distribute leads using custom percentage per selected user.
+              Detect region from IP location first, then distribute inside that region.
             </p>
 
             <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -283,10 +335,7 @@ export default function AdminFormSubmissionDistributionPage() {
                   type="checkbox"
                   checked={form.enabled}
                   onChange={(event) =>
-                    setForm((previous) => ({
-                      ...previous,
-                      enabled: event.target.checked,
-                    }))
+                    setForm((previous) => ({ ...previous, enabled: event.target.checked }))
                   }
                 />
                 Enable distribution
@@ -312,17 +361,54 @@ export default function AdminFormSubmissionDistributionPage() {
                     </option>
                   ))}
                 </select>
+                <p className="mt-1 text-xs text-slate-500">
+                  Used when IP location, region mapping, or selected users are unavailable.
+                </p>
               </div>
             </div>
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="text-sm font-semibold text-slate-900">Location Buckets</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Empty North/South/West/East buckets fall back to Default / Unknown.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {LEAD_REGION_OPTIONS.map((region) => {
+                const regionState = regionsByKey[region.key];
+                const selectedCount = regionState?.selectedUserIds?.length || 0;
+                const active = activeRegionKey === region.key;
+                return (
+                  <button
+                    key={region.key}
+                    type="button"
+                    onClick={() => setActiveRegionKey(region.key)}
+                    className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                      active
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    {region.label} ({selectedCount})
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-900">User Mapping</h2>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">User Mapping</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Active bucket:{" "}
+                  {LEAD_REGION_OPTIONS.find((region) => region.key === activeRegionKey)?.label}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={resetEqual}
-                disabled={selectedUserIds.length === 0}
+                disabled={activeRegion.selectedUserIds.length === 0}
                 className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Reset Equal
@@ -332,7 +418,7 @@ export default function AdminFormSubmissionDistributionPage() {
 
             <div className="mt-4 grid gap-3 md:grid-cols-2">
               {assignableUsers.map((user) => {
-                const checked = selectedUserIds.includes(user.userId);
+                const checked = activeRegion.selectedUserIds.includes(user.userId);
                 return (
                   <label
                     key={user.userId}
@@ -358,7 +444,7 @@ export default function AdminFormSubmissionDistributionPage() {
               <h2 className="text-sm font-semibold text-slate-900">Weighted Distribution (%)</h2>
               <span
                 className={`rounded-full px-2 py-1 text-xs font-semibold ${
-                  totalWeight === 100
+                  activeRegion.selectedUserIds.length === 0 || totalWeight === 100
                     ? "bg-emerald-100 text-emerald-700"
                     : "bg-amber-100 text-amber-700"
                 }`}
@@ -366,16 +452,18 @@ export default function AdminFormSubmissionDistributionPage() {
                 Total: {totalWeight}%
               </span>
             </div>
-            <p className="mt-1 text-xs text-slate-500">Total weight must always equal 100%.</p>
+            <p className="mt-1 text-xs text-slate-500">
+              Each non-empty bucket must total 100%. Empty buckets use Default / Unknown.
+            </p>
 
             {selectedUsers.length === 0 ? (
               <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                Select users from mapping to assign weights.
+                Select users from mapping to assign weights for this bucket.
               </p>
             ) : (
               <div className="mt-4 space-y-4">
                 {selectedUsers.map((user) => {
-                  const weight = Number(weightsByUserId?.[user.userId]) || 0;
+                  const weight = Number(activeRegion.weightsByUserId?.[user.userId]) || 0;
                   return (
                     <div key={user.userId} className="rounded-lg border border-slate-200 p-3">
                       <div className="mb-2 flex items-center justify-between gap-2">
@@ -410,6 +498,9 @@ export default function AdminFormSubmissionDistributionPage() {
                         User
                       </th>
                       <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Region
+                      </th>
+                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                         Phone
                       </th>
                       <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -419,8 +510,11 @@ export default function AdminFormSubmissionDistributionPage() {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {analytics.map((row, index) => (
-                      <tr key={`${row.userId || row.name}-${index}`}>
+                      <tr key={`${row.userId || row.name}-${row.regionKey || "default"}-${index}`}>
                         <td className="px-3 py-2 text-slate-900">{row.name}</td>
+                        <td className="px-3 py-2 text-slate-700">
+                          {row.regionLabel || "Default / Unknown"}
+                        </td>
                         <td className="px-3 py-2 text-slate-700">{row.phone || "-"}</td>
                         <td className="px-3 py-2 font-semibold text-slate-900">{row.leads}</td>
                       </tr>
@@ -445,7 +539,7 @@ export default function AdminFormSubmissionDistributionPage() {
           <button
             type="button"
             onClick={saveSettings}
-            disabled={saving || (selectedUserIds.length > 0 && totalWeight !== 100)}
+            disabled={saving || !allRegionsValid}
             className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {saving ? "Saving..." : "Save Form Distribution"}

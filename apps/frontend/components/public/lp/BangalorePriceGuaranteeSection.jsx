@@ -3,14 +3,14 @@ import FaIcon from "@/components/shared/FaIcon";
 
 export default function BangalorePriceGuaranteeSection() {
   return (
-    <section id="lowest-price-guarantee" className="bg-[#f3f3f3] px-4 py-12">
+    <section id="lowest-price-guarantee" className="bg-[#f3f3f3] px-4 py-10 md:py-12">
       <div className="mx-auto grid max-w-[1200px] items-center gap-6 rounded-2xl border border-[#d6c07a] bg-[#ead585] p-8 shadow-[0_10px_30px_rgba(0,0,0,0.06)] md:grid-cols-[minmax(0,1fr)_320px] md:p-12">
         <div className="text-center md:text-left">
           <h2 className="text-2xl font-extrabold text-black md:text-[28px]">
             No one beats our prices and quality
           </h2>
           <p className="mt-3 max-w-[560px] text-[15px] leading-[1.65] text-[#333] md:mx-0">
-            Find the same spec at a lower price anywhere else — we&apos;ll match it or refund the difference.
+            We keep our prices the lowest in the market on refurbished commercial laptops. Found the same configuration cheaper somewhere? Tell us.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3.5 md:justify-start">
             <a
@@ -34,7 +34,7 @@ export default function BangalorePriceGuaranteeSection() {
         <div className="relative mx-auto h-[190px] w-[190px] md:h-[240px] md:w-[240px]">
           <Image
             src="/images/home/lowest-price-transparant.webp"
-            alt="Lowest price guarantee for refurbished laptops"
+            alt="Lowest prices on refurbished laptops"
             fill
             loading="lazy"
             sizes="240px"

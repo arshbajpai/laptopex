@@ -3,6 +3,7 @@ import { cache } from "react";
 import SectionRenderer from "@/components/SectionRenderer";
 import FaqSection from "@/components/sections/FaqSection";
 import connectToDatabase from "@/lib/mongodb";
+import { assertStaticParams, connectForStaticParams } from "@/utils/staticParamsGuard";
 import CityPageModel from "@/models/CityPage";
 import { toRenderableCityPage } from "@/utils/cityPageAccess";
 import PublicAdminEditLink from "@/components/public/admin/PublicAdminEditLink";
@@ -29,9 +30,12 @@ const getCityPageBySlug = cache(async (slug) => {
 });
 
 export async function generateStaticParams() {
-  try {
-    await connectToDatabase();
+  const connected = await connectForStaticParams("city/[slug]");
+  if (!connected) {
+    return [];
+  }
 
+  try {
     const cityPages = await CityPageModel.find({
       isDeleted: false,
       status: "public",
@@ -39,11 +43,20 @@ export async function generateStaticParams() {
       .select("slug")
       .lean();
 
-    return (Array.isArray(cityPages) ? cityPages : [])
+    const params = (Array.isArray(cityPages) ? cityPages : [])
       .map((item) => ({ slug: String(item?.slug || "").trim() }))
       .filter((item) => item.slug);
-  } catch {
-    return [];
+
+    return assertStaticParams("city/[slug]", params, { minimum: 1 });
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("Build aborted")) {
+      throw error;
+    }
+    throw new Error(
+      `Build aborted while generating static params for "city/[slug]": ${
+        error?.message || "unknown error"
+      }`,
+    );
   }
 }
 

@@ -39,7 +39,7 @@ export default async function BangaloreHappyCustomersSection({ priorityCity = ""
   };
 
   return (
-    <section id="happy-customers" className="bg-slate-50 px-4 py-12 md:py-16">
+    <section id="happy-customers" className="bg-slate-50 px-4 py-10 md:py-12">
       <div className="mx-auto max-w-[1240px]">
         <div className="text-center">
           <h2 className="text-2xl font-bold text-black md:text-[26px]">{sectionTitle}</h2>

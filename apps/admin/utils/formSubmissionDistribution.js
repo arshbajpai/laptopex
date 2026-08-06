@@ -9,6 +9,13 @@ import {
   normalizeRfid as normalizeOwnershipRfid,
 } from "@/utils/rfidOwnership";
 import { enforceRfidOwnerAcrossLeads } from "@/utils/rfidOwnershipCleanup";
+import {
+  DEFAULT_LEAD_REGION_KEY,
+  LEAD_REGION_OPTIONS,
+  getLeadRegionLabel,
+  normalizeLeadRegionKey,
+  resolveLeadRegionFromLocation,
+} from "@/utils/leadRegion";
 
 export const FORM_DISTRIBUTION_METHOD = "weighted_round_robin";
 
@@ -108,6 +115,121 @@ function normalizeQueue(queue) {
   return queue.map((item) => normalizeText(item)).filter(Boolean);
 }
 
+function normalizeParticipants(participants) {
+  if (!Array.isArray(participants)) {
+    return [];
+  }
+
+  return participants
+    .map((participant) => ({
+      userId: normalizeText(participant?.userId),
+      name: normalizeText(participant?.name),
+      email: normalizeEmail(participant?.email),
+      phone: normalizePhone(participant?.phone),
+      weight: normalizeWeight(participant?.weight),
+    }))
+    .filter((participant) => participant.userId && participant.weight > 0);
+}
+
+function normalizeRegionDistributions(configDoc = {}) {
+  const legacyParticipants = normalizeParticipants(configDoc?.participants);
+  const regionInputs = Array.isArray(configDoc?.regions) ? configDoc.regions : [];
+  const inputByKey = new Map(
+    regionInputs.map((region) => [normalizeLeadRegionKey(region?.key), region]),
+  );
+
+  return LEAD_REGION_OPTIONS.map((option) => {
+    const input = inputByKey.get(option.key) || {};
+    const participants = normalizeParticipants(input?.participants);
+    const fallbackParticipants =
+      option.key === DEFAULT_LEAD_REGION_KEY && participants.length === 0
+        ? legacyParticipants
+        : participants;
+
+    return {
+      key: option.key,
+      label: normalizeText(input?.label) || option.label,
+      participants: fallbackParticipants,
+      queue: normalizeQueue(input?.queue),
+      pointer: Math.max(0, Number(input?.pointer) || 0),
+    };
+  });
+}
+
+function rebuildRegionQueues(regions) {
+  return regions.map((region) => ({
+    ...region,
+    queue: buildWeightedQueue(region.participants),
+  }));
+}
+
+function regionsMatch(leftRegions, rightRegions) {
+  if (leftRegions.length !== rightRegions.length) {
+    return false;
+  }
+
+  for (let index = 0; index < leftRegions.length; index += 1) {
+    const left = leftRegions[index];
+    const right = rightRegions[index];
+    if (
+      left.key !== right.key ||
+      left.pointer !== right.pointer ||
+      left.participants.length !== right.participants.length ||
+      !queuesMatch(normalizeQueue(left.queue), normalizeQueue(right.queue))
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function hydrateRegionParticipants(regions, userById) {
+  return regions.map((region) => {
+    const participants = region.participants
+      .map((participant) => {
+        const userId = normalizeText(participant?.userId);
+        const user = userById.get(userId);
+        if (!user) {
+          return null;
+        }
+        return {
+          userId,
+          name: user.name,
+          email: user.email,
+          phone: user.phone,
+          weight: normalizeWeight(participant?.weight),
+        };
+      })
+      .filter(Boolean);
+
+    return {
+      ...region,
+      participants,
+      queue: buildWeightedQueue(participants),
+    };
+  });
+}
+
+function findRegion(regions, key) {
+  const normalizedKey = normalizeLeadRegionKey(key);
+  return regions.find((region) => region.key === normalizedKey) || null;
+}
+
+function selectSchedulableRegion(regions, requestedRegionKey) {
+  const requested = findRegion(regions, requestedRegionKey);
+  if (requested?.queue?.length > 0 && requested?.participants?.length > 0) {
+    return requested;
+  }
+
+  const fallback = findRegion(regions, DEFAULT_LEAD_REGION_KEY);
+  if (fallback?.queue?.length > 0 && fallback?.participants?.length > 0) {
+    return fallback;
+  }
+
+  return requested || fallback || null;
+}
+
 function queuesMatch(leftQueue, rightQueue) {
   if (leftQueue.length !== rightQueue.length) {
     return false;
@@ -188,12 +310,15 @@ export async function getCurrentFormDistributionConfig() {
   const participants = Array.isArray(baseConfig?.participants) ? baseConfig.participants : [];
   const rebuiltQueue = buildWeightedQueue(participants);
   const storedQueue = normalizeQueue(baseConfig?.queue);
+  const storedRegions = normalizeRegionDistributions(baseConfig);
+  const rebuiltRegions = rebuildRegionQueues(storedRegions);
 
-  if (queuesMatch(storedQueue, rebuiltQueue)) {
+  if (queuesMatch(storedQueue, rebuiltQueue) && regionsMatch(storedRegions, rebuiltRegions)) {
     return {
       ...baseConfig,
       participants,
       queue: storedQueue,
+      regions: rebuiltRegions,
     };
   }
 
@@ -202,12 +327,13 @@ export async function getCurrentFormDistributionConfig() {
       ...baseConfig,
       participants,
       queue: rebuiltQueue,
+      regions: rebuiltRegions,
     };
   }
 
   const refreshedConfig = await FormSubmissionDistributionConfig.findOneAndUpdate(
     { _id: baseConfig._id },
-    { $set: { queue: rebuiltQueue } },
+    { $set: { queue: rebuiltQueue, regions: rebuiltRegions } },
     { returnDocument: "after" },
   ).lean();
 
@@ -217,6 +343,7 @@ export async function getCurrentFormDistributionConfig() {
       ? refreshedConfig.participants
       : participants,
     queue: rebuiltQueue,
+    regions: rebuiltRegions,
   };
 }
 
@@ -229,32 +356,22 @@ function toAssigneePayload(value = {}) {
   };
 }
 
-export async function resolveNextFormAssignee({ incrementPointer = true } = {}) {
+export async function resolveNextFormAssignee({ incrementPointer = true, location = {} } = {}) {
   const [baseConfig, assignableUsers] = await Promise.all([
     getCurrentFormDistributionConfig(),
     getAssignableFormUsers(),
   ]);
 
+  const requestedRegionKey = resolveLeadRegionFromLocation(location);
   const userById = new Map(assignableUsers.map((user) => [user.userId, user]));
-  const configParticipants = Array.isArray(baseConfig?.participants) ? baseConfig.participants : [];
-  const participants = configParticipants
-    .map((participant) => {
-      const userId = normalizeText(participant?.userId);
-      const user = userById.get(userId);
-      if (!user) {
-        return null;
-      }
-      return {
-        userId,
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-        weight: normalizeWeight(participant?.weight),
-      };
-    })
-    .filter(Boolean);
-
-  const queue = normalizeQueue(baseConfig?.queue);
+  const regions = hydrateRegionParticipants(normalizeRegionDistributions(baseConfig), userById);
+  const scheduledRegion = selectSchedulableRegion(regions, requestedRegionKey);
+  const participants = Array.isArray(scheduledRegion?.participants)
+    ? scheduledRegion.participants
+    : [];
+  const queue = normalizeQueue(scheduledRegion?.queue);
+  const regionKey = scheduledRegion?.key || DEFAULT_LEAD_REGION_KEY;
+  const regionFallback = regionKey !== requestedRegionKey;
   const defaultAssignee = pickDefaultAssignee(baseConfig, assignableUsers);
 
   let assigned = defaultAssignee;
@@ -265,11 +382,16 @@ export async function resolveNextFormAssignee({ incrementPointer = true } = {}) 
   if (baseConfig?.enabled !== false && queue.length > 0 && participants.length > 0) {
     if (incrementPointer) {
       const previousConfig = await FormSubmissionDistributionConfig.findOneAndUpdate(
-        baseConfig?._id ? { _id: baseConfig._id } : {},
-        { $inc: { pointer: 1 } },
+        { _id: baseConfig?._id, "regions.key": regionKey },
+        { $inc: { "regions.$.pointer": 1 } },
         { returnDocument: "before" },
       ).lean();
-      pointerBeforeIncrement = Number(previousConfig?.pointer) || 0;
+      const previousRegion = Array.isArray(previousConfig?.regions)
+        ? previousConfig.regions.find(
+            (region) => normalizeLeadRegionKey(region?.key) === regionKey,
+          )
+        : null;
+      pointerBeforeIncrement = Number(previousRegion?.pointer) || 0;
     }
 
     queueIndex = ((pointerBeforeIncrement % queue.length) + queue.length) % queue.length;
@@ -286,6 +408,10 @@ export async function resolveNextFormAssignee({ incrementPointer = true } = {}) 
     queueIndex,
     pointerBeforeIncrement,
     fallback,
+    requestedRegionKey,
+    regionKey,
+    regionLabel: getLeadRegionLabel(regionKey),
+    regionFallback,
   };
 }
 
@@ -295,6 +421,7 @@ export async function assignNextFormLead({
   timestamp = "",
   source = "contact-page",
   metadata = {},
+  location = {},
 } = {}) {
   const normalizedRfid = normalizeRfid(rfid);
   let ownershipReused = false;
@@ -313,11 +440,18 @@ export async function assignNextFormLead({
   }
 
   if (!assigned) {
-    const distribution = await resolveNextFormAssignee({ incrementPointer: true });
+    const distribution = await resolveNextFormAssignee({ incrementPointer: true, location });
     assigned = distribution.assigned;
     queueIndex = distribution.queueIndex;
     pointerBeforeIncrement = distribution.pointerBeforeIncrement;
     fallback = distribution.fallback;
+    metadata = {
+      requestedRegionKey: distribution.requestedRegionKey,
+      regionKey: distribution.regionKey,
+      regionLabel: distribution.regionLabel,
+      regionFallback: distribution.regionFallback,
+      ...metadata,
+    };
 
     if (normalizedRfid) {
       const ownership = await ensureRfidOwnership({
@@ -325,6 +459,8 @@ export async function assignNextFormLead({
         source: "form",
         candidate: assigned,
         metadata: {
+          requestedRegionKey: metadata.requestedRegionKey,
+          regionKey: metadata.regionKey,
           queueIndex,
           pointerBeforeIncrement,
         },
@@ -363,6 +499,11 @@ export async function assignNextFormLead({
     metadata: {
       distributionMethod: FORM_DISTRIBUTION_METHOD,
       formSource: normalizeText(source),
+      requestedRegionKey: metadata.requestedRegionKey || resolveLeadRegionFromLocation(location),
+      regionKey: metadata.regionKey || DEFAULT_LEAD_REGION_KEY,
+      regionLabel:
+        metadata.regionLabel || getLeadRegionLabel(metadata.regionKey || DEFAULT_LEAD_REGION_KEY),
+      regionFallback: metadata.regionFallback === true,
       queueIndex,
       pointerBeforeIncrement,
       assignedAtClientTimestamp: normalizeText(timestamp),
@@ -394,9 +535,11 @@ export async function getTodayFormAnalytics() {
     },
     {
       $group: {
-        _id: "$assignedUserId",
+        _id: { userId: "$assignedUserId", regionKey: "$metadata.regionKey" },
         assignedUserName: { $first: "$assignedUserName" },
         assignedPhone: { $first: "$assignedPhone" },
+        regionKey: { $first: "$metadata.regionKey" },
+        regionLabel: { $first: "$metadata.regionLabel" },
         leads: { $sum: 1 },
       },
     },
@@ -404,9 +547,11 @@ export async function getTodayFormAnalytics() {
   ]);
 
   return results.map((item) => ({
-    userId: item?._id ? String(item._id) : "",
+    userId: item?._id?.userId ? String(item._id.userId) : "",
     name: normalizeText(item?.assignedUserName) || "Unassigned",
     phone: normalizeText(item?.assignedPhone),
+    regionKey: normalizeLeadRegionKey(item?.regionKey),
+    regionLabel: normalizeText(item?.regionLabel) || getLeadRegionLabel(item?.regionKey),
     leads: Number(item?.leads) || 0,
   }));
 }

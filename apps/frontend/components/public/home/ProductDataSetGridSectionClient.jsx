@@ -274,10 +274,6 @@ export default function ProductDataSetGridSectionClient({
                       <span>{`\u20B9${formatPrice(basePrice)}`}</span>
                     </div>
 
-                    <div className="mt-1 text-[18px] leading-none text-[#f39c4a]">
-                      {"\u2605".repeat(5)}
-                    </div>
-
                     <div className="mt-4 grid grid-cols-2 gap-3">
                       <Link
                         href={`/product/${product.slug}`}

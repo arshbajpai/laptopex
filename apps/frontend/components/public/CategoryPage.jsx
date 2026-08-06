@@ -629,10 +629,6 @@ export default async function CategoryPage({
                       <span>{`\u20B9${Number(basePrice).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}</span>
                     </div>
 
-                    <div className="mt-1 text-[18px] leading-none text-[#f39c4a]">
-                      {"\u2605".repeat(5)}
-                    </div>
-
                     <div className="mt-4 grid grid-cols-2 gap-3">
                       <Link
                         href={productHref}

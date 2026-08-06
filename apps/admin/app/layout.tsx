@@ -17,6 +17,11 @@ config.autoAddCss = false;
 export const metadata: Metadata = {
   title: "LaptopEx Admin",
   description: "LaptopEx admin dashboard",
+  icons: {
+    icon: [{ url: "/favicon-laptopex.webp" }],
+    shortcut: [{ url: "/favicon-laptopex.webp" }],
+    apple: [{ url: "/favicon-laptopex.webp" }],
+  },
 };
 
 export default function RootLayout({

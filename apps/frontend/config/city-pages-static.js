@@ -9,6 +9,7 @@ export const CITY_TEMPLATE_KEYS = {
   SALES_V1: "city-sales-v1",
   SALES_V2: "city-sales-v2",
   BANGALORE_LP: "city-bangalore-lp",
+  NOIDA_LP: "city-noida-lp",
 };
 
 export const CITY_TEMPLATE_OPTIONS = [
@@ -26,6 +27,12 @@ export const CITY_TEMPLATE_OPTIONS = [
     key: CITY_TEMPLATE_KEYS.BANGALORE_LP,
     label: "Bangalore LP City Template",
     description: "Bangalore landing page layout with warranty, delivery, store, FAQ and product blocks.",
+  },
+  {
+    key: CITY_TEMPLATE_KEYS.NOIDA_LP,
+    label: "Noida LP City Template",
+    description:
+      "Noida landing page layout: price bands, Sector 3 workshop story, safety comparison, spec guidance, 3-tier delivery and 14 FAQs. Noida-specific copy — do not apply to another city without rewriting it.",
   },
 ];
 

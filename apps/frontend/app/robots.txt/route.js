@@ -5,6 +5,8 @@ import { getSiteBaseUrl } from "@/utils/siteBaseUrl";
 export const dynamic = "force-dynamic";
 
 const COMMON_DISALLOW_RULES = [
+  // Staging previews awaiting sign-off. Never crawlable, never indexable.
+  "/test/",
   "/category/",
   "/categories/",
   "/tag/",
@@ -56,6 +58,51 @@ const ROBOTS_RESPONSE_HEADERS = {
   "Cache-Control": "no-cache, max-age=0, must-revalidate",
 };
 
+// Paths that must never be crawlable, whatever robots.txt an admin has saved.
+// The served file comes from SeoSettings.robotsContent when one exists, so a rule
+// added only to COMMON_DISALLOW_RULES would silently never reach production.
+// These are re-injected into every User-agent group on the way out.
+const ENFORCED_DISALLOW_RULES = ["/test/"];
+
+// Insert each enforced rule into every group of `content` that is missing it. A
+// robots.txt rule only applies to the group it sits in, so a single global block
+// appended at the end would be ignored by any bot matching a more specific group.
+function enforceDisallowRules(content) {
+  const lines = String(content).split(/\r?\n/);
+  const output = [];
+  let groupRules = [];
+  let groupStart = -1;
+
+  const flushGroup = () => {
+    if (groupStart === -1) {
+      return;
+    }
+    const missing = ENFORCED_DISALLOW_RULES.filter((rule) => !groupRules.includes(rule));
+    // Insert directly after the User-agent line so the rule is unmissable.
+    output.splice(groupStart + 1, 0, ...missing.map((rule) => `Disallow: ${rule}`));
+    groupStart = -1;
+    groupRules = [];
+  };
+
+  lines.forEach((line) => {
+    if (/^\s*user-agent\s*:/i.test(line)) {
+      flushGroup();
+      groupStart = output.length;
+      output.push(line);
+      return;
+    }
+
+    const disallow = line.match(/^\s*disallow\s*:\s*(\S*)\s*$/i);
+    if (disallow && groupStart !== -1) {
+      groupRules.push(disallow[1]);
+    }
+    output.push(line);
+  });
+
+  flushGroup();
+  return output.join("\n");
+}
+
 function buildRobotsGroup(userAgent, { crawlDelay = "", extraAllows = [] } = {}) {
   const lines = [`User-agent: ${userAgent}`, "Allow: /"];
   COMMON_DISALLOW_RULES.forEach((rule) => lines.push(`Disallow: ${rule}`));
@@ -104,13 +151,13 @@ export async function GET() {
         ? storedRobots
         : buildDefaultRobotsContent(getSiteBaseUrl());
 
-    return new Response(content, {
+    return new Response(enforceDisallowRules(content), {
       status: 200,
       headers: ROBOTS_RESPONSE_HEADERS,
     });
   } catch {
     return new Response(
-      buildDefaultRobotsContent(getSiteBaseUrl()),
+      enforceDisallowRules(buildDefaultRobotsContent(getSiteBaseUrl())),
       {
         status: 200,
         headers: ROBOTS_RESPONSE_HEADERS,

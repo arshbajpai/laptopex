@@ -70,7 +70,7 @@ const LOCAL_BUSINESS_ENTRIES = [
     name: "LaptopEx Bangalore",
     urlPath: "/second-hand-laptop-in-bangalore",
     gmbUrl: "https://share.google/G9dr9ibcU6SlZzMRw",
-    streetAddress: "1st Floor, L63, 15th Cross, HSR Layout 6th Sector",
+    streetAddress: "Basement, First Office, 78, 14th Main Rd, sector 6, HSR layout",
     addressLocality: "Bangalore",
     addressRegion: "Karnataka",
     postalCode: "560102",
