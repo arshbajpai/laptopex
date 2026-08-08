@@ -10,6 +10,7 @@ export const CITY_TEMPLATE_KEYS = {
   SALES_V2: "city-sales-v2",
   BANGALORE_LP: "city-bangalore-lp",
   NOIDA_LP: "city-noida-lp",
+  GURGAON_LP: "city-gurgaon-lp",
 };
 
 export const CITY_TEMPLATE_OPTIONS = [
@@ -33,6 +34,12 @@ export const CITY_TEMPLATE_OPTIONS = [
     label: "Noida LP City Template",
     description:
       "Noida landing page layout: price bands, Sector 3 workshop story, safety comparison, spec guidance, 3-tier delivery and 14 FAQs. Noida-specific copy — do not apply to another city without rewriting it.",
+  },
+  {
+    key: CITY_TEMPLATE_KEYS.GURGAON_LP,
+    label: "Gurgaon LP City Template",
+    description:
+      "Gurgaon landing page layout: Experience Center story, live price bands from the curated grid, warranty-choice block, 3-tier delivery with a 2 PM cutoff, staged inspection list, corporate trial and 15 FAQs. Gurgaon-specific copy — do not apply to another city without rewriting it.",
   },
 ];
 
@@ -172,6 +179,16 @@ export const STATIC_CITY_PAGES = {
     happyCustomersPriorityCity: "Bangalore",
     content: {},
   },
+  // NOTE — deliberately left on SALES_V1 with its legacy copy.
+  //
+  // This entry is the SEED for "City Template 1", used when an admin creates a
+  // NEW city page. It is read from this file, never from the DB, so flipping the
+  // live Gurgaon row to city-gurgaon-lp does not touch it. Rewriting it here
+  // would silently change the defaults for every future Template-1 page.
+  //
+  // It still carries the "best deals in Delhi" string in infoCards[1] — present
+  // in 115 of 115 city page rows. Flagged, not fixed here: it needs its own
+  // migration across the other rows. See brief 15.1 A5.
   "second-hand-laptop-in-gurgaon": {
     slug: "second-hand-laptop-in-gurgaon",
     cityName: "Gurgaon",

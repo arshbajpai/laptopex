@@ -13,6 +13,18 @@ import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import { buildCityPageStructuredDataGraph } from "@/utils/cityStructuredData";
 import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
 
+// DELIBERATELY force-static, with no `revalidate`.
+//
+// These 112 /city/<slug>/ URLs are duplicates of /<slug>/ and self-canonicalise
+// to them, so they are crawl waste rather than pages we optimise (logged as
+// out-of-scope in the Gurgaon brief, part 15.4).
+//
+// Consequence worth knowing: the Google rating pill on the three city pages that
+// have one refreshes on DEPLOY ONLY here. The canonical /<slug>/ route runs ISR
+// at 6h and picks up the daily sync; this mirror does not. That is an accepted
+// trade — switching 112 pages to ISR to freshen a number on 3 duplicates that
+// point elsewhere is not worth the caching change. Do not assume the rating is
+// live on this route.
 export const dynamic = "force-static";
 
 const getCityPageBySlug = cache(async (slug) => {

@@ -6,12 +6,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import InlineEditableField from "@/components/admin/city-pages/InlineEditableField";
 import InlineEditableImageField from "@/components/admin/city-pages/InlineEditableImageField";
 import NoidaTemplateFields from "@/components/admin/city-pages/NoidaTemplateFields";
+import GurgaonTemplateFields from "@/components/admin/city-pages/GurgaonTemplateFields";
 
 const TEMPLATE_OPTIONS = [
-  { id: "city_1", label: "City Template 1 (Gurgaon Style)" },
+  { id: "city_1", label: "City Template 1 (Legacy Sales)" },
   { id: "city_2", label: "City Template 2 (Amravati Style)" },
   { id: "city_3", label: "City Template 3 (Bangalore LP Style)" },
   { id: "city_4", label: "City Template 4 (Noida Style)" },
+  { id: "city_5", label: "City Template 5 (Gurgaon Style)" },
 ];
 
 const DEFAULT_INFO_CARD = {
@@ -262,7 +264,7 @@ function validateForm(form) {
     return "City name is required.";
   }
 
-  if (!["city_1", "city_2", "city_3", "city_4"].includes(form.templateId)) {
+  if (!["city_1", "city_2", "city_3", "city_4", "city_5"].includes(form.templateId)) {
     return "Template selection is invalid.";
   }
 
@@ -705,7 +707,7 @@ export default function AdminCityPageEditor() {
             placeholder="recent-added"
           />
 
-          {form.templateId === "city_1" || form.templateId === "city_3" || form.templateId === "city_4" ? (
+          {["city_1", "city_3", "city_4", "city_5"].includes(form.templateId) ? (
             <>
               <InlineEditableField
                 label="3-Year Warranty Data Set"
@@ -843,6 +845,14 @@ export default function AdminCityPageEditor() {
 
       {form.templateId === "city_4" ? (
         <NoidaTemplateFields
+          form={form}
+          getValue={(path, fallback) => getNestedValue(form, path, fallback)}
+          updateField={updateField}
+        />
+      ) : null}
+
+      {form.templateId === "city_5" ? (
+        <GurgaonTemplateFields
           form={form}
           getValue={(path, fallback) => getNestedValue(form, path, fallback)}
           updateField={updateField}

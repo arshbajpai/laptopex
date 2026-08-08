@@ -5,12 +5,17 @@ export const CITY_PAGE_TEMPLATE_IDS = {
   CITY_2: "city_2",
   CITY_3: "city_3",
   CITY_4: "city_4",
+  CITY_5: "city_5",
 };
 
 export const CITY_PAGE_TEMPLATE_OPTIONS = [
   {
     id: CITY_PAGE_TEMPLATE_IDS.CITY_1,
-    label: "City Template 1 (Gurgaon Style)",
+    // A7: Gurgaon moved to Template 5. This template no longer describes any
+    // live page — it is the legacy sales layout, kept for the existing draft row
+    // and as a seed. `sourceSlug` still points at the Gurgaon STATIC entry in
+    // city-pages-static.js, which is a config fixture, not the live DB row.
+    label: "City Template 1 (Legacy Sales)",
     sourceSlug: "second-hand-laptop-in-gurgaon",
     rendererTemplateKey: CITY_TEMPLATE_KEYS.SALES_V1,
   },
@@ -35,6 +40,17 @@ export const CITY_PAGE_TEMPLATE_OPTIONS = [
     sourceSlug: "second-hand-laptop-in-noida",
     rendererTemplateKey: CITY_TEMPLATE_KEYS.NOIDA_LP,
     cityLocked: "Noida",
+  },
+  {
+    // Gurgaon-only. The copy is specific to the Sector 47 Experience Center
+    // (walk-in hours, the 2 PM delivery cutoff, measured road distances from
+    // Sector 47), so cloning it onto another city produces factually wrong
+    // claims even after city-name replacement.
+    id: CITY_PAGE_TEMPLATE_IDS.CITY_5,
+    label: "City Template 5 (Gurgaon Style)",
+    sourceSlug: "second-hand-laptop-in-gurgaon",
+    rendererTemplateKey: CITY_TEMPLATE_KEYS.GURGAON_LP,
+    cityLocked: "Gurgaon",
   },
 ];
 

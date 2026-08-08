@@ -3,12 +3,14 @@ import CitySalesTemplate from "@/components/public/city/templates/CitySalesTempl
 import CitySalesTemplateV2 from "@/components/public/city/templates/CitySalesTemplateV2";
 import CityBangaloreLandingTemplate from "@/components/public/city/templates/CityBangaloreLandingTemplate";
 import CityNoidaLandingTemplate from "@/components/public/city/templates/CityNoidaLandingTemplate";
+import CityGurgaonLandingTemplate from "@/components/public/city/templates/CityGurgaonLandingTemplate";
 
 const TEMPLATE_COMPONENTS = {
   [CITY_TEMPLATE_KEYS.SALES_V1]: CitySalesTemplate,
   [CITY_TEMPLATE_KEYS.SALES_V2]: CitySalesTemplateV2,
   [CITY_TEMPLATE_KEYS.BANGALORE_LP]: CityBangaloreLandingTemplate,
   [CITY_TEMPLATE_KEYS.NOIDA_LP]: CityNoidaLandingTemplate,
+  [CITY_TEMPLATE_KEYS.GURGAON_LP]: CityGurgaonLandingTemplate,
 };
 
 export default function CityTemplateRenderer({ cityPage }) {

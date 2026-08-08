@@ -7,19 +7,36 @@ export const DEFAULT_FOOTER_SETTINGS = {
   officeBlocks: [
     {
       title: "Head Office",
-      address: "LaptopEx, Ground Floor, Office No. 1, D-29, Sector 3, Noida, UP 201301",
-      mapLink: "https://share.google/xxfuMRtyBjA4PqgJT",
+      // Character-identical to the Noida store block and the Google listing.
+      // NAP consistency is a direct local ranking factor — "UP" vs "Uttar
+      // Pradesh" or a reordered line is enough to weaken the signal.
+      address:
+        "D-29, LaptopEx, Refurbished Laptops Provider., Office Number 1, Noida Sector 3, Noida, Uttar Pradesh 201301",
+      // CID 8089547106213411144 = 0x7043d83b9ba3b948. Direct and stable, rather
+      // than a share.google redirect wrapper.
+      mapLink: "https://www.google.com/maps?cid=8089547106213411144",
     },
     {
       title: "Bangalore Office",
       address:
-        "Basement, First Office, 78, 14th Main Rd, sector 6, HSR layout, Bengaluru, Karnataka, 560102",
-      mapLink: "https://share.google/G9dr9ibcU6SlZzMRw",
+        "Basement, First Office, 78, 14th Main Rd, Sector 6, HSR Layout, Bengaluru, Karnataka 560102",
+      // CID 14658254179882372264 = 0xcb6c94838b460ca8 — the same feature id the
+      // previous maps/place profile URL carried for "LaptopEx- Bangalore Head
+      // Office".
+      mapLink: "https://www.google.com/maps?cid=14658254179882372264",
     },
     {
       title: "Gurgaon Office",
-      address: "1X29 First Floor ILD Trade Center Gurgaon Sector 47, 122018",
-      mapLink: "https://share.google/clZfsiWzKzwowfgXF",
+      // Must stay character-identical to config/gbp-listings.js `gurgaon`
+      // (street + locality + region + postcode) and to the store block on
+      // /second-hand-laptop-in-gurgaon/. NAP consistency is a direct local
+      // ranking factor, so a "close enough" variant here actively costs us.
+      address:
+        "1X29 First Floor, ILD Trade Centre, Badshahpur Sohna Road, D1 Block, Sector 47, Gurugram, Haryana 122018",
+      // CID 11805060551357892519 = 0xa3d400068baa07a7 — the feature id Google's
+      // own Maps embed pairs with "LaptopEx- Refurbished Laptop experience
+      // Center". Direct and stable, rather than a share.google redirect wrapper.
+      mapLink: "https://www.google.com/maps?cid=11805060551357892519",
     },
   ],
   registeredOfficeLabel: "Reg Office",

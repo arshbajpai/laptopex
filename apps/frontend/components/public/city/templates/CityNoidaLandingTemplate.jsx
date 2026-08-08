@@ -1,5 +1,6 @@
 import NcrCityLandingTemplate from "@/components/public/lp/NcrCityLandingTemplate";
 import { resolveNoidaCityPageContent } from "@/config/noida-page-content";
+import { resolveGbpRatingLine } from "@/utils/gbpRatings";
 
 /**
  * CityPage template `city-noida-lp` (admin: "City Template 4 — Noida Style").
@@ -16,11 +17,18 @@ import { resolveNoidaCityPageContent } from "@/config/noida-page-content";
  * @graph (utils/cityStructuredData), and `emitSchema: false` keeps this template
  * from adding a duplicate FAQPage / LocalBusiness / BreadcrumbList node.
  */
-export default function CityNoidaLandingTemplate({ cityPage }) {
+export default async function CityNoidaLandingTemplate({ cityPage }) {
   const content = resolveNoidaCityPageContent(cityPage);
   if (!content) {
     return null;
   }
 
-  return <NcrCityLandingTemplate content={content} />;
+  // Live Google rating, refreshed daily by scripts/sync-gbp-ratings.cjs. Resolved
+  // here rather than in config because the config value is evaluated at module
+  // scope and cannot await a DB read. Empty string = no rating known = no pill.
+  const ratingText = await resolveGbpRatingLine("noida");
+
+  return (
+    <NcrCityLandingTemplate content={{ ...content, hero: { ...content.hero, ratingText } }} />
+  );
 }

@@ -4,6 +4,7 @@ import FaIcon from "@/components/shared/FaIcon";
 import BangaloreDeliveryZones from "@/components/public/lp/BangaloreDeliveryZones";
 import BangaloreHeroSlider from "@/components/public/lp/BangaloreHeroSlider";
 import BangaloreHappyCustomersSection from "@/components/public/lp/BangaloreHappyCustomersSection";
+import { resolveGbpRatingLine } from "@/utils/gbpRatings";
 import {
   BANGALORE_LP_CONTENT,
   BANGALORE_LP_DATASETS,
@@ -529,7 +530,11 @@ export default async function CityBangaloreLandingTemplate({ cityPage }) {
     includePremiumDataSets: false,
   });
   const premiumSlug = datasets.premiumThreeYear || BANGALORE_LP_DATASETS.premiumThreeYear;
-  const hero = content.hero;
+  // Live Google rating, refreshed daily by scripts/sync-gbp-ratings.cjs. Resolved
+  // here rather than in config because the config value is evaluated at module
+  // scope and cannot await a DB read. Empty string = no rating known = no pill.
+  const ratingText = await resolveGbpRatingLine("bangalore");
+  const hero = { ...content.hero, ratingText };
 
   return (
     <main className="bg-white pb-16">

@@ -28,7 +28,7 @@ export default function BangaloreStoreSection() {
                 <span>
                   Basement, First Office, 78, 14th Main Rd,
                   <br />
-                  sector 6, HSR layout, Bengaluru, Karnataka, 560102
+                  Sector 6, HSR Layout, Bengaluru, Karnataka 560102
                 </span>
               </div>
               <div className="grid grid-cols-[22px_1fr] items-start gap-3.5 text-[15px] leading-[1.55] text-[#4b5563]">
@@ -52,8 +52,10 @@ export default function BangaloreStoreSection() {
           </article>
 
           <div className="relative h-[280px] overflow-hidden rounded-lg border border-[#d9e2ef] bg-[#eef5ff] sm:h-[390px]">
+            {/* CID 14658254179882372264 = 0xcb6c94838b460ca8 — same listing the
+                sitewide footer and the ElectronicsStore sameAs point at. */}
             <a
-              href="https://share.google/TKQpvmDDMii2HYWMs"
+              href="https://www.google.com/maps?cid=14658254179882372264"
               target="_blank"
               rel="noopener"
               className="absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded bg-white px-3 py-2 text-[14px] font-extrabold text-[#2563eb] shadow-[0_6px_18px_rgba(17,24,39,0.12)]"
@@ -64,8 +66,8 @@ export default function BangaloreStoreSection() {
             <div className="absolute inset-x-3 bottom-3 z-10 rounded-md bg-white/95 px-3 py-2.5 text-[13px] font-extrabold leading-[1.45] text-[#111827] shadow-[0_8px_22px_rgba(17,24,39,0.14)]">
               LaptopEx — HSR Layout{" "}
               <span className="block font-medium text-[#4b5563]">
-                Basement, First Office, 78, 14th Main Rd, sector 6, HSR layout, Bengaluru,
-                Karnataka, 560102
+                Basement, First Office, 78, 14th Main Rd, Sector 6, HSR Layout, Bengaluru,
+                Karnataka 560102
               </span>
             </div>
             <iframe

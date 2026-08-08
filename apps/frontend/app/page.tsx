@@ -9,6 +9,7 @@ import connectToDatabase from "@/lib/mongodb";
 import Settings from "@/models/Settings";
 import { resolveHomePageDataFromSettings } from "@/config/home-page-defaults";
 import { DEFAULT_FOOTER_SETTINGS } from "@/config/footer-settings-defaults";
+import { GBP_LISTINGS } from "@/config/gbp-listings";
 import ProductDataSet from "@/models/ProductDataSet";
 import Product from "@/models/Product";
 import { buildMetadataWithGlobalSeo, getGlobalSeoDefaults } from "@/utils/globalSeo";
@@ -44,38 +45,29 @@ const HOME_ITEMLIST_CONFIGS = [
   },
 ];
 
-const LOCAL_BUSINESS_ENTRIES = [
-  {
-    key: "noida",
-    name: "LaptopEx Noida",
-    urlPath: "/second-hand-laptop-in-noida",
-    gmbUrl: "https://share.google/xxfuMRtyBjA4PqgJT",
-    streetAddress: "Ground Floor, Office No. 1, D-29, Sector 3",
-    addressLocality: "Noida",
-    addressRegion: "Uttar Pradesh",
-    postalCode: "201301",
-  },
-  {
-    key: "gurgaon",
-    name: "LaptopEx Gurgaon",
-    urlPath: "/second-hand-laptop-in-gurgaon",
-    gmbUrl: "https://share.google/clZfsiWzKzwowfgXF",
-    streetAddress: "1X29 First Floor, ILD Trade Center, Gurgaon Sector 47",
-    addressLocality: "Gurgaon",
-    addressRegion: "Haryana",
-    postalCode: "122018",
-  },
-  {
-    key: "bangalore",
-    name: "LaptopEx Bangalore",
-    urlPath: "/second-hand-laptop-in-bangalore",
-    gmbUrl: "https://share.google/G9dr9ibcU6SlZzMRw",
-    streetAddress: "Basement, First Office, 78, 14th Main Rd, sector 6, HSR layout",
-    addressLocality: "Bangalore",
-    addressRegion: "Karnataka",
-    postalCode: "560102",
-  },
-];
+/**
+ * Homepage LocalBusiness nodes, derived from config/gbp-listings.js.
+ *
+ * These used to be a hand-maintained fourth copy of the same three addresses,
+ * and every one had drifted: Gurgaon read "ILD Trade Center" with locality
+ * "Gurgaon" and no Badshahpur Sohna Road or D1 Block; Bangalore read "sector 6,
+ * HSR layout" with locality "Bangalore"; all three pointed at stale
+ * share.google links. NAP inconsistency is a direct local ranking factor, so
+ * the address now has exactly one source of truth and cannot drift again.
+ *
+ * `urlPath` comes from each listing's own citySlug, so adding a city to
+ * GBP_LISTINGS adds it here automatically.
+ */
+const LOCAL_BUSINESS_ENTRIES = Object.values(GBP_LISTINGS).map((listing) => ({
+  key: listing.key,
+  name: listing.name,
+  urlPath: `/${listing.citySlug}`,
+  gmbUrl: listing.profileUrl,
+  streetAddress: listing.streetAddress,
+  addressLocality: listing.addressLocality,
+  addressRegion: listing.addressRegion,
+  postalCode: listing.postalCode,
+}));
 
 function normalizeText(value: unknown) {
   return String(value || "").trim();

@@ -196,6 +196,16 @@ function normalizeSlugValue(value) {
   return String(value || "").trim().toLowerCase();
 }
 
+// ISR, 6 hours. The Gurgaon, Noida and Bangalore city pages render a live Google
+// rating that a daily cron refreshes in the `gbpratings` collection; without a
+// revalidate window the value freezes at build time and only moves on deploy.
+//
+// Six hours rather than one because the source job runs daily — finer precision
+// buys nothing and costs regenerations. This route also serves ~290 other pages
+// (categories, CMS pages, blogs); they simply pick up DB edits within 6h too,
+// which is an improvement over deploy-only.
+export const revalidate = 21600;
+
 export async function generateStaticParams() {
   // Connection failures abort the build rather than silently yielding an empty
   // list — see utils/staticParamsGuard.js for why.

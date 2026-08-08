@@ -145,7 +145,7 @@ export const BANGALORE_LP_CONTENT = {
     officeHeading: "LaptopEx — HSR Layout",
     addressLines: [
       "Basement, First Office, 78, 14th Main Rd,",
-      "sector 6, HSR layout, Bengaluru, Karnataka, 560102",
+      "Sector 6, HSR Layout, Bengaluru, Karnataka 560102",
     ],
     phone: "+91 73031 34098",
     phoneHref: "tel:+917303134098",
@@ -154,10 +154,12 @@ export const BANGALORE_LP_CONTENT = {
     directionsHref:
       "https://wa.me/919742758883?text=Hi%20LaptopEx%2C%20please%20share%20directions%20to%20your%20HSR%20Layout%20office.",
     mapLabel: "Open in Maps",
-    mapHref: "https://share.google/TKQpvmDDMii2HYWMs",
+    // CID 14658254179882372264 = 0xcb6c94838b460ca8 — same link as the sitewide
+    // footer and the ElectronicsStore sameAs.
+    mapHref: "https://www.google.com/maps?cid=14658254179882372264",
     mapOverlayTitle: "LaptopEx — HSR Layout",
     mapOverlayAddress:
-      "Basement, First Office, 78, 14th Main Rd, sector 6, HSR layout, Bengaluru, Karnataka, 560102",
+      "Basement, First Office, 78, 14th Main Rd, Sector 6, HSR Layout, Bengaluru, Karnataka 560102",
     mapEmbedUrl: "https://www.google.com/maps?q=LaptopEx-%20Bangalore%20Head%20Office&output=embed",
     sameDayLabel: "Same Day",
     sameDayHeading: "Same Day Delivery",

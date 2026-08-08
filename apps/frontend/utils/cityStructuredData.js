@@ -1,14 +1,22 @@
 import { cache } from "react";
 import connectToDatabase from "@/lib/mongodb";
 import Settings from "@/models/Settings";
-import ProductDataSet from "@/models/ProductDataSet";
-import Product from "@/models/Product";
 import { CITY_TEMPLATE_KEYS } from "@/config/city-pages-static";
 import { resolveCityTemplateRuntimeData } from "@/components/public/city/templateRuntime";
 import { buildAbsoluteUrl, getSiteUrl, resolveCanonicalUrl } from "@/utils/seo";
 import { resolveProductCardPricing } from "@/utils/productCardPricing";
 import { getProductWarrantyLabel } from "@/utils/productWarranty";
 import { getGbpListingForPage } from "@/config/gbp-listings";
+import { resolveRenderedGridProducts } from "@/utils/curatedGridProducts";
+
+// Templates that render a trending grid and a 3-year grid, and nothing else. The
+// 1-year dataset is never on the page for these, so emitting it as schema would
+// describe products the crawler cannot see.
+const LP_STYLE_TEMPLATE_KEYS = new Set([
+  CITY_TEMPLATE_KEYS.BANGALORE_LP,
+  CITY_TEMPLATE_KEYS.NOIDA_LP,
+  CITY_TEMPLATE_KEYS.GURGAON_LP,
+]);
 
 const DEFAULT_PAGE_TITLE_PREFIX = "Second Hand Laptop in";
 const DEFAULT_SERVICE_TYPE = "Refurbished Laptop Sales";
@@ -18,7 +26,6 @@ const DEFAULT_SERVICE_TYPE = "Refurbished Laptop Sales";
 // Marking up ratings collected on another platform is against Google's
 // structured-data guidelines; they already surface the rating themselves.
 // Verified store facts live in config/gbp-listings.js.
-const datasetProductsCache = new Map();
 
 const CITY_STATE_MAP = {
   delhi: "Delhi",
@@ -156,6 +163,23 @@ function resolveStateByCity(cityName, address = "") {
   return matchedState || "";
 }
 
+/**
+ * Shapes a Google Business Profile URL can legitimately take.
+ *
+ * The `maps?cid=` form was missing, which mattered: a city page given a CID URL
+ * failed this check silently and fell through to the bare, address-less
+ * LocalBusiness node — the exact node that is structured-data spam and carries
+ * manual-action risk. The three GBP-listed cities never hit this path (the
+ * verified-listing branch runs first), so the bug was invisible on them and
+ * would only have surfaced on one of the other ~112 city pages.
+ *
+ * Covers regional hosts (google.co.in) and the maps.google.com/?cid= variant.
+ * Deliberately NOT a bare /cid=\d+/ — that would match any URL carrying a cid
+ * query param, Google-owned or not.
+ */
+const GBP_URL_PATTERN =
+  /(share\.google\/|google\.[a-z.]+\/maps\/place|google\.[a-z.]+\/maps\?cid=\d+|maps\.google\.[a-z.]+\/\?cid=\d+|g\.page\/)/i;
+
 function extractGmbUrl(cityPage) {
   const candidates = [
     cityPage?.gmbUrl,
@@ -169,11 +193,7 @@ function extractGmbUrl(cityPage) {
     .map((item) => normalizeText(item))
     .filter((item) => /^https?:\/\//i.test(item));
 
-  return (
-    candidates.find((url) =>
-      /(share\.google\/|google\.com\/maps\/place|g\.page\/)/i.test(url),
-    ) || ""
-  );
+  return candidates.find((url) => GBP_URL_PATTERN.test(url)) || "";
 }
 
 function buildFaqSchema(cityPage, pageUrl) {
@@ -225,16 +245,6 @@ function buildBreadcrumbSchema(pageUrl, pageTitle) {
   };
 }
 
-function getUniqueObjectIdStrings(values) {
-  return Array.from(
-    new Set(
-      (Array.isArray(values) ? values : [])
-        .map((item) => normalizeText(item))
-        .filter(Boolean),
-    ),
-  );
-}
-
 function getDatasetSectionsForSchema(cityPage, runtimeData) {
   const cityName = resolveCityName(cityPage);
   const content = cityPage?.content && typeof cityPage.content === "object" ? cityPage.content : {};
@@ -269,7 +279,7 @@ function getDatasetSectionsForSchema(cityPage, runtimeData) {
       });
     }
 
-    if (templateKey !== CITY_TEMPLATE_KEYS.BANGALORE_LP) {
+    if (!LP_STYLE_TEMPLATE_KEYS.has(templateKey)) {
       const premiumOneYearSlug = normalizeText(
         runtimeData?.premiumOneYearSlug || cityPage?.datasets?.premiumOneYear || "1-year-warranty",
       );
@@ -287,96 +297,6 @@ function getDatasetSectionsForSchema(cityPage, runtimeData) {
   }
 
   return sections;
-}
-
-async function resolveProductsForDataset({ slug, limit }) {
-  const safeSlug = normalizeText(slug);
-  const safeLimit = clampLimit(limit, 8);
-  if (!safeSlug) {
-    return [];
-  }
-
-  const cacheKey = `${safeSlug}:${safeLimit}`;
-  if (datasetProductsCache.has(cacheKey)) {
-    return datasetProductsCache.get(cacheKey);
-  }
-
-  const pending = (async () => {
-    const dataSet = await ProductDataSet.findOne({
-      slug: safeSlug,
-      isDeleted: false,
-      isActive: { $ne: false },
-    })
-      .select("products")
-      .lean();
-
-    const entries = Array.isArray(dataSet?.products) ? [...dataSet.products] : [];
-    const orderedEntries = entries
-      .sort((a, b) => Number(a?.priority || 0) - Number(b?.priority || 0))
-      .slice(0, safeLimit);
-
-    const selectedProductIds = getUniqueObjectIdStrings(
-      orderedEntries.map((entry) => entry?.productId),
-    );
-
-    const selectedProducts = await Product.find({
-      _id: { $in: selectedProductIds },
-      isDeleted: false,
-      isActive: true,
-    })
-      .select(
-        "title slug basePrice comparePrice stock stockStatus images variations.price variations.comparePrice variations.stock variations.stockStatus warranty attributes.warranty productAttributes filterAttributeIndex",
-      )
-      .lean();
-
-    const productById = new Map(
-      (Array.isArray(selectedProducts) ? selectedProducts : []).map((item) => [
-        normalizeText(item?._id),
-        item,
-      ]),
-    );
-
-    const orderedProducts = orderedEntries
-      .map((entry) => productById.get(normalizeText(entry?.productId)))
-      .filter(Boolean);
-
-    if (orderedProducts.length >= safeLimit) {
-      return orderedProducts.slice(0, safeLimit);
-    }
-
-    const excludedIds = getUniqueObjectIdStrings(orderedProducts.map((item) => item?._id));
-    const fallbackProducts = await Product.find({
-      isDeleted: false,
-      isActive: true,
-      ...(excludedIds.length > 0 ? { _id: { $nin: excludedIds } } : {}),
-    })
-      .sort({ createdAt: -1 })
-      .limit(Math.min(safeLimit * 3, 50))
-      .select(
-        "title slug basePrice comparePrice stock stockStatus images variations.price variations.comparePrice variations.stock variations.stockStatus warranty attributes.warranty productAttributes filterAttributeIndex",
-      )
-      .lean();
-
-    for (const fallbackProduct of fallbackProducts) {
-      const productSlug = normalizeText(fallbackProduct?.slug);
-      if (!productSlug) {
-        continue;
-      }
-      orderedProducts.push(fallbackProduct);
-      if (orderedProducts.length >= safeLimit) {
-        break;
-      }
-    }
-
-    return orderedProducts.slice(0, safeLimit);
-  })()
-    .catch((error) => {
-      datasetProductsCache.delete(cacheKey);
-      throw error;
-    });
-
-  datasetProductsCache.set(cacheKey, pending);
-  return pending;
 }
 
 const getStructuredDataSettings = cache(async () => {
@@ -437,44 +357,44 @@ async function buildProductListingSchemas(cityPage, pageUrl) {
     return [];
   }
 
-  const schemas = [];
-  for (const section of sections) {
-    const products = await resolveProductsForDataset(section);
-    const itemListElement = products
-      .map((product, index) => {
-        const slug = normalizeText(product?.slug);
-        if (!slug) {
-          return null;
-        }
-        return {
-          "@type": "ListItem",
-          position: index + 1,
-          url: buildAbsoluteUrl(`/product/${slug}`),
-          name: normalizeText(product?.title) || `Product ${index + 1}`,
-        };
-      })
-      .filter(Boolean);
+  // ONE ItemList per page, describing exactly the products the grids render.
+  //
+  // Dedup is by product SLUG, first-seen wins, so the trending grid keeps
+  // position 1. A product appearing in both grids gets one ListItem and one
+  // Product node — that overlap was the actual source of "Multiple ListItem
+  // elements defined on page". The 1-year and 3-year listings of one laptop are
+  // DIFFERENT products with different slugs and prices; both are legitimate and
+  // both stay. Resolution runs through utils/curatedGridProducts.js, the same
+  // module the price bands use, so schema mirrors the grid structurally rather
+  // than by convention.
+  const products = await resolveRenderedGridProducts(sections);
+  if (products.length === 0) {
+    return [];
+  }
 
-    if (itemListElement.length === 0) {
-      continue;
-    }
-
-    schemas.push({
+  const cityName = resolveCityName(cityPage);
+  const schemas = [
+    {
       "@type": "ItemList",
-      "@id": `${pageUrl}#itemlist-${section.key}`,
-      name: section.title,
-      itemListElement,
-    });
+      "@id": `${pageUrl}#itemlist`,
+      name: `Refurbished laptops available in ${cityName}`,
+      numberOfItems: products.length,
+      itemListElement: products.map((product, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        url: buildAbsoluteUrl(`/product/${normalizeText(product?.slug)}`),
+        name: normalizeText(product?.title) || normalizeText(product?.slug),
+      })),
+    },
+  ];
 
-    products.forEach((product, productIndex) => {
-      const schema = buildProductSchema(product, pageUrl);
-      if (schema) {
-        schemas.push({
-          ...schema,
-          "@id": `${pageUrl}#product-${section.key}-${productIndex + 1}`,
-        });
-      }
-    });
+  // buildProductSchema keys each node to its own product URL, so the slug-level
+  // dedup above makes every @id unique by construction. No override needed.
+  for (const product of products) {
+    const schema = buildProductSchema(product, pageUrl);
+    if (schema) {
+      schemas.push(schema);
+    }
   }
 
   return schemas;

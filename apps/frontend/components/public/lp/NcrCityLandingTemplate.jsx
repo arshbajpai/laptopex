@@ -16,6 +16,58 @@ function HeadingUnderline() {
   return <div className="mx-auto mt-3 h-1 w-14 rounded-full bg-[#ff8a00]" />;
 }
 
+/**
+ * Optional link row for a prose section. Reuses the AreaChips pill exactly — same
+ * border, radius, weight and palette — so this introduces no new visual language.
+ * Renders nothing without `links`, which is why every existing page is unaffected.
+ *
+ * It exists because the required in-body internal links (Part 6.6) had nowhere to
+ * live: prose blocks on this template render plain strings, so a link inside a
+ * paragraph could not survive.
+ */
+function SectionLinks({ label, links, align = "center" }) {
+  if (!Array.isArray(links) || links.length === 0) {
+    return null;
+  }
+  return (
+    <div className={`mt-6 ${align === "center" ? "text-center" : ""}`}>
+      {label ? (
+        <p className="mb-3 text-xs font-extrabold uppercase tracking-[1.5px] text-slate-500">
+          {label}
+        </p>
+      ) : null}
+      <div className={`flex flex-wrap gap-2.5 ${align === "center" ? "justify-center" : ""}`}>
+        {links.map((link) => (
+          <a
+            key={link.href}
+            href={link.href}
+            className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-[#22b34e]/50 hover:text-[#12843a]"
+          >
+            {link.label}
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Optional section CTA. Same green button already used by the delivery block. */
+function SectionCta({ label, href }) {
+  if (!label || !href) {
+    return null;
+  }
+  return (
+    <div className="mt-7 text-center">
+      <a
+        href={href}
+        className="inline-flex h-12 items-center justify-center rounded-lg bg-[#19d466] px-6 text-[15px] font-bold text-white transition hover:brightness-105"
+      >
+        {label}
+      </a>
+    </div>
+  );
+}
+
 /* ------------------------------- S1 · HERO ------------------------------- */
 function Hero({ content }) {
   const hero = content.hero;
@@ -80,6 +132,18 @@ function Hero({ content }) {
               <FaIcon iconClassName="fa-solid fa-phone" className="text-base" aria-hidden="true" />
               {content.phone.display}
             </a>
+            {/* Optional in-page anchor — "Visit the Experience Center" →
+                #visit-delivery on the Gurgaon page. Same outline-button class as
+                the phone CTA directly above it, so this adds a button, not a
+                style. Renders only for a page that sets both props. */}
+            {hero.anchorCtaLabel && hero.anchorCtaHref ? (
+              <a
+                href={hero.anchorCtaHref}
+                className="inline-flex h-14 items-center justify-center gap-2.5 rounded-lg border-2 border-white/30 bg-white/[0.06] px-7 text-[16px] font-bold text-white transition hover:bg-white/[0.12]"
+              >
+                {hero.anchorCtaLabel}
+              </a>
+            ) : null}
           </div>
         </div>
 
@@ -167,6 +231,8 @@ function WorkshopStory({ content }) {
             </p>
           ))}
         </div>
+        <SectionLinks links={workshop.links} />
+        <SectionCta label={workshop.ctaLabel} href={workshop.ctaHref} />
 
         {/* TODO(noida-workshop-photos): restore the 3-up photo grid once real
             photographs of the Sector 3 bench, a technician at work and the graded
@@ -268,6 +334,8 @@ function PriceBands({ content }) {
             </p>
           ))}
         </div>
+
+        <SectionLinks label={price.linksLabel} links={price.links} />
       </div>
     </section>
   );
@@ -303,6 +371,8 @@ function ConfigGuide({ content }) {
             </article>
           ))}
         </div>
+
+        <SectionLinks links={guide.links} />
       </div>
     </section>
   );
@@ -376,6 +446,8 @@ function SafetyComparison({ content }) {
         <p className="mx-auto mt-6 max-w-[820px] text-[15px] leading-[1.7] text-slate-600">
           {safety.closing}
         </p>
+
+        <SectionLinks links={safety.links} />
       </div>
     </section>
   );
@@ -549,6 +621,14 @@ function StoreCard({ store, withMap }) {
               <span>{store.hours}</span>
             </div>
           </div>
+          {/* Getting-here advice, not a NAP fact. Kept out of the icon list above
+              so the address / phone / hours triad stays scannable, and given the
+              same muted footnote treatment the delivery-zone timing note uses. */}
+          {store.transportNote ? (
+            <p className="mt-3.5 text-[13.5px] leading-[1.6] text-slate-500">
+              {store.transportNote}
+            </p>
+          ) : null}
           <div className="mt-5 flex flex-wrap gap-2.5">
             <a
               href={store.directionsHref}
@@ -673,8 +753,22 @@ function DeliverySection({ content }) {
 }
 
 /* ------------------------- S9 · BUYER CHECKLIST -------------------------- */
+// Column counts are a STATIC map, never an interpolated class name. Tailwind
+// scans source text, so `lg:grid-cols-${n}` is purged at build and the grid
+// silently collapses to one column. Both variants must appear literally.
+const CHECKLIST_GRID_COLS = {
+  4: "sm:grid-cols-2 lg:grid-cols-4",
+  5: "sm:grid-cols-2 lg:grid-cols-5",
+};
+
 function Checklist({ content }) {
   const checklist = content.checklist;
+  // Renders nothing rather than a heading over an empty grid — a city may
+  // scaffold this section before its list exists.
+  if (!checklist?.items?.length) {
+    return null;
+  }
+  const gridCols = CHECKLIST_GRID_COLS[checklist.gridCols] || CHECKLIST_GRID_COLS[5];
   return (
     <section className="bg-gradient-to-b from-[#f8fbff] to-[#eef5ff] px-4 py-12 md:py-16">
       <div className="mx-auto max-w-[1180px] text-center">
@@ -686,7 +780,7 @@ function Checklist({ content }) {
         <p className="mx-auto mt-3.5 max-w-[720px] text-[15px] leading-[1.7] text-slate-600">
           {checklist.intro}
         </p>
-        <div className="mt-8 grid gap-4 text-left sm:grid-cols-2 lg:grid-cols-5">
+        <div className={`mt-8 grid gap-4 text-left ${gridCols}`}>
           {checklist.items.map((item) => (
             <article key={item.title} className="rounded-2xl border border-[#c8d8ee] bg-white/70 p-5">
               <div className="mx-auto mb-5 flex h-[50px] w-[50px] items-center justify-center rounded-full bg-[#ff8a00]/10 text-[#ff8a00]">
@@ -700,6 +794,8 @@ function Checklist({ content }) {
         <p className="mx-auto mt-6 max-w-[760px] text-[15px] leading-[1.7] text-slate-600">
           {checklist.closing}
         </p>
+
+        <SectionLinks links={checklist.links} />
       </div>
     </section>
   );
@@ -735,6 +831,8 @@ function LocalContext({ content }) {
             </div>
           ))}
         </div>
+
+        <SectionCta label={local.ctaLabel} href={local.ctaHref} />
       </div>
     </section>
   );

@@ -29,7 +29,11 @@ const BASE_PHONE_DISPLAY = "+91 73031 34098";
 const BASE_PHONE_TEL = "tel:+917303134098";
 const BASE_WHATSAPP = "917303134098";
 const SCHEMA_TELEPHONE = "+917303134098";
-const OFFICE_HOURS = "Mon–Sat: 10:00 AM – 7:00 PM";
+// Hours are per-store, not shared. A single constant published 10:00–19:00 for
+// both locations, which was wrong for Gurgaon in three places at once: the store
+// card, the FAQ answer, and the openingHoursSpecification in the JSON-LD.
+const NOIDA_HOURS = "Mon–Sat: 10:00 AM – 7:00 PM";
+const GURGAON_HOURS = "Mon–Sat: 11:00 AM – 7:30 PM";
 
 export const NCR_BUDGET_OPTIONS = [
   "Under ₹20,000",
@@ -84,44 +88,71 @@ export const TRUST_STRIP = [
 const STORE_LOCATIONS = {
   gurgaon: {
     key: "gurgaon",
-    name: "LaptopEx — Sector 47, Gurgaon",
-    addressLines: ["1X29, First Floor, ILD Trade Center,", "Sector 47, Gurgaon, Haryana 122018"],
+    name: "LaptopEx Experience Center — Sector 47, Gurgaon",
+    addressLines: [
+      "1X29 First Floor, ILD Trade Centre,",
+      "Badshahpur Sohna Road, D1 Block, Sector 47,",
+      "Gurugram, Haryana 122018",
+    ],
     phone: BASE_PHONE_DISPLAY,
     phoneHref: BASE_PHONE_TEL,
-    hours: OFFICE_HOURS,
-    mapOverlayTitle: "LaptopEx — Sector 47, Gurgaon",
-    mapOverlayAddress: "1X29, ILD Trade Center, Sector 47, Gurgaon 122018",
+    hours: GURGAON_HOURS,
+    // One line on transport, in the store block only. The metro is 9 km away and
+    // is never a selling point on this page — see the Noida page for the
+    // opposite case.
+    transportNote:
+      "Rapid Metro Sector 55–56 is about 9 km away; most visitors drive or take a cab — parking is available at ILD Trade Centre.",
+    mapOverlayTitle: "LaptopEx Experience Center — Sector 47, Gurgaon",
+    mapOverlayAddress: "1X29, ILD Trade Centre, Sector 47, Gurugram 122018",
+    // Query the BUSINESS by name, not the address — an address-only query drops a
+    // generic pin with no info card. Same fix already applied to Noida. z=17 keeps
+    // it framed on the unit rather than the sector.
     mapEmbedUrl:
-      "https://www.google.com/maps?q=ILD%20Trade%20Center%20Sector%2047%20Gurgaon&output=embed",
-    mapHref: "https://www.google.com/maps/search/ILD+Trade+Center+Sector+47+Gurgaon",
+      "https://www.google.com/maps?q=LaptopEx-%20Refurbished%20Laptop%20experience%20Center%2C%20ILD%20Trade%20Centre%2C%20Sector%2047%2C%20Gurugram%20122018&z=17&hl=en&output=embed",
+    // Visible "Open in Maps" button. CID 11805060551357892519 =
+    // 0xa3d400068baa07a7 — direct and stable, and the same URL the sitewide
+    // footer and `schema.gmbUrl` use, so a visitor and a crawler both land on
+    // the identical listing from anywhere on the site.
+    mapHref: "https://www.google.com/maps?cid=11805060551357892519",
     directionsHref: waHref(
       BASE_WHATSAPP,
       "Hi LaptopEx, please share directions to your Gurgaon (Sector 47) store.",
     ),
-    // Approximate — VERIFY before publishing LocalBusiness schema.
     schema: {
+      type: "ElectronicsStore",
       addressLocality: "Gurugram",
       addressRegion: "Haryana",
       postalCode: "122018",
-      latitude: 28.4211,
-      longitude: 77.0469,
+      // Verified from the Google Business Profile, 8 Aug 2026.
+      latitude: 28.4250651,
+      longitude: 77.0404034,
+      openingHours: { opens: "11:00", closes: "19:30" },
+      priceRange: "₹19,000 - ₹45,500",
+      gmbUrl: "https://www.google.com/maps?cid=11805060551357892519",
+      areaServed: ["Gurugram", "Manesar"],
     },
   },
   noida: {
     key: "noida",
     name: "LaptopEx — Head Office, Sector 3, Noida",
-    addressLines: ["Ground Floor, Office No. 1, D-29,", "Sector 3, Noida, Uttar Pradesh 201301"],
+    addressLines: [
+      "D-29, LaptopEx, Refurbished Laptops Provider.,",
+      "Office Number 1, Noida Sector 3,",
+      "Noida, Uttar Pradesh 201301",
+    ],
     phone: BASE_PHONE_DISPLAY,
     phoneHref: BASE_PHONE_TEL,
-    hours: OFFICE_HOURS,
+    hours: NOIDA_HOURS,
     mapOverlayTitle: "LaptopEx — Head Office, Sector 3, Noida",
-    mapOverlayAddress: "D-29, Sector 3, Noida 201301",
+    mapOverlayAddress: "D-29, Office Number 1, Noida Sector 3, Noida, Uttar Pradesh 201301",
     // Query the business by NAME plus address, not the address alone — "D-29
     // Sector 3 Noida" only dropped a generic address pin and never surfaced the
     // LaptopEx listing. z=16 keeps it framed on the office rather than the city.
     mapEmbedUrl:
       "https://www.google.com/maps?q=LaptopEx%2C%20D-29%2C%20Sector%203%2C%20Noida%2C%20Uttar%20Pradesh%20201301&z=16&hl=en&output=embed",
-    mapHref: "https://www.google.com/maps/search/LaptopEx+D-29+Sector+3+Noida",
+    // CID 8089547106213411144 = 0x7043d83b9ba3b948 — same link as the sitewide
+    // footer, so a visitor lands on the identical listing from either place.
+    mapHref: "https://www.google.com/maps?cid=8089547106213411144",
     directionsHref: waHref(
       BASE_WHATSAPP,
       "Hi LaptopEx, please share directions to your Noida (Sector 3) head office.",
@@ -133,10 +164,11 @@ const STORE_LOCATIONS = {
       postalCode: "201301",
       latitude: 28.5813025,
       longitude: 77.3173432,
+      openingHours: { opens: "10:00", closes: "19:00" },
       priceRange: "₹19,000 - ₹46,000",
       // Verified Google Business Profile for THIS location (4.6 / 440 reviews),
       // as supplied by the business. Knowledge Graph feature id: /g/11ft5r6kzl.
-      gmbUrl: "https://share.google/NbidWlY7pnfStyTA0",
+      gmbUrl: "https://www.google.com/maps?cid=8089547106213411144",
       areaServed: ["Noida", "Greater Noida"],
     },
   },
@@ -319,21 +351,45 @@ function defaultLocalContext(city) {
 // driving-distance km; Same-Day areas currently carry names only — their km slot in
 // here as `distance` values once collected (no km is ever invented).
 // ---------------------------------------------------------------------------
+// Ops-confirmed road distances from the Sector 47 Experience Center (8 Aug 2026).
+// The previous list put Cyber City, Udyog Vihar, MG Road, DLF and Golf Course
+// Road in Same-Day when they are all inside the 15 km / 6-hour radius, and put
+// Manesar in Same-Day when it is genuinely next-day.
+//
+// HELD BACK, NOT DISPROVEN — do not delete this note:
+//   Sector 49 (2.1 km), Sector 48 (2.2 km), Sector 50 (3.4 km),
+//   Sector 65 (5.5 km), Sector 40 (5.8 km), Sector 67 (6.0 km)
+// were on the previous published list. All six fall well inside the 15 km
+// radius and are plausibly 6-hour, but they were outside the scope of the
+// August 2026 measurement exercise. They are held back rather than published
+// unverified. Business to confirm the distances and re-add.
+// (Sector 48 survives below as part of "Candor TechSpace & Sector 48", measured
+// at 1.2 km — note this disagrees with the old 2.2 km figure, which is exactly
+// why the other five are not being trusted.)
 const GURGAON_SIX_HOUR = [
-  { name: "Sector 49", distance: "2.1 km" },
-  { name: "Sector 48", distance: "2.2 km" },
-  { name: "Sector 50", distance: "3.4 km" },
-  { name: "Sector 65", distance: "5.5 km" },
-  { name: "Sector 40", distance: "5.8 km" },
-  { name: "Sector 67", distance: "6.0 km" },
+  { name: "Candor TechSpace & Sector 48", distance: "1.2 km" },
+  { name: "Sector 44", distance: "6.0 km" },
+  { name: "Golf Course Extension Road", distance: "6.1–6.3 km" },
+  { name: "Sector 56", distance: "8.5–8.7 km" },
+  { name: "Sushant Lok Phase 1", distance: "8.7–8.9 km" },
+  { name: "Sector 76 (New Gurgaon)", distance: "9.8 km" },
+  { name: "DLF Phase 5", distance: "9.2–11.0 km" },
+  { name: "Golf Course Road & Sector 43", distance: "9.7–11.0 km" },
+  { name: "DLF Phase 1", distance: "10.8–11.0 km" },
+  { name: "MG Road", distance: "10.4–11.6 km" },
+  { name: "Palam Vihar", distance: "12.9–13.7 km" },
+  { name: "Udyog Vihar Phase 1", distance: "14.1–14.8 km" },
+  { name: "DLF Cyber City", distance: "13.9–15.3 km" },
 ];
 const GURGAON_SAME_DAY = [
-  "Sector 15", "Sector 57", "HUDA City Centre", "Sector 31", "IFFCO Chowk",
-  "South City", "Sector 56", "Sector 14", "Sushant Lok", "DLF Phase 5",
-  "DLF Phase 4", "Sector 29", "Palam Vihar", "Udyog Vihar", "DLF Phase 2",
-  "Sector 22", "DLF Phase 3", "MG Road", "Cyber City", "DLF Phase 1",
-  "Golf Course Road", "Sector 21", "Sohna Road", "Manesar",
-].map((name) => ({ name })); // TODO: add `distance` once Same-Day km are provided
+  { name: "Sector 113 / Bajghera", distance: "15.3–16.0 km" },
+  { name: "Sector 95", distance: "16.9–20.1 km" },
+  { name: "Outer Sohna Road" },
+];
+const GURGAON_NEXT_DAY = [
+  { name: "IMT Manesar", distance: "17.5–17.9 km" },
+  { name: "Townships beyond Manesar", distance: "22.7–25.0 km" },
+];
 
 // Noida runs three tiers, not two — Greater Noida is genuinely next-day and was
 // previously (wrongly) lumped into Same-Day. Sector list per the ops-confirmed
@@ -370,7 +426,10 @@ function buildDeliveryZones(city, delivery) {
     {
       id: "six-hour",
       label: "6-Hour",
-      heading: "6-Hour Delivery",
+      // Part 1.4: the cutoff must never be separated from the 6-hour claim. It
+      // rides on the <h3> next to the badge rather than the small print at the
+      // bottom. Per-city so Noida, which has no cutoff, is untouched.
+      heading: delivery.sixHourHeading || "6-Hour Delivery",
       badgeClassName: "bg-[#22b34e] text-white",
       pillClassName: "border-[#bbdec9] bg-[#eefaf2] text-[#12843a]",
       areas: delivery.sixHour,
@@ -402,13 +461,16 @@ function buildDeliveryZones(city, delivery) {
   return {
     tiers,
     // Reassuring, inviting — never "we don't serve there".
-    restMessage: `Don't see your area listed? We deliver across all of ${city} and beyond — message us your location on WhatsApp and we'll confirm the exact delivery time for you.`,
+    restMessage:
+      delivery.restMessage ||
+      `Don't see your area listed? We deliver across all of ${city} and beyond — message us your location on WhatsApp and we'll confirm the exact delivery time for you.`,
     restCtaLabel: "Confirm My Delivery Time",
     restCtaHref: waHref(
       BASE_WHATSAPP,
       `Hi LaptopEx, I'm in ${city} — please confirm the delivery time for my area.`,
     ),
     timingNote:
+      delivery.timingNote ||
       "Distances are to the nearest point of each area, so your exact address may vary. Delivery timing also depends on model availability and live traffic — we'll confirm the precise timing when you order.",
   };
 }
@@ -422,7 +484,11 @@ const CITY_DATA = {
     cityName: "Gurgaon",
     cityNameAlt: ["Gurugram"],
     routeSlug: "second-hand-laptop-gurgaon",
-    canonicalPath: "/second-hand-laptop-in-gurgaon", // confirmed to exist
+    // Self-referencing on purpose, matching Noida. This route is noindex for paid
+    // traffic; pointing a noindex page's canonical at an indexable one is a
+    // contradictory pair of signals, and the worst case is the target inheriting
+    // the noindex.
+    canonicalPath: "/lp/second-hand-laptop-gurgaon",
     metaTitle: "Refurbished & Second Hand Laptops in Gurgaon | 3-Year Warranty – LaptopEx",
     metaDescription:
       "Buy certified refurbished laptops in Gurgaon with a 3-year on-site warranty, 20-day return and pay-after-delivery. Free doorstep demo across Cyber City, Sohna Road, DLF & more.",
@@ -440,7 +506,18 @@ const CITY_DATA = {
     ],
     happyCustomersPriorityCity: "Gurgaon",
     ownStore: "gurgaon",
-    delivery: { sixHour: GURGAON_SIX_HOUR, sameDay: GURGAON_SAME_DAY },
+    // Verified, owner-managed Google Business Profile: 4.8 from 59 reviews.
+    heroRatingText: gbpRatingLine("gurgaon"),
+    delivery: {
+      sixHour: GURGAON_SIX_HOUR,
+      sameDay: GURGAON_SAME_DAY,
+      nextDay: GURGAON_NEXT_DAY,
+      sixHourHeading: "6-Hour Delivery — order before 2:00 PM",
+      restMessage:
+        "Order before 2:00 PM and we deliver within 6 hours anywhere inside 15 km of Sector 47. After 2:00 PM, or beyond 15 km, it becomes a same-day delivery. Don't see your area? Message us and we'll confirm the exact timing.",
+      timingNote:
+        "Distances are road distances from our Sector 47 Experience Center to the nearest point of each area, so your exact address may vary. On Sundays we are closed and only pre-scheduled deliveries go out — there is no same-day dispatch. If you need a laptop for Monday morning, order by Saturday afternoon.",
+    },
   },
 
   noida: {
@@ -639,7 +716,7 @@ const CITY_FAQS = {
     {
       question: "Do you deliver across Gurgaon?",
       answer:
-        "Yes — we cover Cyber City, Golf Course Road, Sohna Road, Udyog Vihar, MG Road, DLF Phases 1–5, Sectors 14 and 29, Palam Vihar and out to Manesar. Same-day delivery is available across most of Gurgaon; message us with your area and we'll confirm the timing.",
+        "Yes. Order before 2:00 PM and we deliver within 6 hours anywhere inside 15 km of our Sector 47 store — Cyber City, Udyog Vihar, Golf Course Road, Sohna Road, MG Road, DLF Phases 1–5, Sushant Lok and up to Sector 76. After 2:00 PM, or beyond 15 km, it is same-day. IMT Manesar and the townships beyond it are next working day. Sunday is pre-scheduled deliveries only.",
     },
     {
       question: "Can I check the laptop before paying?",
@@ -674,7 +751,7 @@ const CITY_FAQS = {
     {
       question: "Do you have a store in Gurgaon?",
       answer:
-        "Yes — our Gurgaon office is at 1X29, First Floor, ILD Trade Center, Sector 47. Walk-ins are welcome Monday to Saturday, 10 AM–7 PM, or we'll bring the laptop to you for a free demo.",
+        "Yes — our Gurgaon Experience Center is at 1X29, First Floor, ILD Trade Centre, Sector 47. Walk in Monday to Saturday, 11:00 AM to 7:30 PM; we are closed on Sunday. No appointment needed. Or we'll bring the laptop to you for a free demo.",
     },
   ],
   noida: [
@@ -1024,6 +1101,9 @@ export function resolveNcrCityContent(cityKey) {
             latitude: ownStore.schema.latitude,
             longitude: ownStore.schema.longitude,
             telephone: SCHEMA_TELEPHONE,
+            // Per-store opening hours. Hardcoding 10:00–19:00 in DelhiNcrSchema
+            // published the wrong hours for the Gurgaon Experience Center.
+            openingHours: ownStore.schema.openingHours || null,
             priceRange: ownStore.schema.priceRange || "",
             // Only present when a verified GBP exists for this exact location.
             gmbUrl: ownStore.schema.gmbUrl || "",

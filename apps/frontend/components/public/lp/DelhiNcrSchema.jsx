@@ -50,7 +50,12 @@ export default function DelhiNcrSchema({ content }) {
       url: pageUrl,
       telephone: lb.telephone,
       priceRange: lb.priceRange || "₹₹",
-      image: assetUrl("/lp/second-hand-laptop-bangalore/hero-dell-latitude-waterfall-cutout.webp"),
+      // Was /lp/second-hand-laptop-bangalore/hero-dell-latitude-waterfall-cutout
+      // on EVERY store node, including Gurgaon's — a wrong-city asset reference.
+      // Now a neutral copy under /lp/shared/. (Note: /logo/laptopex-logo.webp
+      // does not exist in public/, so it is not a usable fallback here; the
+      // sitewide logo comes from Settings, which this component cannot read.)
+      image: assetUrl("/lp/shared/hero-refurbished-business-laptop.webp"),
       address: {
         "@type": "PostalAddress",
         streetAddress: lb.streetAddress,
@@ -67,8 +72,10 @@ export default function DelhiNcrSchema({ content }) {
       openingHoursSpecification: {
         "@type": "OpeningHoursSpecification",
         dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-        opens: "10:00",
-        closes: "19:00",
+        // Per-store. Hardcoding 10:00–19:00 published the wrong hours for the
+        // Gurgaon Experience Center, which runs 11:00–19:30.
+        opens: lb.openingHours?.opens || "10:00",
+        closes: lb.openingHours?.closes || "19:00",
       },
     };
 

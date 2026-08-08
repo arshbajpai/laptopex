@@ -19,10 +19,25 @@ const GOOGLE_PLACE_FIELD_MASK = [
   "reviews",
 ].join(",");
 
+/**
+ * Fallback shown when no Google Reviews data is available.
+ *
+ * `ratingScore` and `ratingNumber` used to be hardcoded here as "4.7" / "171".
+ * That figure matched none of the three real listings (Noida 4.6, Bangalore 4.9,
+ * Gurgaon 4.8) and no real review count, so it was a fabricated rating sitting
+ * in an object components already consume — one line of UI away from being
+ * published. Nothing rendered it, but the risk was structural, so both fields
+ * are gone. A rating must come from a real listing or not exist.
+ *
+ * Do not reintroduce a default rating here. If a rating needs displaying, read
+ * it from config/gbp-listings.js, which carries verified per-listing figures
+ * with a lastVerified date and a build-time staleness warning.
+ *
+ * `name` is a plain brand fallback — it previously read "Laptopex- Certified
+ * Refurbished Laptop Provider", a fourth business name matching no listing.
+ */
 export const FALLBACK_PAGE_DETAILS = {
-  name: "Laptopex- Certified Refurbished Laptop Provider",
-  ratingScore: "4.7",
-  ratingNumber: "171",
+  name: "LaptopEx",
   writeReviewUrl:
     "https://www.google.com/maps/place//data=!4m3!3m2!1s0x390d1962f4fe40c1:0x7043d83b9ba3b948!12e1",
   avatarUrl:
@@ -390,9 +405,11 @@ export function toAdminGoogleReviewsSettings(settingsDoc) {
     googleReviewsPageMapsUrl:
       normalizeUrl(settingsDoc?.googleReviewsPageMapsUrl) || FALLBACK_PAGE_DETAILS.writeReviewUrl,
     googleReviewsPageRatingScore:
-      normalizeText(settingsDoc?.googleReviewsPageRatingScore) || FALLBACK_PAGE_DETAILS.ratingScore,
+      // No fallback rating — an unset admin field stays empty rather than
+      // inheriting an invented figure.
+      normalizeText(settingsDoc?.googleReviewsPageRatingScore),
     googleReviewsPageRatingCount:
-      normalizeText(settingsDoc?.googleReviewsPageRatingCount) || FALLBACK_PAGE_DETAILS.ratingNumber,
+      normalizeText(settingsDoc?.googleReviewsPageRatingCount),
   };
 }
 
@@ -625,8 +642,15 @@ function buildPageDetailsFromSettings(settingsDoc, fallbackPageDetails) {
   return {
     ...fallbackPageDetails,
     name: config.googleReviewsPageName || fallbackPageDetails.name,
-    ratingScore: config.googleReviewsPageRatingScore || fallbackPageDetails.ratingScore,
-    ratingNumber: config.googleReviewsPageRatingCount || fallbackPageDetails.ratingNumber,
+    // Rating fields are OMITTED unless a real value exists — from the admin
+    // settings, or from the live Places sync upstream. Absent means absent;
+    // there is deliberately no default to fall back on.
+    ...(config.googleReviewsPageRatingScore
+      ? { ratingScore: config.googleReviewsPageRatingScore }
+      : {}),
+    ...(config.googleReviewsPageRatingCount
+      ? { ratingNumber: config.googleReviewsPageRatingCount }
+      : {}),
     writeReviewUrl: config.googleReviewsPageMapsUrl || fallbackPageDetails.writeReviewUrl,
   };
 }

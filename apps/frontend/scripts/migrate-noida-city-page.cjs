@@ -115,6 +115,9 @@ async function loadResolvedContent() {
 // render time — storing them in `content` would create two sources of truth.
 const DERIVED_KEYS = new Set([
   "faqs",
+  // Never materialise the rating — see the Gurgaon migration for the full note.
+  // It is resolved at render time from the `gbpratings` collection.
+  "heroRatingText",
   "happyCustomersPriorityCity",
   "canonicalPath",
   "schemaPageUrl",
