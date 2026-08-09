@@ -89,15 +89,21 @@ function parseUtmFromCurrentUrl() {
     utmCampaign: normalizeText(params.get("utm_campaign")).toLowerCase(),
     utmTerm: normalizeText(params.get("utm_term")).toLowerCase(),
     utmContent: normalizeText(params.get("utm_content")).toLowerCase(),
+    // Click identifiers are case-sensitive - never lowercased.
+    gclid: normalizeText(params.get("gclid")),
+    gbraid: normalizeText(params.get("gbraid")),
+    wbraid: normalizeText(params.get("wbraid")),
+    msclkid: normalizeText(params.get("msclkid")),
+    srsltid: normalizeText(params.get("srsltid")),
+    utmId: normalizeText(params.get("utm_id")),
+    gadCampaignId: normalizeText(params.get("gad_campaignid")),
+    gadSource: normalizeText(params.get("gad_source")),
+    adGroupId: normalizeText(params.get("adgroupid")),
   };
 
-  const hasUtm = Boolean(
-    result.utmSource ||
-      result.utmMedium ||
-      result.utmCampaign ||
-      result.utmTerm ||
-      result.utmContent,
-  );
+  // A paid click can arrive with gbraid/gad_campaignid only and no utm_* at
+  // all, so every identifier has to count towards "this URL carries ad data".
+  const hasUtm = Object.values(result).some(Boolean);
   return hasUtm ? result : {};
 }
 
@@ -146,6 +152,15 @@ export function captureAttributionFromPage() {
     utmCampaign: normalizeText(utm.utmCampaign || stored?.utmCampaign).toLowerCase(),
     utmTerm: normalizeText(utm.utmTerm || stored?.utmTerm).toLowerCase(),
     utmContent: normalizeText(utm.utmContent || stored?.utmContent).toLowerCase(),
+    gclid: normalizeText(utm.gclid || stored?.gclid),
+    gbraid: normalizeText(utm.gbraid || stored?.gbraid),
+    wbraid: normalizeText(utm.wbraid || stored?.wbraid),
+    msclkid: normalizeText(utm.msclkid || stored?.msclkid),
+    srsltid: normalizeText(utm.srsltid || stored?.srsltid),
+    utmId: normalizeText(utm.utmId || stored?.utmId),
+    gadCampaignId: normalizeText(utm.gadCampaignId || stored?.gadCampaignId),
+    gadSource: normalizeText(utm.gadSource || stored?.gadSource),
+    adGroupId: normalizeText(utm.adGroupId || stored?.adGroupId),
     referrerUrl: normalizeText(stored?.referrerUrl || referrer),
     landingPageUrl,
     lastPageUrl: currentUrl,
@@ -176,6 +191,15 @@ export function getVisitorTrackingContext() {
       utmCampaign: attribution?.utmCampaign || "",
       utmTerm: attribution?.utmTerm || "",
       utmContent: attribution?.utmContent || "",
+      gclid: attribution?.gclid || "",
+      gbraid: attribution?.gbraid || "",
+      wbraid: attribution?.wbraid || "",
+      msclkid: attribution?.msclkid || "",
+      srsltid: attribution?.srsltid || "",
+      utmId: attribution?.utmId || "",
+      gadCampaignId: attribution?.gadCampaignId || "",
+      gadSource: attribution?.gadSource || "",
+      adGroupId: attribution?.adGroupId || "",
       landingPageUrl: attribution?.landingPageUrl || "",
       referrerUrl: attribution?.referrerUrl || "",
     },

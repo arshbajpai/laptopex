@@ -67,7 +67,22 @@ function buildEventPayload(eventType, payload = {}) {
       campaign: normalizeText(attribution?.utmCampaign || ""),
       term: normalizeText(attribution?.utmTerm || ""),
       content: normalizeText(attribution?.utmContent || ""),
+      id: normalizeText(attribution?.utmId || ""),
     },
+    // Click identifiers travel alongside utm, not inside it: utm_campaign is
+    // empty on auto-tagged Google traffic, so these are the only reliable
+    // paid signal. Dropping them here is what cost 6,080 gclids.
+    clickIds: {
+      gclid: normalizeText(attribution?.gclid || ""),
+      gbraid: normalizeText(attribution?.gbraid || ""),
+      wbraid: normalizeText(attribution?.wbraid || ""),
+      msclkid: normalizeText(attribution?.msclkid || ""),
+      srsltid: normalizeText(attribution?.srsltid || ""),
+      gadCampaignId: normalizeText(attribution?.gadCampaignId || ""),
+      gadSource: normalizeText(attribution?.gadSource || ""),
+      adGroupId: normalizeText(attribution?.adGroupId || ""),
+    },
+    landingPageUrl: normalizeText(attribution?.landingPageUrl || ""),
     timestamp: new Date().toISOString(),
     metadata: {
       ...(payload.metadata && typeof payload.metadata === "object" ? payload.metadata : {}),

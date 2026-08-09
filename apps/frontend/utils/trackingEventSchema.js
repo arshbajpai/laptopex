@@ -89,7 +89,53 @@ function normalizeUtm(raw = {}) {
       raw.content || raw.utm_content || raw.utmContent,
       160,
     ).toLowerCase(),
+    id: normalizeShortText(raw.id || raw.utm_id || raw.utmId, 160),
   };
+}
+
+/** Query-string names, in the order they are read off the URL. */
+const CLICK_ID_PARAMS = {
+  gclid: "gclid",
+  gbraid: "gbraid",
+  wbraid: "wbraid",
+  msclkid: "msclkid",
+  srsltid: "srsltid",
+  gadCampaignId: "gad_campaignid",
+  gadSource: "gad_source",
+  adGroupId: "adgroupid",
+};
+
+function readParamsFromPath(pagePath) {
+  const text = normalizeText(pagePath);
+  const queryIndex = text.indexOf("?");
+  if (queryIndex === -1) {
+    return new URLSearchParams();
+  }
+  try {
+    return new URLSearchParams(text.slice(queryIndex + 1));
+  } catch {
+    return new URLSearchParams();
+  }
+}
+
+/**
+ * Click identifiers are case-sensitive and must never be lowercased.
+ * The client sends them explicitly, but we re-read them off pagePath as a
+ * fallback so a cached older bundle still produces complete rows.
+ */
+function normalizeClickIds(raw = {}, pagePath = "") {
+  const fromUrl = readParamsFromPath(pagePath);
+  const output = {};
+  Object.entries(CLICK_ID_PARAMS).forEach(([key, param]) => {
+    const fromClient = raw?.[key] ?? raw?.[param];
+    output[key] = normalizeShortText(normalizeText(fromClient) || fromUrl.get(param), 512);
+  });
+  return output;
+}
+
+/** Resolution order is fixed: utm_id -> utm_campaign -> gad_campaignid. */
+export function resolveCampaignId({ utmId = "", utmCampaign = "", gadCampaignId = "" } = {}) {
+  return normalizeText(utmId) || normalizeText(utmCampaign) || normalizeText(gadCampaignId) || "";
 }
 
 function normalizeReferrer(value) {
@@ -146,6 +192,7 @@ export function validateAndNormalizeEvent(raw = {}, context = {}) {
 
   const pagePath = normalizePath(raw?.pagePath || raw?.page_path || context.pagePath || "/");
   const utm = normalizeUtm(raw?.utm || raw?.tracking || {});
+  const clickIds = normalizeClickIds(raw?.clickIds || raw?.tracking || raw?.utm || {}, pagePath);
 
   const normalized = {
     eventId: normalizeEventId(raw?.eventId || raw?.event_id),
@@ -156,6 +203,13 @@ export function validateAndNormalizeEvent(raw = {}, context = {}) {
     durationMs: Math.max(0, Number(raw?.durationMs || raw?.duration_ms || 0)) || 0,
     referrer: normalizeReferrer(raw?.referrer || raw?.referrerUrl || raw?.referrer_url),
     utm,
+    clickIds,
+    campaignId: resolveCampaignId({
+      utmId: utm.id,
+      utmCampaign: utm.campaign,
+      gadCampaignId: clickIds.gadCampaignId,
+    }),
+    landingPageUrl: normalizeShortText(raw?.landingPageUrl || raw?.landing_page_url, 1000),
     timestamp: toIsoString(raw?.timestamp),
     metadata: sanitizeMetadata(raw?.metadata || {}),
   };

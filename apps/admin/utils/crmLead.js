@@ -12,6 +12,7 @@ import {
   normalizeRfid as normalizeOwnershipRfid,
 } from "@/utils/rfidOwnership";
 import { enforceRfidOwnerAcrossLeads } from "@/utils/rfidOwnershipCleanup";
+import { reportSalesQualified } from "@/utils/googleAdsConversion";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -90,7 +91,16 @@ function buildTimelineItem({
   };
 }
 
+function normalizeClickId(value) {
+  // Click identifiers are case-sensitive - never lowercased.
+  return normalizeText(value).slice(0, 512);
+}
+
 function normalizeAttribution(value = {}) {
+  const utmId = normalizeText(value?.utmId || value?.utm_id).slice(0, 160);
+  const utmCampaign = normalizeText(value?.utmCampaign || value?.utm_campaign).toLowerCase();
+  const gadCampaignId = normalizeClickId(value?.gadCampaignId || value?.gad_campaignid);
+
   return {
     trafficSource: normalizeText(value?.trafficSource || "direct").toLowerCase(),
     sourceType: normalizeText(value?.sourceType || "direct").toLowerCase(),
@@ -101,9 +111,23 @@ function normalizeAttribution(value = {}) {
     searchEngine: normalizeText(value?.searchEngine || value?.search_engine).toLowerCase(),
     utmSource: normalizeText(value?.utmSource || value?.utm_source).toLowerCase(),
     utmMedium: normalizeText(value?.utmMedium || value?.utm_medium).toLowerCase(),
-    utmCampaign: normalizeText(value?.utmCampaign || value?.utm_campaign).toLowerCase(),
+    utmCampaign,
     utmTerm: normalizeText(value?.utmTerm || value?.utm_term).toLowerCase(),
     utmContent: normalizeText(value?.utmContent || value?.utm_content).toLowerCase(),
+    utmId,
+    gclid: normalizeClickId(value?.gclid),
+    gbraid: normalizeClickId(value?.gbraid),
+    wbraid: normalizeClickId(value?.wbraid),
+    msclkid: normalizeClickId(value?.msclkid),
+    srsltid: normalizeClickId(value?.srsltid),
+    gadCampaignId,
+    gadSource: normalizeClickId(value?.gadSource || value?.gad_source),
+    adGroupId: normalizeClickId(value?.adGroupId || value?.adgroupid),
+    // Resolution order is fixed: utm_id -> utm_campaign -> gad_campaignid.
+    campaignId: normalizeText(value?.campaignId) || utmId || utmCampaign || gadCampaignId || "",
+    campaignName: normalizeText(value?.campaignName),
+    adGroupName: normalizeText(value?.adGroupName),
+    landingPage: normalizeText(value?.landingPage || value?.landingPageUrl).slice(0, 1024),
   };
 }
 
@@ -227,6 +251,7 @@ export async function createCrmLeadEntry({
   sourceRefId = "",
   leadAssignmentId = null,
   rfid = "",
+  gclid = "",
   sessionId = "",
   name = "",
   mobile = "",
@@ -283,18 +308,23 @@ export async function createCrmLeadEntry({
     }
   }
 
+  const normalizedAttribution = normalizeAttribution(attribution);
+
   return CrmLead.create({
     source,
     sourceRefId: normalizeText(sourceRefId),
     leadAssignmentId: toObjectId(leadAssignmentId),
     rfid: normalizedRfid,
+    gclid: normalizeClickId(gclid) || normalizedAttribution.gclid,
+    gbraid: normalizedAttribution.gbraid,
+    wbraid: normalizedAttribution.wbraid,
     sessionId: normalizeText(sessionId),
     name: normalizeText(name),
     mobile: normalizePhone(mobile),
     email: normalizeEmail(email),
     pageUrl: normalizeText(pageUrl),
     location: normalizeLocation(location),
-    attribution: normalizeAttribution(attribution),
+    attribution: normalizedAttribution,
     assignedUserId: normalizedAssignee.assignedUserId,
     assignedUserName: normalizedAssignee.assignedUserName,
     assignedUserPhone: normalizedAssignee.assignedUserPhone,
@@ -327,12 +357,310 @@ export async function createCrmLeadEntry({
   });
 }
 
+/** Dedup window for provisional WhatsApp leads and their manual-entry merge. */
+export const PROVISIONAL_LEAD_WINDOW_DAYS = 30;
+
+function windowStart(days = PROVISIONAL_LEAD_WINDOW_DAYS) {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+}
+
+/**
+ * Fills only the fields that are still empty on the stored lead. First touch
+ * wins: an attribution value already on the record is never overwritten.
+ */
+function fillEmptyAttribution(existing = {}, incoming = {}) {
+  const patch = {};
+  Object.entries(incoming).forEach(([key, value]) => {
+    if (key === "isPaid") {
+      return;
+    }
+    const next = normalizeText(value);
+    const current = normalizeText(existing?.[key]);
+    // "direct" is the schema default, so treat it as empty for these three.
+    const isDefaultOnly =
+      ["trafficSource", "sourceType", "trafficType"].includes(key) && current === "direct";
+    if (next && (!current || isDefaultOnly) && next !== current) {
+      patch[`attribution.${key}`] = value;
+    }
+  });
+  if (!normalizeText(existing?.gclid) && normalizeText(incoming?.gclid)) {
+    patch.gclid = incoming.gclid;
+  }
+  if (!normalizeText(existing?.gbraid) && normalizeText(incoming?.gbraid)) {
+    patch.gbraid = incoming.gbraid;
+  }
+  if (!normalizeText(existing?.wbraid) && normalizeText(incoming?.wbraid)) {
+    patch.wbraid = incoming.wbraid;
+  }
+  if (!existing?.attribution?.isPaid && incoming?.isPaid) {
+    patch["attribution.isPaid"] = true;
+  }
+  return patch;
+}
+
+/**
+ * A WhatsApp click is real buying intent, but the CRM only learned about it if
+ * a sales agent typed it in later - roughly 75% never arrived. This records a
+ * provisional lead at click time carrying the full attribution, so the click id
+ * is captured while it still exists. The agent's manual entry later merges into
+ * this record via claimProvisionalLead() instead of creating a duplicate.
+ *
+ * There is no mobile number at click time, so RFID is the only dedup key here.
+ */
+export async function upsertProvisionalWhatsappLead({
+  rfid = "",
+  sessionId = "",
+  pageUrl = "",
+  attribution = {},
+  location = {},
+  assignedUserId = null,
+  assignedUserName = "",
+  assignedUserPhone = "",
+  metadata = {},
+} = {}) {
+  const normalizedRfid = normalizeRfid(rfid);
+  if (!normalizedRfid) {
+    return { skipped: true, reason: "no_rfid" };
+  }
+
+  const normalizedAttribution = normalizeAttribution(attribution);
+  const since = windowStart();
+
+  // Any lead for this visitor in the window - provisional or real - suppresses
+  // creation. Enrich it instead so one visitor never yields two CRM rows.
+  const existing = await CrmLead.findOne({
+    rfid: normalizedRfid,
+    createdAt: { $gte: since },
+  })
+    .sort({ createdAt: -1 })
+    .lean();
+
+  if (existing?._id) {
+    const patch = fillEmptyAttribution(existing, normalizedAttribution);
+    if (Object.keys(patch).length > 0) {
+      await CrmLead.updateOne({ _id: existing._id }, { $set: patch });
+      return { enriched: true, leadId: existing._id.toString(), fields: Object.keys(patch) };
+    }
+    return { skipped: true, reason: "existing_lead_already_attributed", leadId: existing._id.toString() };
+  }
+
+  const crmConfig = await getCrmConfig();
+  const provisionalStatus = isAllowedStatus("not_contacted", crmConfig)
+    ? "not_contacted"
+    : crmConfig?.defaults?.status || "new";
+
+  const created = await CrmLead.create({
+    source: "whatsapp",
+    sourceRefId: `wa-click-${normalizedRfid}-${Date.now()}`,
+    rfid: normalizedRfid,
+    sessionId: normalizeText(sessionId),
+    gclid: normalizedAttribution.gclid,
+    gbraid: normalizedAttribution.gbraid,
+    wbraid: normalizedAttribution.wbraid,
+    pageUrl: normalizeText(pageUrl),
+    location: normalizeLocation(location),
+    attribution: normalizedAttribution,
+    assignedUserId: toObjectId(assignedUserId),
+    assignedUserName: normalizeText(assignedUserName),
+    assignedUserPhone: normalizePhone(assignedUserPhone),
+    leadStatus: provisionalStatus,
+    leadQuality: crmConfig?.defaults?.quality || "warm",
+    // Kept out of the sales queue until a mobile number arrives.
+    isProvisional: true,
+    metadata: {
+      ...(metadata && typeof metadata === "object" ? metadata : {}),
+      provisional: true,
+      provisionalSource: "whatsapp_click",
+    },
+    timeline: [
+      buildTimelineItem({
+        actionType: "whatsapp_click",
+        title: "WhatsApp Click",
+        description: "Provisional lead created from a WhatsApp click. Awaiting agent contact.",
+        metadata: {
+          rfid: normalizedRfid,
+          campaignId: normalizedAttribution.campaignId,
+          hasClickId: Boolean(
+            normalizedAttribution.gclid ||
+              normalizedAttribution.gbraid ||
+              normalizedAttribution.wbraid,
+          ),
+        },
+      }),
+    ],
+    lastStatusUpdatedAt: new Date(),
+  });
+
+  return { created: true, leadId: created?._id?.toString?.() || "" };
+}
+
+/**
+ * Window for the agent-attribution fallback below. Deliberately much shorter
+ * than the 30-day dedup window: it is a heuristic, not an identity match.
+ */
+export const UNCLAIMED_AGENT_MATCH_HOURS = 48;
+
+/**
+ * Finds the provisional record an inbound manual entry belongs to.
+ *
+ * Order matters:
+ *   1. mobile  - the only true identity signal
+ *   2. rfid    - exact, and present whenever the agent pastes the reference
+ *                line from the WhatsApp message (~91% of the time)
+ *   3. agent + time window - ONLY when exactly one unclaimed provisional lead
+ *                exists for that agent. Zero or two or more candidates means
+ *                no merge, because a wrong merge corrupts two leads at once
+ *                while a duplicate is merely untidy and gets auto-archived.
+ */
+export async function findMergeableLead({ mobile = "", rfid = "", assignedUserId = null } = {}) {
+  const normalizedMobile = normalizePhone(mobile);
+  const normalizedRfid = normalizeRfid(rfid);
+  const since = windowStart();
+
+  if (normalizedMobile) {
+    const byMobile = await CrmLead.findOne({
+      mobile: normalizedMobile,
+      createdAt: { $gte: since },
+    })
+      .sort({ createdAt: -1 })
+      .lean();
+    if (byMobile?._id) {
+      return { lead: byMobile, matchedOn: "mobile" };
+    }
+  }
+
+  if (normalizedRfid) {
+    const byRfid = await CrmLead.findOne({
+      rfid: normalizedRfid,
+      isProvisional: true,
+      createdAt: { $gte: since },
+    })
+      .sort({ createdAt: -1 })
+      .lean();
+    if (byRfid?._id) {
+      return { lead: byRfid, matchedOn: "rfid" };
+    }
+  }
+
+  const agentId = toObjectId(assignedUserId);
+  if (agentId) {
+    const windowFrom = new Date(Date.now() - UNCLAIMED_AGENT_MATCH_HOURS * 60 * 60 * 1000);
+    const candidates = await CrmLead.find({
+      isProvisional: true,
+      assignedUserId: agentId,
+      provisionalArchivedAt: null,
+      $or: [{ mobile: "" }, { mobile: { $exists: false } }, { mobile: null }],
+      createdAt: { $gte: windowFrom },
+    })
+      .sort({ createdAt: -1 })
+      .limit(2)
+      .lean();
+
+    if (candidates.length === 1) {
+      return { lead: candidates[0], matchedOn: "agent_window" };
+    }
+    if (candidates.length > 1) {
+      // Ambiguous on purpose: recorded so the duplicate is explainable later.
+      return { lead: null, matchedOn: "", ambiguousAgentCandidates: candidates.length };
+    }
+  }
+
+  return { lead: null, matchedOn: "" };
+}
+
+/**
+ * Promotes a provisional lead into a real one using the agent's manual entry,
+ * keeping the click-time attribution that the manual form cannot supply.
+ */
+export async function claimProvisionalLead({
+  leadId,
+  name = "",
+  mobile = "",
+  email = "",
+  requirement = "",
+  location = {},
+  leadStatus = "",
+  leadQuality = "",
+  manualLeadSource = "",
+  assignedUserId = null,
+  assignedUserName = "",
+  assignedUserPhone = "",
+  attribution = {},
+  metadata = {},
+  claimedByName = "",
+} = {}) {
+  const id = toObjectId(leadId);
+  if (!id) {
+    return null;
+  }
+
+  const existing = await CrmLead.findById(id).lean();
+  if (!existing) {
+    return null;
+  }
+
+  const set = {
+    // The agent's entry is authoritative for identity fields.
+    ...(normalizeText(name) ? { name: normalizeText(name) } : {}),
+    ...(normalizePhone(mobile) ? { mobile: normalizePhone(mobile) } : {}),
+    ...(normalizeEmail(email) ? { email: normalizeEmail(email) } : {}),
+    ...(normalizeText(requirement) ? { requirement: normalizeText(requirement) } : {}),
+    ...(normalizeText(location?.city) ? { "location.city": normalizeText(location.city) } : {}),
+    ...(normalizeText(leadStatus) ? { leadStatus: normalizeText(leadStatus) } : {}),
+    ...(normalizeText(leadQuality) ? { leadQuality: normalizeText(leadQuality) } : {}),
+    ...(normalizeText(manualLeadSource) ? { manualLeadSource: normalizeText(manualLeadSource) } : {}),
+    ...(toObjectId(assignedUserId)
+      ? {
+          assignedUserId: toObjectId(assignedUserId),
+          assignedUserName: normalizeText(assignedUserName),
+          assignedUserPhone: normalizePhone(assignedUserPhone),
+        }
+      : {}),
+    // The flag tracks one thing only: do we have a mobile number yet. A merge
+    // that somehow arrives without one leaves the lead out of the queue.
+    isProvisional: !normalizePhone(mobile) && !normalizePhone(existing?.mobile),
+    provisionalArchivedAt: null,
+    "metadata.provisional": false,
+    "metadata.claimedFromProvisional": true,
+    ...Object.fromEntries(
+      Object.entries(metadata && typeof metadata === "object" ? metadata : {}).map(([k, v]) => [
+        `metadata.${k}`,
+        v,
+      ]),
+    ),
+    lastStatusUpdatedAt: new Date(),
+  };
+
+  // Attribution captured at click time outranks whatever the manual form sends.
+  Object.assign(set, fillEmptyAttribution(existing, normalizeAttribution(attribution)));
+
+  await CrmLead.updateOne(
+    { _id: id },
+    {
+      $set: set,
+      $push: {
+        timeline: buildTimelineItem({
+          actionType: "lead_merged",
+          title: "Manual Entry Merged",
+          description: `Manual entry merged into the provisional WhatsApp lead${
+            claimedByName ? ` by ${normalizeText(claimedByName)}` : ""
+          }.`,
+          metadata: { mergedFrom: "manual_entry" },
+        }),
+      },
+    },
+  );
+
+  return CrmLead.findById(id);
+}
+
 export async function upsertOrderCrmLead({
   orderId = null,
   orderNumber = "",
   orderValue = 0,
   orderStatus = "",
   rfid = "",
+  gclid = "",
   sessionId = "",
   name = "",
   mobile = "",
@@ -361,6 +689,7 @@ export async function upsertOrderCrmLead({
     }
   }
 
+  const normalizedAttribution = normalizeAttribution(attribution);
   const normalizedOrderId = toObjectId(orderId);
   const normalizedSourceRefId = normalizeText(orderId || orderNumber);
   const normalizedOrderStatus = normalizeOrderStatus(orderStatus) || "pending";
@@ -379,7 +708,7 @@ export async function upsertOrderCrmLead({
     },
   });
 
-  return CrmLead.findOneAndUpdate(
+  const orderLead = await CrmLead.findOneAndUpdate(
     {
       source: "order",
       sourceRefId: normalizedSourceRefId,
@@ -390,18 +719,22 @@ export async function upsertOrderCrmLead({
         sourceRefId: normalizedSourceRefId,
         leadAssignmentId: orderLeadAssignment?._id || null,
         rfid: normalizedRfid,
+        gclid: normalizeClickId(gclid) || normalizedAttribution.gclid,
+        gbraid: normalizedAttribution.gbraid,
+        wbraid: normalizedAttribution.wbraid,
         sessionId: normalizeText(sessionId),
         name: normalizeText(name),
         mobile: normalizePhone(mobile),
         email: normalizeEmail(email),
         pageUrl: normalizeText(pageUrl),
         location: normalizeLocation(location),
-        attribution: normalizeAttribution(attribution),
+        attribution: normalizedAttribution,
         assignedUserId: assignee.assignedUserId,
         assignedUserName: assignee.assignedUserName,
         assignedUserPhone: assignee.assignedUserPhone,
         leadQuality: isSalesQualified ? "hot" : "warm",
         leadStatus: isSalesQualified ? "sales_qualified" : "new",
+        qualifiedAt: isSalesQualified ? new Date() : null,
         productSold: "",
         conversion: {
           isConverted: isSalesQualified,
@@ -431,6 +764,14 @@ export async function upsertOrderCrmLead({
     },
     { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
   );
+
+  // Order-driven qualification previously never reached the upload job at all,
+  // which is why 17 of 49 qualified leads in the sample were never reported.
+  if (isSalesQualified && orderLead?._id) {
+    await reportSalesQualified(orderLead._id, { context: "order_upsert" });
+  }
+
+  return orderLead;
 }
 
 export async function markRelatedLeadsConverted({
@@ -459,37 +800,43 @@ export async function markRelatedLeadsConverted({
     return;
   }
 
-  await CrmLead.updateMany(
-    {
-      $or: query,
-      source: { $in: ["form", "whatsapp"] },
+  const relatedMatch = {
+    $or: query,
+    source: { $in: ["form", "whatsapp"] },
+  };
+  // Captured before the write so the ids are known for the upload step.
+  const relatedLeads = await CrmLead.find(relatedMatch).select("_id").lean();
+
+  await CrmLead.updateMany(relatedMatch, {
+    $set: {
+      leadStatus: "sales_qualified",
+      qualifiedAt: new Date(),
+      conversion: {
+        isConverted: true,
+        conversionType: "order",
+        orderId: toObjectId(orderId),
+        orderNumber: normalizeText(orderNumber),
+        orderValue: Number(orderValue) || 0,
+        convertedAt: new Date(),
+      },
+      lastStatusUpdatedAt: new Date(),
     },
-    {
-      $set: {
-        leadStatus: "sales_qualified",
-        conversion: {
-          isConverted: true,
-          conversionType: "order",
-          orderId: toObjectId(orderId),
+    $push: {
+      timeline: buildTimelineItem({
+        actionType: "sales_qualified",
+        title: "Lead Sales Qualified",
+        description: `Linked with order ${normalizeText(orderNumber) || "-"}.`,
+        metadata: {
           orderNumber: normalizeText(orderNumber),
           orderValue: Number(orderValue) || 0,
-          convertedAt: new Date(),
         },
-        lastStatusUpdatedAt: new Date(),
-      },
-      $push: {
-        timeline: buildTimelineItem({
-          actionType: "sales_qualified",
-          title: "Lead Sales Qualified",
-          description: `Linked with order ${normalizeText(orderNumber) || "-"}.`,
-          metadata: {
-            orderNumber: normalizeText(orderNumber),
-            orderValue: Number(orderValue) || 0,
-          },
-        }),
-      },
+      }),
     },
-  );
+  });
+
+  for (const related of relatedLeads) {
+    await reportSalesQualified(related._id, { context: "order_related_leads" });
+  }
 }
 
 export async function syncOrderCrmQualification({
@@ -545,12 +892,20 @@ export async function syncOrderCrmQualification({
         $set: {
           leadQuality: isSalesQualified ? "hot" : "warm",
           leadStatus: isSalesQualified ? "sales_qualified" : "new",
+          qualifiedAt: isSalesQualified ? new Date() : null,
           conversion,
           "metadata.orderStatus": normalizedOrderStatus,
           lastStatusUpdatedAt: new Date(),
         },
       },
     );
+
+    if (isSalesQualified) {
+      const qualifiedOrderLeads = await CrmLead.find(orderLeadMatch).select("_id").lean();
+      for (const qualified of qualifiedOrderLeads) {
+        await reportSalesQualified(qualified._id, { context: "order_status_sync" });
+      }
+    }
   }
 
   if (isSalesQualified) {

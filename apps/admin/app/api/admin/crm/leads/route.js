@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import CrmLead from "@/models/CrmLead";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
-import { createCrmLeadEntry } from "@/utils/crmLead";
+import { claimProvisionalLead, createCrmLeadEntry, findMergeableLead } from "@/utils/crmLead";
+import { reportSalesQualified } from "@/utils/googleAdsConversion";
 import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
 import { getCrmConfig, isAllowedQuality, isAllowedStatus } from "@/utils/crmConfig";
 import {
@@ -350,6 +351,65 @@ export async function POST(request) {
         : crmConfig?.defaults?.quality || "warm";
     const source = resolveLeadSourceFromManualSource(manualLeadSource);
 
+    // A WhatsApp click may already have banked a provisional lead carrying the
+    // click id. Merge into it rather than inserting a second row - mobile is
+    // the strongest match, RFID the fallback for the WhatsApp path.
+    const { lead: mergeableLead, matchedOn, ambiguousAgentCandidates } = await findMergeableLead({
+      mobile,
+      rfid,
+      assignedUserId: selectedAssignee?.id || "",
+    });
+    if (mergeableLead?._id) {
+      const merged = await claimProvisionalLead({
+        leadId: mergeableLead._id,
+        name,
+        mobile,
+        email,
+        requirement,
+        location: { city },
+        leadStatus: resolvedLeadStatus,
+        leadQuality: resolvedLeadQuality,
+        manualLeadSource,
+        assignedUserId: selectedAssignee?.id || "",
+        assignedUserName: selectedAssignee?.name || "",
+        assignedUserPhone: selectedAssignee?.phone || "",
+        attribution: { utmSource, utmMedium, utmCampaign: campaign, utmTerm },
+        metadata: { createdByAdminId: auth.admin.id, manualEntry: true },
+        claimedByName: auth.admin.name,
+      });
+
+      if (notes) {
+        await CrmLead.updateOne(
+          { _id: mergeableLead._id },
+          {
+            $push: {
+              timeline: toTimelineItem({
+                actionType: "note",
+                title: "Lead Note",
+                description: notes,
+                createdBy: auth.admin.id,
+              }),
+            },
+          },
+        );
+      }
+
+      if (resolvedLeadStatus === "sales_qualified") {
+        await reportSalesQualified(mergeableLead._id, { context: "crm_manual_merge" });
+      }
+
+      return NextResponse.json(
+        {
+          success: true,
+          merged: true,
+          matchedOn,
+          message: `Merged into the existing lead matched on ${matchedOn}.`,
+          lead: formatCrmLeadPayload(merged?.toObject?.() || merged),
+        },
+        { status: 200 },
+      );
+    }
+
     const created = await createCrmLeadEntry({
       source,
       sourceRefId: `manual-${Date.now()}`,
@@ -378,6 +438,12 @@ export async function POST(request) {
       metadata: {
         createdByAdminId: auth.admin.id,
         manualEntry: true,
+        // Recorded when a provisional lead could not be matched because the
+        // agent had several unclaimed clicks and no RFID was pasted. Makes the
+        // resulting duplicate explainable instead of mysterious.
+        ...(ambiguousAgentCandidates
+          ? { provisionalMergeAmbiguous: true, provisionalCandidateCount: ambiguousAgentCandidates }
+          : {}),
       },
     });
 
@@ -407,11 +473,21 @@ export async function POST(request) {
     const updated = await CrmLead.findByIdAndUpdate(
       created?._id,
       {
-        $set: { notes },
+        $set: {
+          notes,
+          // A lead entered directly at sales_qualified never undergoes a status
+          // *change*, so it leaves no timeline entry to derive the conversion
+          // time from later. Stamp it at creation instead.
+          ...(resolvedLeadStatus === "sales_qualified" ? { qualifiedAt: new Date() } : {}),
+        },
         $push: { timeline: { $each: timeline } },
       },
       { returnDocument: "after" },
     ).lean();
+
+    if (resolvedLeadStatus === "sales_qualified") {
+      await reportSalesQualified(created?._id, { context: "crm_manual_create" });
+    }
 
     return NextResponse.json(
       {

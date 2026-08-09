@@ -8,6 +8,7 @@ import {
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
 import { normalizeCrmTrackingContext, recordVisitorEvent } from "@/utils/visitorTrackingServer";
+import { upsertProvisionalWhatsappLead } from "@/utils/crmLead";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -111,6 +112,25 @@ export async function POST(request) {
       });
     } catch {
       // Do not block WhatsApp flow on tracking failures.
+    }
+
+    try {
+      // Capture intent as a provisional CRM lead now, while the click id still
+      // exists. Without this the lead only appears if an agent types it in
+      // later, which historically happened for about 1 click in 4.
+      await upsertProvisionalWhatsappLead({
+        rfid: trackingContext.rfid || rfid,
+        sessionId: trackingContext.sessionId,
+        pageUrl: trackingContext.pageUrl || pageUrl,
+        attribution: trackingContext.attribution,
+        location: trackingContext.location,
+        assignedUserId: assignment?.assignedUserId || null,
+        assignedUserName: assignment?.assignedUserName || "",
+        assignedUserPhone: assignment?.phone || "",
+        metadata: { assignedPhone: assignment?.phone || "" },
+      });
+    } catch {
+      // Never block the WhatsApp redirect on CRM failures.
     }
 
     const phone = normalizePhone(assignment?.phone) || DEFAULT_WHATSAPP_PHONE;

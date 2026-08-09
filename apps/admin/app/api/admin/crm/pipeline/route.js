@@ -4,7 +4,7 @@ import CrmLead from "@/models/CrmLead";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
 import { getCrmConfig, isAllowedStatus } from "@/utils/crmConfig";
-import { sendGoogleAdsConversion } from "@/utils/googleAdsConversion";
+import { reportSalesQualified } from "@/utils/googleAdsConversion";
 import {
   escapeRegex,
   normalizeLeadStatus,
@@ -249,11 +249,7 @@ export async function PATCH(request) {
     await lead.save();
 
     if (becameSalesQualified) {
-      try {
-        await sendGoogleAdsConversion(lead);
-      } catch {
-        // Do not block the pipeline stage update on Google Ads conversion failures.
-      }
+      await reportSalesQualified(lead._id, { context: "crm_pipeline" });
     }
 
     return NextResponse.json(

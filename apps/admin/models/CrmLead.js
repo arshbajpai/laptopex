@@ -28,6 +28,22 @@ const leadAttributionSchema = new mongoose.Schema(
     utmTerm: { type: String, trim: true, default: "" },
     utmContent: { type: String, trim: true, default: "" },
     gclid: { type: String, trim: true, default: "" },
+    // Google sends gbraid/wbraid instead of gclid on iOS/app inventory, and
+    // auto-tags gad_campaignid on NCR traffic where utm_campaign is empty.
+    // Each identifier is stored separately - never merged into one column.
+    gbraid: { type: String, trim: true, default: "" },
+    wbraid: { type: String, trim: true, default: "" },
+    msclkid: { type: String, trim: true, default: "" },
+    srsltid: { type: String, trim: true, default: "" },
+    utmId: { type: String, trim: true, default: "" },
+    gadCampaignId: { type: String, trim: true, default: "" },
+    gadSource: { type: String, trim: true, default: "" },
+    adGroupId: { type: String, trim: true, default: "" },
+    // Resolved: utmId -> utmCampaign -> gadCampaignId.
+    campaignId: { type: String, trim: true, default: "" },
+    campaignName: { type: String, trim: true, default: "" },
+    adGroupName: { type: String, trim: true, default: "" },
+    landingPage: { type: String, trim: true, default: "" },
   },
   { _id: false, strict: true },
 );
@@ -99,10 +115,28 @@ const crmLeadSchema = new mongoose.Schema(
     leadAssignmentId: { type: mongoose.Schema.Types.ObjectId, ref: "LeadAssignment", default: null },
     rfid: { type: String, trim: true, default: "", index: true },
     gclid: { type: String, trim: true, default: "" },
+    gbraid: { type: String, trim: true, default: "" },
+    wbraid: { type: String, trim: true, default: "" },
     googleConversionSent: { type: Boolean, default: false },
     googleConversionSentAt: { type: Date, default: null },
     googleOfflineConversionSent: { type: Boolean, default: false },
     googleOfflineConversionSentAt: { type: Date, default: null },
+    // Skips used to be silent; they are now persisted so the gap is queryable.
+    googleConversionSkipReason: { type: String, trim: true, default: "", index: true },
+    googleConversionLastAttemptAt: { type: Date, default: null },
+    googleConversionAttempts: { type: Number, min: 0, default: 0 },
+    // Conversion time for the offline upload. Never derived from createdAt.
+    qualifiedAt: { type: Date, default: null, index: true },
+    // How qualifiedAt was derived, so every uploaded conversion is auditable:
+    // qualifiedAt | timeline | convertedAt | created_at_at_qualification
+    qualifiedAtSource: { type: String, trim: true, default: "" },
+    // A WhatsApp click captured before the customer identified themselves.
+    // Holds the click attribution but has no mobile yet, so it is kept out of
+    // the sales queue until one arrives. Cleared the moment mobile is known.
+    isProvisional: { type: Boolean, default: false, index: true },
+    // Set when a provisional lead ages out without ever gaining a mobile.
+    // Archived, never deleted - the attribution history has to survive.
+    provisionalArchivedAt: { type: Date, default: null, index: true },
     sessionId: { type: String, trim: true, default: "", index: true },
     name: { type: String, trim: true, default: "" },
     mobile: { type: String, trim: true, default: "", index: true },

@@ -394,6 +394,10 @@ export function formatCrmLeadPayload(doc) {
     leadAssignmentId: lead?.leadAssignmentId ? String(lead.leadAssignmentId) : "",
     rfid: normalizeText(lead?.rfid),
     sessionId: normalizeText(lead?.sessionId),
+    isProvisional: Boolean(lead?.isProvisional),
+    provisionalArchivedAt: lead?.provisionalArchivedAt
+      ? new Date(lead.provisionalArchivedAt).toISOString()
+      : "",
     name: normalizeText(lead?.name),
     mobile: normalizeText(lead?.mobile),
     email: normalizeText(lead?.email),
@@ -502,6 +506,19 @@ export async function buildLeadQuery(searchParams) {
 
   const query = {};
   const andConditions = [];
+
+  // Provisional leads are WhatsApp clicks captured before the customer gave a
+  // number. They carry the click attribution but are not workable, so they stay
+  // out of the sales queue until a mobile arrives. "provisional=include" shows
+  // them alongside real leads, "provisional=only" shows just them.
+  const provisionalView = normalizeText(searchParams.get("provisional")).toLowerCase();
+  if (provisionalView === "only") {
+    andConditions.push({ isProvisional: true, provisionalArchivedAt: null });
+  } else if (provisionalView === "archived") {
+    andConditions.push({ isProvisional: true, provisionalArchivedAt: { $ne: null } });
+  } else if (provisionalView !== "include") {
+    andConditions.push({ isProvisional: { $ne: true } });
+  }
 
   if (source) {
     andConditions.push({ source });

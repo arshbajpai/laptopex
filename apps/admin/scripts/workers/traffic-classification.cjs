@@ -1,4 +1,5 @@
-const PAID_MEDIUMS = new Set(["cpc", "ppc", "paid", "ads"]);
+// "g" is what Google writes into utm_medium on NCR/auto-tagged traffic.
+const PAID_MEDIUMS = new Set(["cpc", "ppc", "paid", "ads", "g"]);
 const SEARCH_ENGINE_DOMAINS = ["google.", "bing.", "yahoo.", "duckduckgo.", "ecosia."];
 const AI_DOMAIN_RULES = [
   { match: "chatgpt.com", source: "chatgpt" },
@@ -139,6 +140,54 @@ function containsFbclid(context = {}) {
   return pageUrl.includes("fbclid=") || pagePath.includes("fbclid=");
 }
 
+/** Query-string names for every identifier we persist. */
+const CLICK_ID_PARAMS = {
+  gclid: "gclid",
+  gbraid: "gbraid",
+  wbraid: "wbraid",
+  msclkid: "msclkid",
+  srsltid: "srsltid",
+  gadCampaignId: "gad_campaignid",
+  gadSource: "gad_source",
+  adGroupId: "adgroupid",
+};
+
+/**
+ * Click identifiers are case-sensitive and must never be lowercased.
+ * Values sent by the producer win; the page query string is the fallback so
+ * already-queued messages and cached browser bundles still resolve.
+ */
+function normalizeClickIds(raw = {}, pagePath = "", pageUrl = "") {
+  const params = getPageSearchParams({ pageUrl, pagePath });
+  const source = raw && typeof raw === "object" ? raw : {};
+  const nested = source.clickIds && typeof source.clickIds === "object" ? source.clickIds : {};
+  const output = {};
+  Object.entries(CLICK_ID_PARAMS).forEach(([key, param]) => {
+    const provided = nested[key] ?? nested[param] ?? source[key] ?? source[param];
+    output[key] = normalizeText(provided || params.get(param) || "").slice(0, 512);
+  });
+  return output;
+}
+
+/** Resolution order is fixed: utm_id -> utm_campaign -> gad_campaignid. */
+function resolveCampaignId({ utmId = "", utmCampaign = "", gadCampaignId = "" } = {}) {
+  return normalizeText(utmId) || normalizeText(utmCampaign) || normalizeText(gadCampaignId) || "";
+}
+
+/** Click ids plus the resolved campaign id, for use inside the classifier. */
+function readClickIds(clickIds, pageContext = {}) {
+  const params = getPageSearchParams(pageContext);
+  const ids = normalizeClickIds(clickIds, pageContext.pagePath, pageContext.pageUrl);
+  return {
+    ...ids,
+    campaignId: resolveCampaignId({
+      utmId: normalizeText(clickIds?.utmId || params.get("utm_id")),
+      utmCampaign: normalizeText(clickIds?.utmCampaign || params.get("utm_campaign")),
+      gadCampaignId: ids.gadCampaignId,
+    }),
+  };
+}
+
 function buildLegacyAttributionFields(classification, referrerHost, utmSource) {
   const normalizedSource = normalizeSource(classification.source || utmSource || "");
   const normalizedType = normalizeLower(classification.trafficType);
@@ -191,6 +240,7 @@ function isUnpaidTrafficType(trafficType) {
 
 function classifyTrafficContext({
   utm = {},
+  clickIds = {},
   referrerUrl = "",
   pageUrl = "",
   pagePath = "",
@@ -205,18 +255,86 @@ function classifyTrafficContext({
   const referrerHost = getReferrerHost(referrerUrl);
   const hasUtm = hasUtmValues(normalizedUtm);
   const pageContext = { pageUrl, pagePath };
+  const ids = readClickIds(clickIds, pageContext);
+  const hasGoogleClickId = Boolean(ids.gclid || ids.gbraid || ids.wbraid);
 
-  // RULE 1: Paid traffic (highest priority)
-  if (PAID_MEDIUMS.has(normalizedUtm.medium) || normalizedUtm.campaign) {
-    const source = normalizeSource(normalizedUtm.source) || "unknown_paid";
-    const campaign = normalizeSource(normalizedUtm.campaign) || "paid_default";
+  // RULE 0: A Google click identifier is proof of a paid click. It outranks
+  // every other signal because auto-tagged traffic arrives with utm_campaign
+  // empty - keying off utm_campaign is what misclassified 3,711 paid visits
+  // as organic.
+  if (hasGoogleClickId) {
+    const campaign = normalizeSource(ids.campaignId) || "paid_default";
     return {
       trafficType: "paid",
       isPaid: true,
+      channel: "google_ads",
+      source: "google",
+      campaign,
+      referrerHost,
+      ruleMatched: ids.gclid ? "rule_0_gclid" : ids.gbraid ? "rule_0_gbraid" : "rule_0_wbraid",
+      isUnpaid: false,
+      ...buildLegacyAttributionFields(
+        { trafficType: "paid", source: "google", campaign },
+        referrerHost,
+        normalizedUtm.source,
+      ),
+    };
+  }
+
+  // RULE 0b: gad_campaignid without a click id is still auto-tagged Google Ads.
+  if (ids.gadCampaignId) {
+    const campaign = normalizeSource(ids.campaignId) || "paid_default";
+    return {
+      trafficType: "paid",
+      isPaid: true,
+      channel: "google_ads",
+      source: "google",
+      campaign,
+      referrerHost,
+      ruleMatched: "rule_0b_gad_campaignid",
+      isUnpaid: false,
+      ...buildLegacyAttributionFields(
+        { trafficType: "paid", source: "google", campaign },
+        referrerHost,
+        normalizedUtm.source,
+      ),
+    };
+  }
+
+  // RULE 0c: Microsoft click id. Treated as paid for the same reason as
+  // gclid - leaving a known paid click id unclassified repeats the bug.
+  if (ids.msclkid) {
+    const campaign = normalizeSource(ids.campaignId) || "paid_default";
+    return {
+      trafficType: "paid",
+      isPaid: true,
+      channel: "microsoft_ads",
+      source: "bing",
+      campaign,
+      referrerHost,
+      ruleMatched: "rule_0c_msclkid",
+      isUnpaid: false,
+      ...buildLegacyAttributionFields(
+        { trafficType: "paid", source: "bing", campaign },
+        referrerHost,
+        normalizedUtm.source,
+      ),
+    };
+  }
+
+  // RULE 1: Paid medium. NOTE: a non-empty utm_campaign alone is deliberately
+  // NOT a paid signal - newsletters and organic social carry campaign tags too.
+  if (PAID_MEDIUMS.has(normalizedUtm.medium)) {
+    const source = normalizeSource(normalizedUtm.source) || "unknown_paid";
+    const campaign = normalizeSource(ids.campaignId) || "paid_default";
+    return {
+      trafficType: "paid",
+      isPaid: true,
+      channel: "paid_other",
       source,
       campaign,
       referrerHost,
-      ruleMatched: "rule_1_paid",
+      ruleMatched: "rule_1_paid_medium",
       isUnpaid: false,
       ...buildLegacyAttributionFields(
         { trafficType: "paid", source, campaign },
@@ -226,15 +344,36 @@ function classifyTrafficContext({
     };
   }
 
-  // RULE 2: Organic search (srsltid force-organic when no UTM)
-  if (!hasUtm && (containsSrsltid(pageContext) || isSearchEngineHost(referrerHost))) {
+  // RULE 1b: srsltid with no click id is a Google free product listing, which
+  // is unpaid. Checked before the referrer rules so it cannot fall through.
+  if (ids.srsltid) {
     return {
       trafficType: "organic",
       isPaid: false,
+      channel: "google_free_listing",
+      source: "google",
+      campaign: "organic_default",
+      referrerHost,
+      ruleMatched: "rule_1b_srsltid_free_listing",
+      isUnpaid: true,
+      ...buildLegacyAttributionFields(
+        { trafficType: "organic", source: "google", campaign: "organic_default" },
+        referrerHost || "google.com",
+        normalizedUtm.source,
+      ),
+    };
+  }
+
+  // RULE 2: Organic search
+  if (!hasUtm && isSearchEngineHost(referrerHost)) {
+    return {
+      trafficType: "organic",
+      isPaid: false,
+      channel: "google_organic",
       source: "search_engine",
       campaign: "organic_default",
       referrerHost,
-      ruleMatched: containsSrsltid(pageContext) ? "rule_2_organic_srsltid" : "rule_2_organic_referrer",
+      ruleMatched: "rule_2_organic_referrer",
       isUnpaid: true,
       ...buildLegacyAttributionFields(
         { trafficType: "organic", source: "search_engine", campaign: "organic_default" },
@@ -253,6 +392,7 @@ function classifyTrafficContext({
       source: aiSource,
       campaign: "ai_default",
       referrerHost,
+      channel: "ai",
       ruleMatched: "rule_3_ai",
       isUnpaid: true,
       ...buildLegacyAttributionFields(
@@ -271,6 +411,7 @@ function classifyTrafficContext({
       source: "facebook",
       campaign: "fb_paid_unknown",
       referrerHost,
+      channel: "social_paid",
       ruleMatched: "edge_facebook_fbclid_paid",
       isUnpaid: false,
       ...buildLegacyAttributionFields(
@@ -290,6 +431,7 @@ function classifyTrafficContext({
       source: referralSource,
       campaign: "referral_default",
       referrerHost,
+      channel: "referral",
       ruleMatched: "rule_4_referral",
       isUnpaid: true,
       ...buildLegacyAttributionFields(
@@ -308,6 +450,7 @@ function classifyTrafficContext({
       source: "direct",
       campaign: "direct_default",
       referrerHost: "",
+      channel: "direct",
       ruleMatched: "rule_5_direct",
       isUnpaid: true,
       ...buildLegacyAttributionFields(
@@ -318,19 +461,22 @@ function classifyTrafficContext({
     };
   }
 
-  // Backward-safe fallback for partial UTM payloads that do not match a strict rule.
-  const fallbackSource = normalizeSource(normalizedUtm.source) || "unknown_paid";
-  const fallbackCampaign = normalizeSource(normalizedUtm.campaign) || "paid_default";
+  // Fallback: UTM tags present but no click id and no paid medium. This used
+  // to return isPaid:true, which is exactly the "campaign implies paid"
+  // inference FIX 4 forbids. Unknown traffic is now unpaid.
+  const fallbackSource = normalizeSource(normalizedUtm.source) || "other";
+  const fallbackCampaign = normalizeSource(ids.campaignId) || "other_default";
   return {
-    trafficType: "paid",
-    isPaid: true,
+    trafficType: "other",
+    isPaid: false,
+    channel: "other",
     source: fallbackSource,
     campaign: fallbackCampaign,
     referrerHost,
-    ruleMatched: "fallback_partial_utm_paid",
-    isUnpaid: false,
+    ruleMatched: "fallback_tagged_unpaid",
+    isUnpaid: true,
     ...buildLegacyAttributionFields(
-      { trafficType: "paid", source: fallbackSource, campaign: fallbackCampaign },
+      { trafficType: "other", source: fallbackSource, campaign: fallbackCampaign },
       referrerHost,
       normalizedUtm.source,
     ),
@@ -340,4 +486,8 @@ function classifyTrafficContext({
 module.exports = {
   classifyTrafficContext,
   isUnpaidTrafficType,
+  normalizeClickIds,
+  resolveCampaignId,
+  readClickIds,
+  CLICK_ID_PARAMS,
 };

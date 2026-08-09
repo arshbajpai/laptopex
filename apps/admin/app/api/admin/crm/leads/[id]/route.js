@@ -6,7 +6,7 @@ import VisitorEvent from "@/models/VisitorEvent";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
 import { getCrmConfig, isAllowedLostReason, isAllowedQuality, isAllowedStatus } from "@/utils/crmConfig";
-import { sendGoogleAdsConversion } from "@/utils/googleAdsConversion";
+import { reportSalesQualified } from "@/utils/googleAdsConversion";
 import {
   CRM_FOLLOW_UP_TYPES,
   formatCrmLeadPayload,
@@ -916,11 +916,10 @@ export async function PATCH(request, { params }) {
     await lead.save();
 
     if (becameSalesQualified) {
-      try {
-        await sendGoogleAdsConversion(lead);
-      } catch {
-        // Do not block the lead status update on Google Ads conversion failures.
-      }
+      // reportSalesQualified never throws and stamps qualifiedAt itself. The
+      // result is logged rather than discarded - silent skips are what hid
+      // this failure for months.
+      await reportSalesQualified(lead._id, { context: "crm_lead_detail" });
     }
 
     const updated = await CrmLead.findById(lead._id).lean();

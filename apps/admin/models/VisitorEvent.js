@@ -39,6 +39,22 @@ const visitorAttributionSchema = new mongoose.Schema(
     utmTerm: { type: String, trim: true, default: "" },
     utmContent: { type: String, trim: true, default: "" },
     gclid: { type: String, trim: true, default: "" },
+    // Google sends gbraid/wbraid instead of gclid on iOS/app inventory, and
+    // auto-tags gad_campaignid on NCR traffic where utm_campaign is empty.
+    // Each identifier is stored separately - never merged into one column.
+    gbraid: { type: String, trim: true, default: "" },
+    wbraid: { type: String, trim: true, default: "" },
+    msclkid: { type: String, trim: true, default: "" },
+    srsltid: { type: String, trim: true, default: "" },
+    utmId: { type: String, trim: true, default: "" },
+    gadCampaignId: { type: String, trim: true, default: "" },
+    gadSource: { type: String, trim: true, default: "" },
+    adGroupId: { type: String, trim: true, default: "" },
+    // Resolved: utmId -> utmCampaign -> gadCampaignId.
+    campaignId: { type: String, trim: true, default: "" },
+    campaignName: { type: String, trim: true, default: "" },
+    adGroupName: { type: String, trim: true, default: "" },
+    landingPage: { type: String, trim: true, default: "" },
   },
   { _id: false, strict: true },
 );

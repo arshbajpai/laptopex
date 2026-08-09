@@ -88,6 +88,48 @@ function hasSearchParam(context = {}, key = "") {
   return pageUrl.includes(`${key.toLowerCase()}=`) || pagePath.includes(`${key.toLowerCase()}=`);
 }
 
+/** Query-string names for every identifier we persist. */
+export const CLICK_ID_PARAMS = {
+  gclid: "gclid",
+  gbraid: "gbraid",
+  wbraid: "wbraid",
+  msclkid: "msclkid",
+  srsltid: "srsltid",
+  gadCampaignId: "gad_campaignid",
+  gadSource: "gad_source",
+  adGroupId: "adgroupid",
+};
+
+/**
+ * Click identifiers are case-sensitive and must never be lowercased.
+ * Reads from an explicit payload first, then falls back to the URL.
+ */
+export function readClickIds(raw = {}, ...urlCandidates) {
+  const params = (() => {
+    for (const candidate of urlCandidates) {
+      const parsed = parseUrlLike(candidate);
+      if (parsed && [...parsed.searchParams.keys()].length > 0) {
+        return parsed.searchParams;
+      }
+    }
+    return new URLSearchParams();
+  })();
+
+  const source = raw && typeof raw === "object" ? raw : {};
+  const nested = source.clickIds && typeof source.clickIds === "object" ? source.clickIds : {};
+  const output = {};
+  Object.entries(CLICK_ID_PARAMS).forEach(([key, param]) => {
+    const provided = nested[key] ?? nested[param] ?? source[key] ?? source[param];
+    output[key] = normalizeText(provided || params.get(param) || "").slice(0, 512);
+  });
+  return output;
+}
+
+/** Resolution order is fixed: utm_id -> utm_campaign -> gad_campaignid. */
+export function resolveCampaignId({ utmId = "", utmCampaign = "", gadCampaignId = "" } = {}) {
+  return normalizeText(utmId) || normalizeText(utmCampaign) || normalizeText(gadCampaignId) || "";
+}
+
 export function parseUtmFromUrl(value) {
   const normalizedUrl = normalizeUrl(value);
   if (!normalizedUrl) {
@@ -103,7 +145,8 @@ export function parseUtmFromUrl(value) {
       utmCampaign: normalizeUtmValue(params.get("utm_campaign")),
       utmTerm: normalizeUtmValue(params.get("utm_term")),
       utmContent: normalizeUtmValue(params.get("utm_content")),
-      gclid: normalizeText(params.get("gclid")).slice(0, 200),
+      utmId: normalizeText(params.get("utm_id")).slice(0, 160),
+      ...readClickIds({}, normalizedUrl),
     };
   } catch {
     return {};
@@ -232,6 +275,85 @@ export function classifyTrafficSource({
   utmCampaign = "",
   utmTerm = "",
   utmContent = "",
+  clickIds = {},
+  campaignId = "",
+  referrerUrl = "",
+  pageUrl = "",
+  pagePath = "",
+} = {}) {
+  const ids = readClickIds(clickIds, pageUrl, pagePath);
+  const resolvedCampaignId =
+    normalizeText(campaignId) ||
+    resolveCampaignId({ utmCampaign, gadCampaignId: ids.gadCampaignId });
+  const paidCampaign = normalizeSourceToken(resolvedCampaignId) || "paid_default";
+
+  // RULE 0: A Google click identifier is proof of a paid click and outranks
+  // every other signal - auto-tagged traffic arrives with utm_campaign empty.
+  if (ids.gclid || ids.gbraid || ids.wbraid) {
+    return buildClassification({
+      trafficType: "paid",
+      isPaid: true,
+      source: "google",
+      campaign: paidCampaign,
+      referrerHost: getHostFromUrl(normalizeUrl(referrerUrl)),
+      ruleMatched: ids.gclid ? "rule_0_gclid" : ids.gbraid ? "rule_0_gbraid" : "rule_0_wbraid",
+    });
+  }
+
+  // RULE 0b: gad_campaignid without a click id is still auto-tagged Google Ads.
+  if (ids.gadCampaignId) {
+    return buildClassification({
+      trafficType: "paid",
+      isPaid: true,
+      source: "google",
+      campaign: paidCampaign,
+      referrerHost: getHostFromUrl(normalizeUrl(referrerUrl)),
+      ruleMatched: "rule_0b_gad_campaignid",
+    });
+  }
+
+  // RULE 0c: Microsoft click id.
+  if (ids.msclkid) {
+    return buildClassification({
+      trafficType: "paid",
+      isPaid: true,
+      source: "bing",
+      campaign: paidCampaign,
+      referrerHost: getHostFromUrl(normalizeUrl(referrerUrl)),
+      ruleMatched: "rule_0c_msclkid",
+    });
+  }
+
+  // RULE 0d: srsltid with no click id is a Google free product listing - unpaid.
+  if (ids.srsltid) {
+    return buildClassification({
+      trafficType: "organic",
+      isPaid: false,
+      source: "google",
+      campaign: "organic_default",
+      referrerHost: getHostFromUrl(normalizeUrl(referrerUrl)) || "google.com",
+      ruleMatched: "rule_0d_srsltid_free_listing",
+    });
+  }
+
+  return classifyTrafficSourceLegacy({
+    utmSource,
+    utmMedium,
+    utmCampaign,
+    utmTerm,
+    utmContent,
+    referrerUrl,
+    pageUrl,
+    pagePath,
+  });
+}
+
+function classifyTrafficSourceLegacy({
+  utmSource = "",
+  utmMedium = "",
+  utmCampaign = "",
+  utmTerm = "",
+  utmContent = "",
   referrerUrl = "",
   pageUrl = "",
   pagePath = "",
@@ -254,8 +376,10 @@ export function classifyTrafficSource({
   const hasFbclid = hasSearchParam({ pageUrl, pagePath }, "fbclid");
   const aiSource = detectAiSource(referrerHost);
 
-  // RULE 1: PAID TRAFFIC
-  if (["cpc", "ppc", "paid", "ads"].includes(medium) || campaign) {
+  // RULE 1: PAID TRAFFIC. A non-empty utm_campaign alone is deliberately NOT a
+  // paid signal - newsletters and organic social carry campaign tags too.
+  // "g" is what Google writes into utm_medium on auto-tagged NCR traffic.
+  if (["cpc", "ppc", "paid", "ads", "g"].includes(medium)) {
     return buildClassification({
       trafficType: "paid",
       isPaid: true,
@@ -326,14 +450,16 @@ export function classifyTrafficSource({
     });
   }
 
-  // Fallback for partial UTM payloads that don't match strict rules.
+  // Fallback: UTM tags present but no click id and no paid medium. This used
+  // to return isPaid:true, which is the "campaign implies paid" inference
+  // FIX 4 forbids. Unknown traffic is now unpaid.
   return buildClassification({
-    trafficType: "paid",
-    isPaid: true,
-    source: normalizeSourceToken(source) || "unknown_paid",
-    campaign: normalizeSourceToken(campaign) || "paid_default",
+    trafficType: "other",
+    isPaid: false,
+    source: normalizeSourceToken(source) || "other",
+    campaign: normalizeSourceToken(campaign) || "other_default",
     referrerHost,
-    ruleMatched: "fallback_partial_utm_paid",
+    ruleMatched: "fallback_tagged_unpaid",
   });
 }
 
@@ -361,7 +487,14 @@ export function normalizeAttributionPayload(raw = {}, fallbackPageUrl = "") {
   const utmContent = normalizeUtmValue(
     raw?.utmContent || raw?.utm_content || fromUrl.utmContent,
   ).slice(0, 160);
-  const gclid = normalizeText(raw?.gclid || fromUrl.gclid).slice(0, 200);
+  const utmId = normalizeText(raw?.utmId || raw?.utm_id || fromUrl.utmId).slice(0, 160);
+  // Payload first, then the page URL, then the landing page URL.
+  const clickIds = readClickIds(raw, pageUrl, pagePath, raw?.landingPageUrl);
+  const campaignId = resolveCampaignId({
+    utmId,
+    utmCampaign,
+    gadCampaignId: clickIds.gadCampaignId,
+  });
 
   const classified = classifyTrafficSource({
     utmSource,
@@ -369,6 +502,8 @@ export function normalizeAttributionPayload(raw = {}, fallbackPageUrl = "") {
     utmCampaign,
     utmTerm,
     utmContent,
+    clickIds,
+    campaignId,
     referrerUrl,
     pageUrl,
     pagePath,
@@ -387,7 +522,19 @@ export function normalizeAttributionPayload(raw = {}, fallbackPageUrl = "") {
     utmCampaign,
     utmTerm,
     utmContent,
-    gclid,
+    utmId,
+    gclid: clickIds.gclid,
+    gbraid: clickIds.gbraid,
+    wbraid: clickIds.wbraid,
+    msclkid: clickIds.msclkid,
+    srsltid: clickIds.srsltid,
+    gadCampaignId: clickIds.gadCampaignId,
+    gadSource: clickIds.gadSource,
+    adGroupId: clickIds.adGroupId,
+    campaignId,
+    campaignName: "",
+    adGroupName: "",
+    landingPage: normalizeUrl(raw?.landingPageUrl || raw?.landing_page_url) || "",
   };
 }
 

@@ -8,7 +8,11 @@ const {
   isMongoCompatEnabled,
   writeTrackingEventsToMongoCompat,
 } = require("./tracking-mongo-compat.cjs");
-const { classifyTrafficContext } = require("./traffic-classification.cjs");
+const {
+  classifyTrafficContext,
+  normalizeClickIds,
+  resolveCampaignId,
+} = require("./traffic-classification.cjs");
 
 const REQUIRED_ENV = ["TRACKING_SQS_QUEUE_URL", "TRACKING_DATABASE_URL"];
 const ALLOWED_EVENT_TYPES = new Set(["landing_page_view"]);
@@ -77,9 +81,18 @@ function normalizeEvent(raw = {}) {
     content: normalizeText(utm.content || utm.utm_content || raw.utmContent || raw.utm_content)
       .toLowerCase()
       .slice(0, 160),
+    // utm_id is an identifier, not a label - it keeps its original case.
+    id: normalizeText(utm.id || utm.utm_id || raw.utmId || raw.utm_id).slice(0, 160),
   };
+  const clickIds = normalizeClickIds(raw, normalizedPagePath);
+  const campaignId = resolveCampaignId({
+    utmId: normalizedUtm.id,
+    utmCampaign: normalizedUtm.campaign,
+    gadCampaignId: clickIds.gadCampaignId,
+  });
   const classification = classifyTrafficContext({
     utm: normalizedUtm,
+    clickIds,
     referrerUrl: normalizedReferrer,
     pageUrl,
     pagePath: normalizedPagePath,
@@ -99,6 +112,10 @@ function normalizeEvent(raw = {}) {
     utmCampaign: normalizedUtm.campaign || null,
     utmTerm: normalizedUtm.term || null,
     utmContent: normalizedUtm.content || null,
+    // Carried through verbatim so the Mongo-compat writer can persist them.
+    clickIds,
+    campaignId,
+    landingPageUrl: normalizeText(raw.landingPageUrl || raw.landing_page_url).slice(0, 1000),
     trafficType: classification.trafficType || "direct",
     isPaid: Boolean(classification.isPaid),
     metadata,

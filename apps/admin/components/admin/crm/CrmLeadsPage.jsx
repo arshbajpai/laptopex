@@ -145,6 +145,9 @@ export default function CrmLeadsPage({
     sales: "",
     dateFrom: "",
     dateTo: "",
+    // Provisional = WhatsApp click captured before the customer shared a
+    // number. Hidden by default so the sales queue stays workable.
+    provisional: "",
   });
   const [leads, setLeads] = useState([]);
   const [whatsappClicks, setWhatsappClicks] = useState([]);
@@ -847,6 +850,21 @@ export default function CrmLeadsPage({
             placeholder="Sales Person"
             className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
           />
+          {!isClicksView ? (
+            <select
+              value={filters.provisional}
+              onChange={(event) =>
+                setFilters((previous) => ({ ...previous, provisional: event.target.value }))
+              }
+              className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
+              title="Provisional leads are WhatsApp clicks with no phone number yet"
+            >
+              <option value="">Workable Leads Only</option>
+              <option value="include">Include Provisional</option>
+              <option value="only">Provisional Only (awaiting number)</option>
+              <option value="archived">Archived Provisional</option>
+            </select>
+          ) : null}
           <input
             type="date"
             value={filters.dateFrom}
@@ -888,6 +906,7 @@ export default function CrmLeadsPage({
                 sales: "",
                 dateFrom: "",
                 dateTo: "",
+                provisional: "",
               });
               setTimeout(() => {
                 if (isClicksView) {
@@ -1059,7 +1078,17 @@ export default function CrmLeadsPage({
                     </td>
                     <td className="px-3 py-2 text-xs text-slate-600">{formatDate(lead.createdAt)}</td>
                     <td className="px-3 py-2">
-                      <p className="font-semibold text-slate-900">{lead.name || "Anonymous"}</p>
+                      <p className="font-semibold text-slate-900">
+                        {lead.name || "Anonymous"}
+                        {lead.isProvisional ? (
+                          <span
+                            className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-700"
+                            title="WhatsApp click captured - awaiting a phone number"
+                          >
+                            Provisional
+                          </span>
+                        ) : null}
+                      </p>
                       <p className="text-xs text-slate-600">{lead.mobile || "-"}</p>
                       <p className="text-xs text-slate-600">{lead.email || "-"}</p>
                       <p className="text-xs text-slate-500">RFID: {lead.rfid || "-"}</p>

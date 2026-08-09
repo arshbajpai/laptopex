@@ -1,5 +1,9 @@
 const { MongoClient } = require("mongodb");
-const { classifyTrafficContext } = require("./traffic-classification.cjs");
+const {
+  classifyTrafficContext,
+  normalizeClickIds: normalizeClickIdsShared,
+  resolveCampaignId,
+} = require("./traffic-classification.cjs");
 
 let mongoClientPromise = null;
 let excludedIpCache = new Set();
@@ -49,8 +53,39 @@ function getMongoClient() {
   return mongoClientPromise;
 }
 
+function readParamsFromPath(pagePath) {
+  const text = normalizeText(pagePath);
+  const queryIndex = text.indexOf("?");
+  if (queryIndex === -1) {
+    return new URLSearchParams();
+  }
+  try {
+    return new URLSearchParams(text.slice(queryIndex + 1));
+  } catch {
+    return new URLSearchParams();
+  }
+}
+
+/**
+ * Prefer what the producer sent, fall back to the query string still present
+ * on pagePath. The fallback is what lets already-queued messages and cached
+ * browser bundles produce complete rows during rollout.
+ */
+function normalizeClickIds(event = {}) {
+  return normalizeClickIdsShared(event, event?.pagePath, event?.pageUrl);
+}
+
 function normalizeAttribution(event = {}) {
   const utm = event?.utm && typeof event.utm === "object" ? event.utm : {};
+  const fromUrl = readParamsFromPath(event?.pagePath);
+  const clickIds = normalizeClickIds(event);
+  const utmId = normalizeText(utm.id || fromUrl.get("utm_id") || "");
+  const campaignId = resolveCampaignId({
+    utmId,
+    utmCampaign: normalizeText(utm.campaign),
+    gadCampaignId: clickIds.gadCampaignId,
+  });
+
   const classification = classifyTrafficContext({
     utm: {
       source: normalizeText(utm.source),
@@ -59,6 +94,7 @@ function normalizeAttribution(event = {}) {
       term: normalizeText(utm.term),
       content: normalizeText(utm.content),
     },
+    clickIds,
     referrerUrl: normalizeText(event.referrer),
     pageUrl: normalizeText(event.pageUrl || event.metadata?.pageUrl),
     pagePath: normalizeText(event.pagePath),
@@ -83,6 +119,19 @@ function normalizeAttribution(event = {}) {
     utmCampaign: normalizeText(utm.campaign),
     utmTerm: normalizeText(utm.term),
     utmContent: normalizeText(utm.content),
+    utmId,
+    gclid: clickIds.gclid,
+    gbraid: clickIds.gbraid,
+    wbraid: clickIds.wbraid,
+    msclkid: clickIds.msclkid,
+    srsltid: clickIds.srsltid,
+    gadCampaignId: clickIds.gadCampaignId,
+    gadSource: clickIds.gadSource,
+    adGroupId: clickIds.adGroupId,
+    campaignId,
+    campaignName: "",
+    adGroupName: "",
+    landingPage: normalizeText(event.landingPageUrl) || normalizeText(event.pagePath),
   };
 }
 

@@ -25,3 +25,7 @@ ChatGPT Image *.png
 .env
 .env.*
 !.env.example
+
+# Large CRM/visitor data exports. Regenerate with apps/admin/scripts/*.cjs
+# rather than versioning tens of MB of row data.
+reports/crm-exports/laptopex-*.csv
