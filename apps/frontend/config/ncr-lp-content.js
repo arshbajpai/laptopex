@@ -32,7 +32,8 @@ const SCHEMA_TELEPHONE = "+917303134098";
 // Hours are per-store, not shared. A single constant published 10:00–19:00 for
 // both locations, which was wrong for Gurgaon in three places at once: the store
 // card, the FAQ answer, and the openingHoursSpecification in the JSON-LD.
-const NOIDA_HOURS = "Mon–Sat: 10:00 AM – 7:00 PM";
+// Confirmed against the live listing, 9 Aug 2026 — same hours as Gurgaon.
+const NOIDA_HOURS = "Mon–Sat: 11:00 AM – 7:30 PM";
 const GURGAON_HOURS = "Mon–Sat: 11:00 AM – 7:30 PM";
 
 export const NCR_BUDGET_OPTIONS = [
@@ -164,7 +165,7 @@ const STORE_LOCATIONS = {
       postalCode: "201301",
       latitude: 28.5813025,
       longitude: 77.3173432,
-      openingHours: { opens: "10:00", closes: "19:00" },
+      openingHours: { opens: "11:00", closes: "19:30" },
       priceRange: "₹19,000 - ₹46,000",
       // Verified Google Business Profile for THIS location (4.6 / 440 reviews),
       // as supplied by the business. Knowledge Graph feature id: /g/11ft5r6kzl.
@@ -803,7 +804,7 @@ const CITY_FAQS = {
     {
       question: "Do you have a store in Noida?",
       answer:
-        "Yes — our head office and store is at Ground Floor, Office No. 1, D-29, Sector 3, Noida, open Mon–Sat, 10 AM – 7 PM. Walk-ins welcome.",
+        "Yes — our head office and store is at D-29, Office Number 1, Noida Sector 3, open Mon–Sat, 11 AM – 7:30 PM. Walk-ins welcome.",
     },
   ],
   delhi: [

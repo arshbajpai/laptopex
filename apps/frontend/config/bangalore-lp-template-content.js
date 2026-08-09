@@ -149,7 +149,7 @@ export const BANGALORE_LP_CONTENT = {
     ],
     phone: "+91 73031 34098",
     phoneHref: "tel:+917303134098",
-    hours: "Mon–Sat: 10:00 AM – 7:00 PM",
+    hours: "Mon–Sat: 11:00 AM – 7:30 PM",
     directionsLabel: "WhatsApp for Directions",
     directionsHref:
       "https://wa.me/919742758883?text=Hi%20LaptopEx%2C%20please%20share%20directions%20to%20your%20HSR%20Layout%20office.",

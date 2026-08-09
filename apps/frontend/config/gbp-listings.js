@@ -82,7 +82,9 @@ export const GBP_LISTINGS = {
     postalCode: "201301",
     latitude: 28.5813025,
     longitude: 77.3173432,
-    openingHours: "Mo-Sa 10:00-19:00",
+    // Confirmed against the live listing, 9 Aug 2026. Previously published as
+    // 10:00-19:00 in four places; the Sector 3 office actually runs 11:00-19:30.
+    openingHours: "Mo-Sa 11:00-19:30",
     priceRange: "₹19,000 - ₹46,000",
     areaServed: ["Noida", "Greater Noida"],
     telephone: "+91-7303134098",
@@ -111,9 +113,10 @@ export const GBP_LISTINGS = {
     postalCode: "560102",
     latitude: 12.9151742,
     longitude: 77.6364232,
-    // Not present in the confirmed GBP extract — taken from the store block the
-    // site already publishes. Confirm against the listing's own hours.
-    openingHours: "Mo-Sa 10:00-19:00",
+    // Confirmed by the business, 9 Aug 2026. Previously 10:00-19:00, which was
+    // never verified — it was copied from the store block the site already
+    // published. All three locations now run the same hours.
+    openingHours: "Mo-Sa 11:00-19:30",
     // Deliberately generic: no confirmed Bangalore price floor exists yet. Do not
     // copy Noida's band here — the stock and pricing are not the same.
     priceRange: "₹₹",

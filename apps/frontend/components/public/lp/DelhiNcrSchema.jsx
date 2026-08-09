@@ -74,8 +74,13 @@ export default function DelhiNcrSchema({ content }) {
         dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
         // Per-store. Hardcoding 10:00–19:00 published the wrong hours for the
         // Gurgaon Experience Center, which runs 11:00–19:30.
-        opens: lb.openingHours?.opens || "10:00",
-        closes: lb.openingHours?.closes || "19:00",
+        //
+        // The fallback is a safety net only — every store in ncr-lp-content.js
+        // sets its own hours. It reads 11:00–19:30 because as of 9 Aug 2026 that
+        // is what all three locations run; a store that differs must set its own
+        // rather than rely on this.
+        opens: lb.openingHours?.opens || "11:00",
+        closes: lb.openingHours?.closes || "19:30",
       },
     };
 

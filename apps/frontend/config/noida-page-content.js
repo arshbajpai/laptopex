@@ -230,9 +230,12 @@ export function resolveNoidaPageContent(pathname = NOIDA_PAGE_LIVE_PATH) {
       "closingCta",
     ],
 
-    metaTitle: "Second Hand Laptops in Noida from ₹19,000 | 3-Year Warranty",
+    // Title 57 chars, description 153. Both deliberately carry NO price: the
+    // floor moves with the curated grid, and a stale number in the SERP is
+    // worse than none. Keep the title under 60 and the description under 160.
+    metaTitle: "Second Hand Laptops in Noida | 3-Year Warranty | LaptopEx",
     metaDescription:
-      "Refurbished laptops in Noida from ₹19,000 with 3-year on-site warranty, 20-day return and pay-after-delivery. Visit our Sector 3 store or get a free home demo.",
+      "Refurbished laptops in Noida with 3-year on-site warranty, 20-day return and pay-after-delivery. Visit our Sector 3 workshop or get a free doorstep demo.",
 
     trustStrip: TRUST_STRIP_OVERRIDE,
     leadFormSource: "noida-seo-page",

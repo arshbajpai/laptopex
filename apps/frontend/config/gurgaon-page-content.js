@@ -575,7 +575,12 @@ export function resolveGurgaonPageContent(pathname = GURGAON_PAGE_LIVE_PATH) {
     ],
 
     metaTitle: "2nd Hand Laptop in Gurgaon — Try Before You Buy | LaptopEx",
-    metaDescription: `Visit our Sector 47 Experience Center, use the laptop on your own work, then decide. 1 or 3 year warranty, ${PRICE_FLOOR.display} onward. Order before 2 PM, delivered in 6 hrs.`,
+    // 147 chars. The city name must stay in — an earlier version omitted
+    // "Gurgaon" entirely, unlike Noida and Bangalore. Deliberately carries NO
+    // price: the floor moves with the curated grid, and a stale number in the
+    // SERP is worse than none. Keep this under 160.
+    metaDescription:
+      "Use the laptop on your own work at our Sector 47 Experience Center in Gurgaon before you pay. 1 or 3 year warranty, 20-day return, 6-hour delivery.",
 
     hero: {
       ...base.hero,

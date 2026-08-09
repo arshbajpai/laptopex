@@ -37,7 +37,7 @@ export default function BangaloreStoreSection() {
               </div>
               <div className="grid grid-cols-[22px_1fr] items-start gap-3.5 text-[15px] leading-[1.55] text-[#4b5563]">
                 <FaIcon iconClassName="fa-solid fa-clock" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
-                <span>Mon&ndash;Sat: 10:00 AM &ndash; 7:00 PM</span>
+                <span>Mon&ndash;Sat: 11:00 AM &ndash; 7:30 PM</span>
               </div>
             </div>
             <a
