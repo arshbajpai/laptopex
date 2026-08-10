@@ -1129,10 +1129,16 @@ export default function AdminCrmLeadDetailPage() {
                   className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                     potentialLeadState.sent
                       ? "bg-emerald-50 text-emerald-700"
-                      : "bg-amber-50 text-amber-700"
+                      : potentialLeadState.skipReason
+                        ? "bg-rose-50 text-rose-700"
+                        : "bg-amber-50 text-amber-700"
                   }`}
                 >
-                  {potentialLeadState.sent ? "Marked - uploaded" : "Marked - queued"}
+                  {potentialLeadState.sent
+                    ? "Marked - uploaded"
+                    : potentialLeadState.skipReason
+                      ? "Marked - not sent"
+                      : "Marked - queued"}
                 </span>
               ) : null}
             </div>
@@ -1147,7 +1153,21 @@ export default function AdminCrmLeadDetailPage() {
                       : "-"}
                   </span>
                 </p>
-                {!potentialLeadState.sent ? (
+                {/*
+                  A skipped upload must never read as "queued". no_click_id
+                  will not become true on a retry, so telling an agent it is
+                  still on its way is false reassurance - the exact failure
+                  mode this pipeline exists to remove.
+                */}
+                {!potentialLeadState.sent && potentialLeadState.skipReason ? (
+                  <p className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-rose-700">
+                    Not sent to Google Ads: <span className="font-semibold">{potentialLeadState.skipReason}</span>
+                    {potentialLeadState.skipReason === "no_click_id"
+                      ? " - this lead has no Google click identifier, so there is nothing to attribute the conversion to. It will not retry."
+                      : " - it will retry automatically."}
+                  </p>
+                ) : null}
+                {!potentialLeadState.sent && !potentialLeadState.skipReason ? (
                   <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-amber-800">
                     Queued for upload to Google Ads. The conversion uploads out of band and
                     retries on failure.

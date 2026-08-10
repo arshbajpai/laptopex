@@ -1329,9 +1329,17 @@ export default function CrmLeadsPage({
                             className={`rounded-md px-2 py-1.5 font-semibold ${
                               lead.potentialLead?.sent
                                 ? "bg-emerald-50 text-emerald-700"
-                                : "bg-amber-50 text-amber-700"
+                                : lead.potentialLead?.skipReason
+                                  ? "bg-rose-50 text-rose-700"
+                                  : "bg-amber-50 text-amber-700"
                             }`}
-                            title={lead.potentialLead?.sent ? "Uploaded to Google Ads" : "Queued for upload"}
+                            title={
+                              lead.potentialLead?.sent
+                                ? "Uploaded to Google Ads"
+                                : lead.potentialLead?.skipReason
+                                  ? `Not sent: ${lead.potentialLead.skipReason}`
+                                  : "Queued for upload"
+                            }
                           >
                             Potential
                           </span>
