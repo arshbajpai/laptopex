@@ -47,7 +47,7 @@ Add to `apps/admin/.env.local`:
 
 ```
 CONVERSION_QUEUE_DRAIN_TOKEN=<the value you just generated>
-CONVERSION_QUEUE_DRAIN_URL=http://127.0.0.1:3001
+CONVERSION_QUEUE_DRAIN_URL=http://127.0.0.1:3004
 ```
 
 `GOOGLE_ADS_API_VERSION` is **not** required — the code defaults to `v25`. Only set it to pin a
@@ -180,7 +180,7 @@ cd /var/www/laptopex/apps/admin && node scripts/drain-conversion-queue.cjs
 echo "exit=$?"   # must be 0
 ```
 Exit 1 with a token complaint means step 1 was skipped. Exit 1 with a connection error means the
-admin app is not listening on `CONVERSION_QUEUE_DRAIN_URL`.
+admin app is not listening on `CONVERSION_QUEUE_DRAIN_URL` (admin runs on port 3004, frontend on 3006).
 
 ---
 
@@ -188,7 +188,7 @@ admin app is not listening on `CONVERSION_QUEUE_DRAIN_URL`.
 
 ```bash
 # a. queue health endpoint answers
-curl -s -X GET http://127.0.0.1:3001/api/admin/crm/conversion-queue/drain \
+curl -s -X GET http://127.0.0.1:3004/api/admin/crm/conversion-queue/drain \
   -H "Authorization: Bearer $CONVERSION_QUEUE_DRAIN_TOKEN" | head -c 400; echo
 ```
 
