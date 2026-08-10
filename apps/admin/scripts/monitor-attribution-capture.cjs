@@ -85,8 +85,11 @@ function urlHasClickId(pagePath) {
   const since = new Date(Date.now() - DAYS * 24 * 60 * 60 * 1000);
   const events = await db
     .collection("visitorevents")
-    .find({ eventType: "landing_page_view", eventAt: { $gte: since } })
-    .project({ pagePath: 1, eventAt: 1, "attribution.gclid": 1, "attribution.gbraid": 1, "attribution.wbraid": 1 })
+    // Windowed on createdAt, the server write time, NOT eventAt. eventAt is
+    // supplied by the browser and is wrong on ~0.3% of events, by up to 24h.
+    // "Written after the deploy" is a server-side fact, so ask the server.
+    .find({ eventType: "landing_page_view", createdAt: { $gte: since } })
+    .project({ pagePath: 1, eventAt: 1, createdAt: 1, "attribution.gclid": 1, "attribution.gbraid": 1, "attribution.wbraid": 1 })
     .toArray();
 
   function measure(list) {
@@ -114,7 +117,7 @@ function urlHasClickId(pagePath) {
 
   const overall = measure(events);
   const postDeploy = DEPLOYED_AT
-    ? measure(events.filter((e) => new Date(e.eventAt) >= DEPLOYED_AT))
+    ? measure(events.filter((e) => new Date(e.createdAt) >= DEPLOYED_AT))
     : null;
 
   // The alert is judged on post-deploy data when it exists, because the

@@ -224,6 +224,49 @@ async function tierA() {
     assert.ok(!("gclid" in body.events[0].adIdentifiers), "gbraid event must not carry a gclid key");
   });
 
+  await test("6f. a lead with no order omits the value instead of sending 0", async () => {
+    const mod = await loadConversionModule();
+    const base = {
+      _id: { toString: () => "x" },
+      gclid: GCLID,
+      qualifiedAt: new Date("2026-08-05T10:30:00+05:30"),
+    };
+
+    // No order yet: the value must be ABSENT so the conversion action default
+    // applies. Sending 0 would record the lead as worthless.
+    for (const conversion of [{ orderValue: 0 }, { orderValue: null }, {}]) {
+      const lead = { ...base, conversion };
+      const event = mod.buildIngestRequestBody({
+        lead,
+        clickId: mod.pickClickId(lead),
+        conversionDateTime: lead.qualifiedAt,
+        customerId: "1",
+        managerCustomerId: "",
+        actionId: "1",
+      }).events[0];
+      assert.ok(
+        !("conversionValue" in event),
+        `conversionValue must be omitted, not sent, for ${JSON.stringify(conversion)}`,
+      );
+      assert.ok(!("currency" in event), "currency is meaningless without a value");
+      assert.strictEqual(mod.resolveConversionValue(lead).mode, "action_default");
+    }
+
+    // A real order value is still sent verbatim.
+    const withOrder = { ...base, conversion: { orderValue: 19000 } };
+    const paidEvent = mod.buildIngestRequestBody({
+      lead: withOrder,
+      clickId: mod.pickClickId(withOrder),
+      conversionDateTime: withOrder.qualifiedAt,
+      customerId: "1",
+      managerCustomerId: "",
+      actionId: "1",
+    }).events[0];
+    assert.strictEqual(paidEvent.conversionValue, 19000);
+    assert.strictEqual(paidEvent.currency, "INR");
+    assert.strictEqual(mod.resolveConversionValue(withOrder).mode, "explicit");
+  });
+
   await test("6c. qualified_at falls back to timeline before anything else", async () => {
     const mod = await loadConversionModule();
     const statusChangedAt = new Date("2026-08-06T12:00:00+05:30");

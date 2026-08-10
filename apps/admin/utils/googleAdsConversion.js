@@ -330,6 +330,25 @@ export async function sendGoogleAdsConversion(lead) {
  * calling Google. This is where gclid/gbraid/wbraid, the conversion time and
  * the conversion value are bound to the request.
  */
+/**
+ * Sending 0 and sending nothing are different instructions to Google.
+ *
+ * A qualified lead with no order yet is not worth zero - we simply do not know
+ * what it is worth. Sending conversionValue: 0 records it as worthless and
+ * teaches Smart Bidding to avoid whatever produced it. Omitting the field lets
+ * the conversion action's own default value apply instead.
+ *
+ * So: a real order value is sent verbatim; anything else omits both the value
+ * and the currency, because a currency with no amount means nothing.
+ */
+export function resolveConversionValue(lead) {
+  const orderValue = Number(lead?.conversion?.orderValue);
+  if (Number.isFinite(orderValue) && orderValue > 0) {
+    return { hasValue: true, value: orderValue, currency: "INR", mode: "explicit" };
+  }
+  return { hasValue: false, value: null, currency: "", mode: "action_default" };
+}
+
 export function buildIngestRequestBody({
   lead,
   clickId,
@@ -338,6 +357,8 @@ export function buildIngestRequestBody({
   managerCustomerId,
   actionId,
 }) {
+  const conversionValue = resolveConversionValue(lead);
+
   return {
     destinations: [
       {
@@ -365,9 +386,11 @@ export function buildIngestRequestBody({
         // Conversion time, not lead-creation time. See resolveQualifiedAt().
         eventTimestamp: formatEventTimestamp(conversionDateTime),
         transactionId: lead._id.toString(),
-        // Real revenue so Smart Bidding can optimise on value, not just count.
-        conversionValue: Number(lead?.conversion?.orderValue) || 0,
-        currency: "INR",
+        // Present only when there is a real order value. See
+        // resolveConversionValue() - omitting is not the same as sending 0.
+        ...(conversionValue.hasValue
+          ? { conversionValue: conversionValue.value, currency: conversionValue.currency }
+          : {}),
         eventSource: "WEB",
         // Exactly one of gclid / gbraid / wbraid, whichever the click carried.
         adIdentifiers: {
@@ -421,7 +444,10 @@ async function finalizeIngestResponse({
     clickIdSource: clickId.source,
     conversionDateTime: conversionDateTime.toISOString(),
     qualifiedAtSource,
-    conversionValue: Number(lead?.conversion?.orderValue) || 0,
+    // null means the value was deliberately omitted so the conversion action's
+    // default applies - it does not mean the conversion was worth nothing.
+    conversionValue: resolveConversionValue(lead).value,
+    conversionValueMode: resolveConversionValue(lead).mode,
     actionId,
     requestId: data?.requestId,
     response: data,
@@ -465,7 +491,7 @@ export async function reportSalesQualified(leadOrId, { context = "" } = {}) {
       );
     } else if (result?.success) {
       console.info(
-        `[google-ads-conversion] context=${context || "unknown"} lead=${lead._id} uploaded ${result.clickIdType} value=${result.conversionValue}`,
+        `[google-ads-conversion] context=${context || "unknown"} lead=${lead._id} uploaded ${result.clickIdType} value=${result.conversionValue === null ? "action_default" : result.conversionValue}`,
       );
     }
     return result;

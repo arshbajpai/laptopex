@@ -69,6 +69,25 @@ function pickClickId(source = {}) {
   return null;
 }
 
+/**
+ * Sending 0 and sending nothing are different instructions to Google.
+ *
+ * A qualified lead with no order yet is not worth zero - we simply do not know
+ * what it is worth. An explicit 0 records it as worthless and teaches Smart
+ * Bidding to avoid whatever produced it. Leaving the value blank lets the
+ * conversion action's default (Rs 1,000) apply instead.
+ *
+ * Rows with mode "action_default" must be uploaded with the value column EMPTY,
+ * not zero.
+ */
+function resolveConversionValue(lead) {
+  const orderValue = Number(lead?.conversion?.orderValue);
+  if (Number.isFinite(orderValue) && orderValue > 0) {
+    return { value: String(orderValue), currency: "INR", mode: "explicit" };
+  }
+  return { value: "", currency: "", mode: "action_default" };
+}
+
 /** createdAt and lastStatusUpdatedAt are written by the same request. */
 const SAME_REQUEST_TOLERANCE_MS = 5000;
 
@@ -258,6 +277,7 @@ const csvCell = (v) => {
       continue;
     }
 
+    const conversionValue = resolveConversionValue(lead);
     joinCounts[joinedVia] += 1;
     typeCounts[hit.type] += 1;
     timeSourceCounts[timeSource] = (timeSourceCounts[timeSource] || 0) + 1;
@@ -281,8 +301,11 @@ const csvCell = (v) => {
             ? "TRUE"
             : "FALSE"
           : "UNKNOWN",
-      conversion_value: String(Number(lead?.conversion?.orderValue) || 0),
-      currency: "INR",
+      // Empty means "omit the value so the action default applies" - it is not
+      // the same as 0. See resolveConversionValue().
+      conversion_value: conversionValue.value,
+      value_mode: conversionValue.mode,
+      currency: conversionValue.currency,
       order_number: lead?.conversion?.orderNumber || "",
       campaign_id: lead?.attribution?.campaignId || lead?.attribution?.utmCampaign || "",
       utm_term: lead?.attribution?.utmTerm || "",
@@ -317,10 +340,13 @@ const csvCell = (v) => {
   Object.entries(timeSourceCounts).forEach(([k, v]) => console.log(`  ${k.padEnd(26)} ${v}`));
 
   const alreadySent = rows.filter((r) => r.already_uploaded === "TRUE").length;
-  const value = rows.reduce((s, r) => s + Number(r.conversion_value || 0), 0);
+  const explicitRows = rows.filter((r) => r.value_mode === "explicit");
+  const defaultRows = rows.filter((r) => r.value_mode === "action_default");
+  const value = explicitRows.reduce((s, r) => s + Number(r.conversion_value || 0), 0);
   console.log(`\nalready uploaded : ${alreadySent}`);
   console.log(`pending upload   : ${rows.length - alreadySent}`);
-  console.log(`total value      : Rs ${value.toLocaleString("en-IN")}`);
+  console.log(`explicit value   : ${explicitRows.length} rows, Rs ${value.toLocaleString("en-IN")}`);
+  console.log(`action default   : ${defaultRows.length} rows (value column left EMPTY, not 0)`);
 
   const byReason = {};
   excluded.forEach((e) => {
