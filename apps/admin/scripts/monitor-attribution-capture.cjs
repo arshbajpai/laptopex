@@ -25,19 +25,6 @@ const DAYS = Number(argValue("--days", 1)) || 1;
 const THRESHOLD = Number(argValue("--threshold", 80)) || 80;
 const AS_JSON = process.argv.includes("--json");
 
-/**
- * The backfill filled the very rows this monitor reads, so a 100% rate across
- * historical data proves nothing - it is circular by construction. Only events
- * written AFTER the fix shipped are evidence that capture works. Set this and
- * the alert is evaluated on that window alone.
- */
-const DEPLOYED_AT = (() => {
-  const raw = argValue("--deployed-at", process.env.ATTRIBUTION_FIX_DEPLOYED_AT || "");
-  if (!raw) return null;
-  const parsed = new Date(raw);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-})();
-
 function loadEnv(file) {
   const out = {};
   fs.readFileSync(file, "utf8").split(/\r?\n/).forEach((line) => {
@@ -49,9 +36,36 @@ function loadEnv(file) {
     if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
       v = v.slice(1, -1);
     }
-    out[t.slice(0, eq).trim()] = v;
+    const k = t.slice(0, eq).trim();
+    out[k] = v;
+    // Also publish to process.env. Without this the deploy marker in
+    // .env.local was invisible, the monitor reported PENDING forever, and the
+    // cron could never alert - the same silent failure this script exists to
+    // catch. A real value already in the environment still wins.
+    if (!(k in process.env)) {
+      process.env[k] = v;
+    }
   });
   return out;
+}
+
+/**
+ * The backfill filled the very rows this monitor reads, so a 100% rate across
+ * historical data proves nothing - it is circular by construction. Only events
+ * written AFTER the fix shipped are evidence that capture works.
+ *
+ * Resolved AFTER loadEnv() has run, not at module load, so .env.local is
+ * actually visible. Precedence: --deployed-at, then the environment.
+ */
+function resolveDeployedAt(env = {}) {
+  const raw =
+    argValue("--deployed-at", "") ||
+    process.env.ATTRIBUTION_FIX_DEPLOYED_AT ||
+    env.ATTRIBUTION_FIX_DEPLOYED_AT ||
+    "";
+  if (!raw) return null;
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 const CLICK_PARAMS = ["gclid", "gbraid", "wbraid"];
@@ -63,6 +77,7 @@ function urlHasClickId(pagePath) {
 
 (async () => {
   const env = loadEnv(path.join(__dirname, "..", ".env.local"));
+  const DEPLOYED_AT = resolveDeployedAt(env);
   const client = new MongoClient(env.MONGODB_URI, { serverSelectionTimeoutMS: 20000, family: 4 });
   await client.connect();
   const db = client.db(env.MONGODB_DB || "laptopex");
