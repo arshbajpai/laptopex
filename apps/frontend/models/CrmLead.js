@@ -124,6 +124,29 @@ const crmLeadSchema = new mongoose.Schema(
     googleConversionSkipReason: { type: String, trim: true, default: "", index: true },
     googleConversionLastAttemptAt: { type: Date, default: null },
     googleConversionAttempts: { type: Number, min: 0, default: 0 },
+    // PotentialLead_Offline is a SEPARATE conversion action from
+    // SalesQualified_Offline. One lead can legitimately send both, so it needs
+    // its own sent flag, skip reason and attempt counter - reusing the
+    // googleConversion* fields would let each conversion erase the other
+    // failure state, which is the exact class of silent gap this pipeline
+    // already had once.
+    potentialLeadConversionSent: { type: Boolean, default: false, index: true },
+    // The moment the agent pressed "Mark as Potential Lead". This IS the
+    // conversion time reported to Google - never the upload time.
+    potentialLeadMarkedAt: { type: Date, default: null },
+    // When Google actually accepted the upload.
+    potentialLeadSentAt: { type: Date, default: null },
+    potentialLeadSkipReason: { type: String, trim: true, default: "", index: true },
+    potentialLeadLastAttemptAt: { type: Date, default: null },
+    potentialLeadAttempts: { type: Number, min: 0, default: 0 },
+    // The Data Manager API has no retraction method (events:ingest is its only
+    // event method), so a lead that fires Potential and later SalesQualified is
+    // knowingly double counted in Phase 1. This flag marks exactly those leads
+    // so the Phase 2 retraction backfill works from a real list rather than
+    // re-deriving one. potentialLeadRetractedAt then makes the retraction
+    // itself idempotent.
+    potentialLeadDoubleCounted: { type: Boolean, default: false, index: true },
+    potentialLeadRetractedAt: { type: Date, default: null },
     // Conversion time for the offline upload. Never derived from createdAt.
     qualifiedAt: { type: Date, default: null, index: true },
     // How qualifiedAt was derived, so every uploaded conversion is auditable:
@@ -147,6 +170,10 @@ const crmLeadSchema = new mongoose.Schema(
     assignedUserName: { type: String, trim: true, default: "" },
     assignedUserPhone: { type: String, trim: true, default: "" },
     requirement: { type: String, trim: true, default: "" },
+    // Drives the corporate/non-corporate conversion value. The admin copy of
+    // this schema has always had it; this copy did not, so an order-path
+    // conversion could only ever read undefined here.
+    clientType: { type: String, trim: true, default: "not_specified", index: true },
     leadStatus: {
       type: String,
       default: "new",

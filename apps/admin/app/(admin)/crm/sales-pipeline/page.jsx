@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import ClientTypeRequiredDialog from "@/components/admin/crm/ClientTypeRequiredDialog";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -27,6 +28,15 @@ export default function AdminCrmPipelinePage() {
   const [statusMeta, setStatusMeta] = useState([]);
   const [draggingLeadId, setDraggingLeadId] = useState("");
   const [updatingLeadId, setUpdatingLeadId] = useState("");
+  const [clientTypeOptions, setClientTypeOptions] = useState([]);
+  // Dragging a card into Sales Qualified commits the same offline conversion
+  // as saving the form, so it cannot be the cheap way around the question.
+  const [clientTypeDialog, setClientTypeDialog] = useState({
+    open: false,
+    leadId: "",
+    leadStatus: "",
+    busy: false,
+  });
 
   const statusLabelMap = useMemo(() => {
     const map = new Map();
@@ -57,6 +67,7 @@ export default function AdminCrmPipelinePage() {
       setColumns(payload?.columns || {});
       setStatuses(Array.isArray(payload?.statuses) ? payload.statuses : []);
       setStatusMeta(Array.isArray(payload?.statusMeta) ? payload.statusMeta : []);
+      setClientTypeOptions(Array.isArray(payload?.clientTypeOptions) ? payload.clientTypeOptions : []);
     } catch {
       setError("Failed to load sales pipeline.");
     } finally {
@@ -68,8 +79,29 @@ export default function AdminCrmPipelinePage() {
     loadPipeline();
   }, [loadPipeline]);
 
-  async function moveLeadToStatus(leadId, leadStatus) {
+  function findLead(leadId) {
+    return Object.values(columns || {})
+      .flat()
+      .find((item) => item?.id === leadId);
+  }
+
+  async function moveLeadToStatus(leadId, leadStatus, clientTypeOverride = "") {
     if (!leadId || !leadStatus) {
+      return;
+    }
+
+    const lead = findLead(leadId);
+    const effectiveClientType =
+      normalizeText(clientTypeOverride).toLowerCase() || normalizeText(lead?.clientType).toLowerCase();
+    // Website orders qualify server-side with no agent present, so exempt.
+    const isOrderLead = normalizeText(lead?.source).toLowerCase() === "order";
+    if (
+      leadStatus === "sales_qualified" &&
+      !isOrderLead &&
+      (!effectiveClientType || effectiveClientType === "not_specified")
+    ) {
+      setError("");
+      setClientTypeDialog({ open: true, leadId, leadStatus, busy: false });
       return;
     }
 
@@ -81,7 +113,11 @@ export default function AdminCrmPipelinePage() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ leadId, leadStatus }),
+        body: JSON.stringify({
+          leadId,
+          leadStatus,
+          ...(effectiveClientType ? { clientType: effectiveClientType } : {}),
+        }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload?.success) {
@@ -192,6 +228,26 @@ export default function AdminCrmPipelinePage() {
           </div>
         </div>
       )}
+
+      <ClientTypeRequiredDialog
+        open={clientTypeDialog.open}
+        options={clientTypeOptions}
+        busy={clientTypeDialog.busy}
+        actionLabel="Save & Move to Qualified"
+        onCancel={() =>
+          setClientTypeDialog({ open: false, leadId: "", leadStatus: "", busy: false })
+        }
+        onConfirm={async (selectedKey) => {
+          const chosen = normalizeText(selectedKey).toLowerCase();
+          if (!chosen) {
+            return;
+          }
+          const { leadId, leadStatus } = clientTypeDialog;
+          setClientTypeDialog((previous) => ({ ...previous, busy: true }));
+          await moveLeadToStatus(leadId, leadStatus, chosen);
+          setClientTypeDialog({ open: false, leadId: "", leadStatus: "", busy: false });
+        }}
+      />
     </section>
   );
 }

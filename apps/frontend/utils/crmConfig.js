@@ -22,6 +22,22 @@ function normalizeText(value) {
   return String(value || "").trim();
 }
 
+/**
+ * This copy of crmConfig is a reduced, older fork of the admin one and had no
+ * concept of client types. The conversion pipeline shared by both apps needs
+ * them, so the client-type surface is mirrored here.
+ *
+ * The rest of the divergence (budgets, short notes, lost reasons, the locked
+ * sales_qualified status) is untouched and still tracked in
+ * reports/FOLLOW-UP-shared-attribution-module.md.
+ */
+export const DEFAULT_CRM_CLIENT_TYPES = [
+  { key: "not_specified", label: "Not Specified", isActive: true, isDefault: true, sortOrder: 0 },
+  { key: "individual", label: "Individual", isActive: true, isDefault: false, sortOrder: 10 },
+  { key: "corporate", label: "Corporate", isActive: true, isDefault: false, sortOrder: 20 },
+  { key: "reseller", label: "Reseller", isActive: true, isDefault: false, sortOrder: 30 },
+];
+
 export function normalizeCrmOptionKey(value) {
   const key = normalizeText(value).toLowerCase().replace(/\s+/g, "_");
   if (!key) {
@@ -109,13 +125,16 @@ function getDefaultKey(list, fallbackKey) {
 export function normalizeCrmConfigPayload(payload = {}) {
   const leadStatuses = normalizeOptionList(payload?.leadStatuses, DEFAULT_CRM_STATUSES);
   const leadQualities = normalizeOptionList(payload?.leadQualities, DEFAULT_CRM_QUALITIES);
+  const clientTypes = normalizeOptionList(payload?.clientTypes, DEFAULT_CRM_CLIENT_TYPES);
 
   return {
     leadStatuses,
     leadQualities,
+    clientTypes,
     defaults: {
       status: getDefaultKey(leadStatuses, "new"),
       quality: getDefaultKey(leadQualities, "warm"),
+      clientType: getDefaultKey(clientTypes, "not_specified"),
     },
   };
 }
@@ -125,6 +144,7 @@ function toConfigResponse(doc) {
   return {
     leadStatuses: normalized.leadStatuses,
     leadQualities: normalized.leadQualities,
+    clientTypes: normalized.clientTypes,
     defaults: normalized.defaults,
     updatedAt: doc?.updatedAt ? new Date(doc.updatedAt).toISOString() : "",
   };
@@ -161,6 +181,39 @@ export async function saveCrmConfig({ leadStatuses = [], leadQualities = [], upd
   ).lean();
 
   return toConfigResponse(updated || {});
+}
+
+export const UNSPECIFIED_CLIENT_TYPE_KEY = "not_specified";
+
+export const CLIENT_TYPE_REQUIRED_MESSAGE =
+  "Select a client type (Individual, Corporate or Reseller) before marking this lead as Potential or Sales Qualified.";
+
+export function isAllowedClientType(clientTypeKey, config) {
+  const key = normalizeCrmOptionKey(clientTypeKey);
+  if (!key) {
+    return false;
+  }
+  return (Array.isArray(config?.clientTypes) ? config.clientTypes : []).some(
+    (item) => item.isActive && item.key === key,
+  );
+}
+
+/**
+ * clientType decides whether a conversion reports Rs 2,000/5,000 or Rs
+ * 500/1,000, so the placeholder is never a valid answer for an action that
+ * fires one.
+ */
+export function isUsableClientType(value) {
+  const key = normalizeCrmOptionKey(value);
+  return Boolean(key) && key !== UNSPECIFIED_CLIENT_TYPE_KEY;
+}
+
+/**
+ * Website orders auto-qualify server-side with no agent in the request to
+ * answer a prompt, so they are exempt and report at the standard value.
+ */
+export function requiresClientTypeForConversion(lead) {
+  return String(lead?.source || "").trim().toLowerCase() !== "order";
 }
 
 export function isAllowedStatus(statusKey, config) {

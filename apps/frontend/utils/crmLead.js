@@ -4,7 +4,7 @@ import LeadAssignment from "@/models/LeadAssignment";
 import ContactLead from "@/models/ContactLead";
 import User from "@/models/User";
 import { FORM_SUBMISSION_DISTRIBUTION_ASSIGNABLE_ROLE_IDS } from "@/config/user-access";
-import { getCrmConfig, isAllowedQuality, isAllowedStatus } from "@/utils/crmConfig";
+import { getCrmConfig, isAllowedClientType, isAllowedQuality, isAllowedStatus } from "@/utils/crmConfig";
 import { resolveNextFormAssignee } from "@/utils/formSubmissionDistribution";
 import {
   ensureRfidOwnership,
@@ -263,6 +263,7 @@ export async function createCrmLeadEntry({
   assignedUserPhone = "",
   requirement = "",
   leadQuality = "",
+  clientType = "",
   manualLeadSource = "",
   productSold = "",
   leadStatus = "",
@@ -278,6 +279,10 @@ export async function createCrmLeadEntry({
   const normalizedQuality = isAllowedQuality(requestedQuality, crmConfig)
     ? requestedQuality
     : crmConfig?.defaults?.quality || "warm";
+  const requestedClientType = normalizeText(clientType).toLowerCase();
+  const normalizedClientType = isAllowedClientType(requestedClientType, crmConfig)
+    ? requestedClientType
+    : crmConfig?.defaults?.clientType || "not_specified";
   const normalizedRfid = normalizeRfid(rfid);
 
   let normalizedAssignee = normalizeAssigneePayload({
@@ -329,6 +334,7 @@ export async function createCrmLeadEntry({
     assignedUserPhone: normalizedAssignee.assignedUserPhone,
     requirement: normalizeText(requirement),
     leadQuality: normalizedQuality,
+    clientType: normalizedClientType,
     manualLeadSource: normalizeText(manualLeadSource),
     productSold: normalizeText(productSold),
     leadStatus: normalizedStatus,
@@ -580,6 +586,7 @@ export async function claimProvisionalLead({
   location = {},
   leadStatus = "",
   leadQuality = "",
+  clientType = "",
   manualLeadSource = "",
   assignedUserId = null,
   assignedUserName = "",
@@ -607,6 +614,7 @@ export async function claimProvisionalLead({
     ...(normalizeText(location?.city) ? { "location.city": normalizeText(location.city) } : {}),
     ...(normalizeText(leadStatus) ? { leadStatus: normalizeText(leadStatus) } : {}),
     ...(normalizeText(leadQuality) ? { leadQuality: normalizeText(leadQuality) } : {}),
+    ...(normalizeText(clientType) ? { clientType: normalizeText(clientType).toLowerCase() } : {}),
     ...(normalizeText(manualLeadSource) ? { manualLeadSource: normalizeText(manualLeadSource) } : {}),
     ...(toObjectId(assignedUserId)
       ? {

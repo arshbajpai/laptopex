@@ -1,6 +1,10 @@
 /**
  * Builds the lead-level Google Ads offline conversion upload file.
  *
+ * Values are FLAT and controlled (corporate Rs 5,000, everything else
+ * Rs 1,000) and match utils/googleAdsConversion.js exactly. The real order
+ * value is never used - see resolveConversionValue() below for why.
+ *
  * A conversion is uploadable ONLY when a sales_qualified lead joins to a click
  * identifier that actually exists. The join is attempted four ways - lead
  * columns, lead attribution, rfid, sessionId, mobile - and leads with no match
@@ -70,22 +74,28 @@ function pickClickId(source = {}) {
 }
 
 /**
- * Sending 0 and sending nothing are different instructions to Google.
+ * Flat, controlled values - identical to the live pipeline in
+ * utils/googleAdsConversion.js.
  *
- * A qualified lead with no order yet is not worth zero - we simply do not know
- * what it is worth. An explicit 0 records it as worthless and teaches Smart
- * Bidding to avoid whatever produced it. Leaving the value blank lets the
- * conversion action's default (Rs 1,000) apply instead.
+ * The real orderValue is deliberately NOT used, and this file previously did
+ * use it. Mixing the two schemes would show Smart Bidding twelve historical
+ * conversions at true order value and every later one at a flat value, i.e.
+ * two different definitions of what a qualified lead is worth. Consistency
+ * matters more than precision here, because the whole design is built on
+ * controlled values.
  *
- * Rows with mode "action_default" must be uploaded with the value column EMPTY,
- * not zero.
+ * The value is ALWAYS present. There is no blank/action-default row any more.
  */
+const SALES_QUALIFIED_CORPORATE_VALUE = 5000;
+const SALES_QUALIFIED_STANDARD_VALUE = 1000;
+
 function resolveConversionValue(lead) {
-  const orderValue = Number(lead?.conversion?.orderValue);
-  if (Number.isFinite(orderValue) && orderValue > 0) {
-    return { value: String(orderValue), currency: "INR", mode: "explicit" };
-  }
-  return { value: "", currency: "", mode: "action_default" };
+  const isCorporate = normalizeText(lead?.clientType).toLowerCase() === "corporate";
+  return {
+    value: String(isCorporate ? SALES_QUALIFIED_CORPORATE_VALUE : SALES_QUALIFIED_STANDARD_VALUE),
+    currency: "INR",
+    mode: isCorporate ? "corporate" : "standard",
+  };
 }
 
 /** createdAt and lastStatusUpdatedAt are written by the same request. */
@@ -301,11 +311,13 @@ const csvCell = (v) => {
             ? "TRUE"
             : "FALSE"
           : "UNKNOWN",
-      // Empty means "omit the value so the action default applies" - it is not
-      // the same as 0. See resolveConversionValue().
+      // Always populated now, never blank. See resolveConversionValue().
       conversion_value: conversionValue.value,
       value_mode: conversionValue.mode,
       currency: conversionValue.currency,
+      // Included so every value in the file can be checked against the rule
+      // that produced it.
+      client_type: normalizeText(lead?.clientType) || "not_specified",
       order_number: lead?.conversion?.orderNumber || "",
       campaign_id: lead?.attribution?.campaignId || lead?.attribution?.utmCampaign || "",
       utm_term: lead?.attribution?.utmTerm || "",
@@ -325,7 +337,9 @@ const csvCell = (v) => {
   const headers = Object.keys(rows[0] || { lead_id: "" });
   const csv = [headers.join(","), ...rows.map((r) => headers.map((h) => csvCell(r[h])).join(","))]
     .join("\r\n");
-  const file = path.join(OUT_DIR, "google-ads-offline-conversions-upload.csv");
+  // Written alongside the original rather than over it: the old file is the
+  // record of what the order-value scheme would have uploaded.
+  const file = path.join(OUT_DIR, "google-ads-offline-conversions-upload-flat-values.csv");
   fs.writeFileSync(file, `﻿${csv}`, "utf8");
 
   console.log(`\nuploadable conversions: ${rows.length} / ${leads.length}`);
@@ -340,13 +354,15 @@ const csvCell = (v) => {
   Object.entries(timeSourceCounts).forEach(([k, v]) => console.log(`  ${k.padEnd(26)} ${v}`));
 
   const alreadySent = rows.filter((r) => r.already_uploaded === "TRUE").length;
-  const explicitRows = rows.filter((r) => r.value_mode === "explicit");
-  const defaultRows = rows.filter((r) => r.value_mode === "action_default");
-  const value = explicitRows.reduce((s, r) => s + Number(r.conversion_value || 0), 0);
+  const explicitRows = rows.filter((r) => r.value_mode === "corporate");
+  const defaultRows = rows.filter((r) => r.value_mode === "standard");
+  const value = rows.reduce((s, r) => s + Number(r.conversion_value || 0), 0);
   console.log(`\nalready uploaded : ${alreadySent}`);
   console.log(`pending upload   : ${rows.length - alreadySent}`);
-  console.log(`explicit value   : ${explicitRows.length} rows, Rs ${value.toLocaleString("en-IN")}`);
-  console.log(`action default   : ${defaultRows.length} rows (value column left EMPTY, not 0)`);
+  console.log(`corporate (5000) : ${explicitRows.length} rows`);
+  console.log(`standard  (1000) : ${defaultRows.length} rows`);
+  console.log(`total value      : Rs ${value.toLocaleString("en-IN")}`);
+  console.log(`every row carries a value - no blank/action-default rows remain`);
 
   const byReason = {};
   excluded.forEach((e) => {

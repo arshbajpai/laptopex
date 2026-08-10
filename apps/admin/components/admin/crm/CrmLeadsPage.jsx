@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminPaginationControls from "@/components/admin/AdminPaginationControls";
+import ClientTypeRequiredDialog from "@/components/admin/crm/ClientTypeRequiredDialog";
 
 const FALLBACK_STATUS_OPTIONS = [
   { key: "new", label: "New Lead" },
@@ -185,6 +186,8 @@ export default function CrmLeadsPage({
     leadSource: resolvedManualLeadSource || "phone_call",
     leadStatus: "",
     leadQuality: "",
+    // Required before a manual lead can be created straight at Sales Qualified.
+    clientType: "",
     assignedUserId: "",
   });
 
@@ -209,6 +212,25 @@ export default function CrmLeadsPage({
       label: normalizeText(item?.label) || normalizeText(item?.key),
     }));
   }, [options.qualities]);
+
+  const clientTypeOptions = useMemo(() => {
+    const raw = Array.isArray(options.clientTypeOptions) ? options.clientTypeOptions : [];
+    return raw.map((item) => ({
+      key: normalizeText(item?.key),
+      label: normalizeText(item?.label) || normalizeText(item?.key),
+    }));
+  }, [options.clientTypeOptions]);
+
+  // Both conversion-bearing actions in this table ask for the client type
+  // first: it is what separates a Rs 5,000 conversion from a Rs 1,000 one.
+  const [clientTypeDialog, setClientTypeDialog] = useState({
+    open: false,
+    intent: "",
+    leadId: "",
+    busy: false,
+    error: "",
+  });
+  const [markingPotentialId, setMarkingPotentialId] = useState("");
 
   const statusLabelMap = useMemo(
     () => new Map(statusOptions.map((item) => [item.key, item.label])),
@@ -383,7 +405,31 @@ export default function CrmLeadsPage({
     statusOptions,
   ]);
 
-  async function handleQuickUpdate(lead) {
+  function needsClientType(lead) {
+    // Website orders qualify server-side with no agent present, so they are
+    // exempt and report at the standard value.
+    if (normalizeText(lead?.source).toLowerCase() === "order") {
+      return false;
+    }
+    const key = normalizeText(lead?.clientType).toLowerCase();
+    return !key || key === "not_specified";
+  }
+
+  async function handleQuickUpdate(lead, clientTypeOverride = "") {
+    const effectiveClientType =
+      normalizeText(clientTypeOverride).toLowerCase() || normalizeText(lead?.clientType).toLowerCase();
+    // Saving this row into Sales Qualified fires the offline conversion, so
+    // it answers the same question the detail page does.
+    if (
+      normalizeText(lead?.leadStatus).toLowerCase() === "sales_qualified" &&
+      needsClientType({ ...lead, clientType: effectiveClientType })
+    ) {
+      setError("");
+      setMessage("");
+      setClientTypeDialog({ open: true, intent: "sales_qualified", leadId: lead.id, busy: false, error: "" });
+      return;
+    }
+
     setSavingId(lead.id);
     setError("");
     setMessage("");
@@ -396,6 +442,7 @@ export default function CrmLeadsPage({
           leadStatus: lead.leadStatus,
           leadQuality: lead.leadQuality,
           assignedUserId: lead.assignedUser?.id || "",
+          ...(effectiveClientType ? { clientType: effectiveClientType } : {}),
         }),
       });
       const body = await response.json().catch(() => ({}));
@@ -518,6 +565,62 @@ export default function CrmLeadsPage({
     }
   }
 
+  /**
+   * PotentialLead_Offline. Separate conversion from Sales Qualified - a lead
+   * marked here can still qualify later and both are reported. The server
+   * refuses a second upload, so a double press is harmless.
+   */
+  async function markPotentialLead(lead, clientTypeOverride = "") {
+    const effectiveClientType =
+      normalizeText(clientTypeOverride).toLowerCase() || normalizeText(lead?.clientType).toLowerCase();
+    if (needsClientType({ ...lead, clientType: effectiveClientType })) {
+      setError("");
+      setMessage("");
+      setClientTypeDialog({ open: true, intent: "potential_lead", leadId: lead.id, busy: false, error: "" });
+      return;
+    }
+
+    setMarkingPotentialId(lead.id);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch(`/api/admin/crm/leads/${lead.id}/potential-lead`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(effectiveClientType ? { clientType: effectiveClientType } : {}),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload?.success) {
+        setError(normalizeText(payload?.message) || "Failed to mark lead as potential.");
+        return;
+      }
+      setMessage(normalizeText(payload?.message) || "Marked as potential lead.");
+      await loadLeads(pagination.page);
+    } catch {
+      setError("Failed to mark lead as potential.");
+    } finally {
+      setMarkingPotentialId("");
+    }
+  }
+
+  async function confirmClientType(selectedKey) {
+    const chosen = normalizeText(selectedKey).toLowerCase();
+    if (!chosen) {
+      return;
+    }
+    const { intent, leadId } = clientTypeDialog;
+    const target = leads.find((item) => item.id === leadId);
+    setClientTypeDialog((previous) => ({ ...previous, busy: true, error: "" }));
+    if (target) {
+      if (intent === "potential_lead") {
+        await markPotentialLead(target, chosen);
+      } else {
+        await handleQuickUpdate(target, chosen);
+      }
+    }
+    setClientTypeDialog({ open: false, intent: "", leadId: "", busy: false, error: "" });
+  }
+
   async function handleManualLeadSubmit(event) {
     event.preventDefault();
     setError("");
@@ -547,6 +650,7 @@ export default function CrmLeadsPage({
         leadSource: resolvedManualLeadSource || "phone_call",
         leadStatus: defaultStatusKey,
         leadQuality: defaultQualityKey,
+        clientType: "",
         assignedUserId: "",
       });
       await loadLeads(1);
@@ -738,6 +842,23 @@ export default function CrmLeadsPage({
                   {option.label}
                 </option>
               ))}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-600">Client Type</label>
+            <select
+              value={manualForm.clientType}
+              onChange={(event) => setManualForm((previous) => ({ ...previous, clientType: event.target.value }))}
+              className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
+            >
+              <option value="">Select client type</option>
+              {clientTypeOptions
+                .filter((option) => option.key !== "not_specified")
+                .map((option) => (
+                  <option key={option.key} value={option.key}>
+                    {option.label}
+                  </option>
+                ))}
             </select>
           </div>
           <div className="space-y-1">
@@ -1203,6 +1324,27 @@ export default function CrmLeadsPage({
                         >
                           {savingId === lead.id ? "Saving..." : "Save"}
                         </button>
+                        {lead.potentialLead?.marked ? (
+                          <span
+                            className={`rounded-md px-2 py-1.5 font-semibold ${
+                              lead.potentialLead?.sent
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-amber-50 text-amber-700"
+                            }`}
+                            title={lead.potentialLead?.sent ? "Uploaded to Google Ads" : "Queued for upload"}
+                          >
+                            Potential
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => markPotentialLead(lead)}
+                            disabled={markingPotentialId === lead.id}
+                            className="rounded-md border border-indigo-300 bg-indigo-50 px-3 py-1.5 font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-60"
+                          >
+                            {markingPotentialId === lead.id ? "Marking..." : "Potential"}
+                          </button>
+                        )}
                         <Link
                           href={`/crm/leads/${lead.id}`}
                           className="rounded-md border border-slate-300 px-3 py-1.5 font-semibold text-slate-700 transition hover:bg-slate-50"
@@ -1233,6 +1375,22 @@ export default function CrmLeadsPage({
           }}
         />
       </div>
+
+      <ClientTypeRequiredDialog
+        open={clientTypeDialog.open}
+        options={clientTypeOptions}
+        busy={clientTypeDialog.busy}
+        error={clientTypeDialog.error}
+        actionLabel={
+          clientTypeDialog.intent === "potential_lead"
+            ? "Save & Mark Potential"
+            : "Save & Mark Qualified"
+        }
+        onCancel={() =>
+          setClientTypeDialog({ open: false, intent: "", leadId: "", busy: false, error: "" })
+        }
+        onConfirm={confirmClientType}
+      />
     </section>
   );
 }

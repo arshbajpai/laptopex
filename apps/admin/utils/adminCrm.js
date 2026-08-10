@@ -453,6 +453,20 @@ export function formatCrmLeadPayload(doc) {
         ? new Date(lead.conversion.convertedAt).toISOString()
         : "",
     },
+    // PotentialLead_Offline state. The button is one-shot, so the UI needs
+    // to know it has already fired - and why it did not, when it did not.
+    potentialLead: {
+      // marked = the agent pressed the button. sent = Google accepted the
+      // upload. These are now different moments because uploading is queued.
+      marked: Boolean(lead?.potentialLeadMarkedAt),
+      sent: Boolean(lead?.potentialLeadConversionSent),
+      markedAt: lead?.potentialLeadMarkedAt
+        ? new Date(lead.potentialLeadMarkedAt).toISOString()
+        : "",
+      sentAt: lead?.potentialLeadSentAt ? new Date(lead.potentialLeadSentAt).toISOString() : "",
+      skipReason: normalizeText(lead?.potentialLeadSkipReason),
+      doubleCounted: Boolean(lead?.potentialLeadDoubleCounted),
+    },
     followUps,
     timeline,
     createdAt: lead?.createdAt ? new Date(lead.createdAt).toISOString() : "",

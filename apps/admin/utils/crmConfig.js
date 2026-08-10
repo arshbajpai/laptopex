@@ -331,6 +331,36 @@ export function isAllowedClientType(clientTypeKey, config) {
   return hasActiveOption(config?.clientTypes, key);
 }
 
+/**
+ * The placeholder that means "nobody has answered this question yet". It is a
+ * valid stored value, but never a valid answer for a conversion-bearing action.
+ */
+export const UNSPECIFIED_CLIENT_TYPE_KEY = "not_specified";
+
+export const CLIENT_TYPE_REQUIRED_MESSAGE =
+  "Select a client type (Individual, Corporate or Reseller) before marking this lead as Potential or Sales Qualified.";
+
+/**
+ * clientType decides whether a conversion is worth Rs 2,000/5,000 or Rs
+ * 500/1,000, so an unanswered client type silently reports every corporate
+ * lead as an ordinary one. 224 of 562 leads (40%) were sitting on the
+ * placeholder when this gate was added.
+ */
+export function isUsableClientType(value) {
+  const key = normalizeCrmOptionKey(value);
+  return Boolean(key) && key !== UNSPECIFIED_CLIENT_TYPE_KEY;
+}
+
+/**
+ * Website orders auto-qualify server-side, inside the order webhook, with no
+ * agent in the request to answer a dialog. Blocking those would trade a
+ * tracked conversion for an untracked one, so they are exempt and report at
+ * the standard (non-corporate) value.
+ */
+export function requiresClientTypeForConversion(lead) {
+  return normalizeText(lead?.source).toLowerCase() !== "order";
+}
+
 export function isAllowedLostReason(lostReasonKey, config) {
   const key = normalizeCrmOptionKey(lostReasonKey);
   if (!key) {

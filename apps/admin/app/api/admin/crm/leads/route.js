@@ -5,7 +5,14 @@ import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { claimProvisionalLead, createCrmLeadEntry, findMergeableLead } from "@/utils/crmLead";
 import { reportSalesQualified } from "@/utils/googleAdsConversion";
 import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
-import { getCrmConfig, isAllowedQuality, isAllowedStatus } from "@/utils/crmConfig";
+import {
+  CLIENT_TYPE_REQUIRED_MESSAGE,
+  getCrmConfig,
+  isAllowedClientType,
+  isAllowedQuality,
+  isAllowedStatus,
+  isUsableClientType,
+} from "@/utils/crmConfig";
 import {
   CRM_LEAD_SOURCE_OPTIONS,
   buildLeadQuery,
@@ -13,6 +20,7 @@ import {
   escapeRegex,
   formatCrmLeadPayload,
   getCrmAssignableUsers,
+  normalizeCrmKey,
   normalizeEmail,
   normalizeLeadQuality,
   normalizeLeadStatus,
@@ -312,6 +320,7 @@ export async function POST(request) {
     const notes = normalizeText(body?.notes).slice(0, 5000);
     const leadStatus = normalizeLeadStatus(body?.leadStatus);
     const leadQuality = normalizeLeadQuality(body?.leadQuality);
+    const clientTypeInput = normalizeCrmKey(body?.clientType);
     const assignedUserIdInput = normalizeText(body?.assignedUserId || body?.assignedSalesUserId);
 
     if (!name) {
@@ -349,6 +358,19 @@ export async function POST(request) {
       isAllowedQuality(leadQuality, crmConfig)
         ? leadQuality
         : crmConfig?.defaults?.quality || "warm";
+    const resolvedClientType = isAllowedClientType(clientTypeInput, crmConfig)
+      ? clientTypeInput
+      : normalizeCrmKey(crmConfig?.defaults?.clientType) || "not_specified";
+
+    // Creating a lead straight at Sales Qualified fires the same offline
+    // conversion as any other route to that status, so it answers the same
+    // question first. Without this the manual form was a way around the gate.
+    if (resolvedLeadStatus === "sales_qualified" && !isUsableClientType(resolvedClientType)) {
+      return NextResponse.json(
+        { success: false, message: CLIENT_TYPE_REQUIRED_MESSAGE, code: "client_type_required" },
+        { status: 400 },
+      );
+    }
     const source = resolveLeadSourceFromManualSource(manualLeadSource);
 
     // A WhatsApp click may already have banked a provisional lead carrying the
@@ -369,6 +391,7 @@ export async function POST(request) {
         location: { city },
         leadStatus: resolvedLeadStatus,
         leadQuality: resolvedLeadQuality,
+        clientType: resolvedClientType,
         manualLeadSource,
         assignedUserId: selectedAssignee?.id || "",
         assignedUserName: selectedAssignee?.name || "",
@@ -434,6 +457,7 @@ export async function POST(request) {
       requirement,
       leadStatus: resolvedLeadStatus,
       leadQuality: resolvedLeadQuality,
+      clientType: resolvedClientType,
       manualLeadSource,
       metadata: {
         createdByAdminId: auth.admin.id,

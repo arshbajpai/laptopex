@@ -68,6 +68,58 @@ function resolveDeployedAt(env = {}) {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
+/**
+ * Newest timestamp among the deployed artefacts.
+ *
+ * The deploy ships a locally-built .next plus raw scripts/ and utils/. If any
+ * of those is NEWER than ATTRIBUTION_FIX_DEPLOYED_AT, then the marker was set
+ * before the code it is supposed to be measuring - which is exactly what
+ * happened on 10 Aug 2026, when the marker was reset but scripts/ and utils/
+ * were never shipped. The monitor then measured a window in which the fix was
+ * not live and reported a number that looked authoritative.
+ */
+function resolveBuildAt() {
+  const candidates = [
+    path.join(__dirname, "..", ".next", "BUILD_ID"),
+    path.join(__dirname, "..", "utils", "googleAdsConversion.js"),
+    path.join(__dirname, "..", "utils", "crmLead.js"),
+    __filename,
+  ];
+  let newest = null;
+  const seen = [];
+  candidates.forEach((file) => {
+    try {
+      const stat = fs.statSync(file);
+      seen.push({ file, mtime: stat.mtime });
+      if (!newest || stat.mtime > newest) {
+        newest = stat.mtime;
+      }
+    } catch {
+      // Missing artefact is itself informative - reported below.
+      seen.push({ file, mtime: null });
+    }
+  });
+  return { at: newest, artefacts: seen };
+}
+
+/**
+ * A marker older than the deployed code is worse than no marker: it produces a
+ * confident number for a window the code was not live in.
+ */
+function validateMarker(deployedAt, buildAt) {
+  if (!deployedAt) {
+    return { valid: false, code: "MISSING_MARKER" };
+  }
+  if (!buildAt) {
+    return { valid: true, code: "" };
+  }
+  // One minute of slack: the tar is unpacked seconds after the marker is set.
+  if (deployedAt.getTime() < buildAt.getTime() - 60 * 1000) {
+    return { valid: false, code: "INVALID_MARKER", buildAt };
+  }
+  return { valid: true, code: "" };
+}
+
 const CLICK_PARAMS = ["gclid", "gbraid", "wbraid"];
 
 function urlHasClickId(pagePath) {
@@ -120,9 +172,15 @@ function urlHasClickId(pagePath) {
     ? measure(events.filter((e) => new Date(e.createdAt) >= DEPLOYED_AT))
     : null;
 
+  const build = resolveBuildAt();
+  const marker = validateMarker(DEPLOYED_AT, build.at);
+
   // The alert is judged on post-deploy data when it exists, because the
   // historical window was written by the backfill and cannot fail.
-  const judged = postDeploy && postDeploy.expected > 0 ? postDeploy : null;
+  // A stale marker disqualifies the measurement entirely - no number is
+  // printed, because a wrong number here reads as reassurance.
+  const judged =
+    marker.valid && postDeploy && postDeploy.expected > 0 ? postDeploy : null;
   const ok = judged ? judged.rate >= THRESHOLD : true;
 
   const report = {
@@ -146,12 +204,46 @@ function urlHasClickId(pagePath) {
       : null,
     thresholdPct: THRESHOLD,
     judgedOn: judged ? "postDeploy" : "nothing yet",
-    status: judged ? (ok ? "OK" : "ALERT") : "PENDING",
+    markerValid: marker.valid,
+    buildAt: build.at ? build.at.toISOString() : null,
+    status: !marker.valid && marker.code === "INVALID_MARKER"
+      ? "INVALID_MARKER"
+      : judged
+        ? (ok ? "OK" : "ALERT")
+        : "PENDING",
   };
+
+  if (marker.code === "INVALID_MARKER") {
+    // Suppress the post-deploy numbers entirely rather than let a stale
+    // window be read as a real result.
+    report.postDeploy = null;
+  }
 
   if (AS_JSON) {
     console.log(JSON.stringify({ ...report, missingSamples: (judged || overall).missingSamples }, null, 2));
   } else {
+    if (marker.code === "INVALID_MARKER") {
+      console.log("");
+      console.log("  !!  INVALID_MARKER - capture rate NOT reported  !!");
+      console.log("");
+      console.log(`      ATTRIBUTION_FIX_DEPLOYED_AT = ${DEPLOYED_AT.toISOString()}`);
+      console.log(`      newest deployed artefact    = ${build.at.toISOString()}`);
+      console.log("");
+      console.log("      The marker predates the deployed code, so the post-deploy window");
+      console.log("      covers time when this fix was not live. Any percentage from it");
+      console.log("      would be meaningless, so none is shown.");
+      console.log("");
+      console.log("      Fix: reset the marker to the actual deploy time, then");
+      console.log("           pm2 restart <app> --update-env && pm2 save");
+      console.log("      Note: pm2 keeps its own saved env. If the value persists after");
+      console.log("            editing .env.local, it is coming from the pm2 dump.");
+      console.log("");
+      build.artefacts.forEach((item) => {
+        console.log(`      ${item.mtime ? item.mtime.toISOString() : "MISSING            "}  ${item.file}`);
+      });
+      console.log("");
+    }
+
     console.log(`attribution capture - last ${DAYS} day(s)`);
     console.log(`\n  overall (includes backfilled rows - circular, informational only)`);
     console.log(`    landing_page_view events   : ${overall.events}`);
@@ -159,7 +251,9 @@ function urlHasClickId(pagePath) {
     console.log(`    click id actually stored   : ${overall.captured}`);
     console.log(`    capture rate               : ${overall.rate === null ? "n/a" : `${overall.rate}%`}`);
 
-    if (!DEPLOYED_AT) {
+    if (marker.code === "INVALID_MARKER") {
+      console.log(`\n  post-deploy: SUPPRESSED (see INVALID_MARKER above)`);
+    } else if (!DEPLOYED_AT) {
       console.log(`\n  post-deploy: NOT CONFIGURED`);
       console.log(`    Set ATTRIBUTION_FIX_DEPLOYED_AT (or --deployed-at) to the deploy`);
       console.log(`    timestamp. Until then the number above proves nothing, because the`);

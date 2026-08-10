@@ -1,12 +1,21 @@
 import connectToDatabase from "@/lib/mongodb";
 import CrmLead from "@/models/CrmLead";
 import VisitorEvent from "@/models/VisitorEvent";
+import ConversionUploadQueue from "@/models/ConversionUploadQueue";
 import { normalizeText, normalizeRfid } from "@/utils/adminCrm";
+import { resolveLeadCity } from "@/utils/cityNormalizer";
+import { buildGoogleAdsSearchStreamUrl, checkGoogleAdsApiVersion } from "@/utils/googleAdsApiVersion";
+import { enqueueConversion } from "@/utils/conversionQueue";
 
-// Single "SalesQualified" conversion action (type UPLOAD_CLICKS), used as
-// productDestinationId for all sources (whatsapp, form, phone_call, add_to_cart).
+// Two independent offline conversion actions, both type UPLOAD_CLICKS.
 // customers/8653181901/conversionActions/7693471828 (SalesQualified_Offline_220726)
+// customers/8653181901/conversionActions/7715458957 (PotentialLead_Offline_100826)
+//
+// They are deliberately NOT mutually exclusive. A lead can be marked Potential
+// by an agent and later reach sales_qualified, and both conversions must reach
+// Google - the second never replaces or cancels the first.
 const SALES_QUALIFIED_CONVERSION_ACTION_ID = "7693471828";
+const POTENTIAL_LEAD_CONVERSION_ACTION_ID = "7715458957";
 
 // Google migrated offline click-conversion import to the Data Manager API and
 // blocked new integrations on the legacy Google Ads API
@@ -14,6 +23,60 @@ const SALES_QUALIFIED_CONVERSION_ACTION_ID = "7693471828";
 // (confirmed via CUSTOMER_NOT_ALLOWLISTED_FOR_THIS_FEATURE during Step E
 // testing). This uses the Data Manager API's events:ingest instead.
 const DATA_MANAGER_INGEST_ENDPOINT = "https://datamanager.googleapis.com/v1/events:ingest";
+
+// Read-only Google Ads API access, used ONLY for the custom-variable pre-flight
+// below. Nothing is ever uploaded through this host - the June 2026 block makes
+// that impossible anyway. The version lives in @/utils/googleAdsApiVersion so
+// there is exactly one place to bump when a version sunsets.
+
+export const CONVERSION_KIND = {
+  POTENTIAL_LEAD: "potential_lead",
+  SALES_QUALIFIED: "sales_qualified",
+};
+
+/**
+ * Everything that differs between the two conversions lives here, including
+ * which CrmLead columns hold their state.
+ *
+ * The separate column sets matter: a shared googleConversionSkipReason would
+ * let a PotentialLead failure overwrite a SalesQualified failure and vice
+ * versa, which is precisely the silent-gap failure mode this pipeline already
+ * suffered once.
+ */
+const CONVERSION_KINDS = {
+  [CONVERSION_KIND.POTENTIAL_LEAD]: {
+    kind: CONVERSION_KIND.POTENTIAL_LEAD,
+    actionName: "PotentialLead_Offline_100826",
+    actionId: POTENTIAL_LEAD_CONVERSION_ACTION_ID,
+    corporateValue: 2000,
+    standardValue: 500,
+    fields: {
+      sent: "potentialLeadConversionSent",
+      sentAt: "potentialLeadSentAt",
+      skipReason: "potentialLeadSkipReason",
+      lastAttemptAt: "potentialLeadLastAttemptAt",
+      attempts: "potentialLeadAttempts",
+    },
+  },
+  [CONVERSION_KIND.SALES_QUALIFIED]: {
+    kind: CONVERSION_KIND.SALES_QUALIFIED,
+    actionName: "SalesQualified_Offline_220726",
+    actionId: SALES_QUALIFIED_CONVERSION_ACTION_ID,
+    corporateValue: 5000,
+    standardValue: 1000,
+    fields: {
+      sent: "googleConversionSent",
+      sentAt: "googleConversionSentAt",
+      skipReason: "googleConversionSkipReason",
+      lastAttemptAt: "googleConversionLastAttemptAt",
+      attempts: "googleConversionAttempts",
+    },
+  },
+};
+
+function getKindConfig(kind) {
+  return CONVERSION_KINDS[kind] || CONVERSION_KINDS[CONVERSION_KIND.SALES_QUALIFIED];
+}
 
 function formatEventTimestamp(dateInput) {
   const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
@@ -221,34 +284,289 @@ export function resolveQualifiedAt(lead, { clickEventAt = null } = {}) {
   return { at: null, source: "" };
 }
 
+/**
+ * The moment the agent pressed "Mark as Potential Lead". Unlike qualification
+ * there is nothing to reconstruct - the button write IS the event - so the only
+ * job here is to refuse a timestamp that predates the click, which Google would
+ * reject anyway.
+ */
+export function resolvePotentialLeadAt(lead, { clickEventAt = null } = {}) {
+  const markedAt = toDate(lead?.potentialLeadMarkedAt);
+  if (!markedAt) {
+    return { at: null, source: "" };
+  }
+  const clickAt = toDate(clickEventAt);
+  if (clickAt && markedAt.getTime() < clickAt.getTime()) {
+    return { at: null, source: "marked_before_click" };
+  }
+  return { at: markedAt, source: "potentialLeadMarkedAt" };
+}
+
 /** Skips used to vanish into an empty catch. They are now persisted and logged. */
-async function recordSkip(leadId, reason, extra = {}) {
+async function recordSkip(leadId, reason, extra = {}, kind = CONVERSION_KIND.SALES_QUALIFIED) {
+  const config = getKindConfig(kind);
   if (leadId) {
     await CrmLead.updateOne(
       { _id: leadId },
       {
         $set: {
-          googleConversionSkipReason: reason,
-          googleConversionLastAttemptAt: new Date(),
+          [config.fields.skipReason]: reason,
+          [config.fields.lastAttemptAt]: new Date(),
         },
-        $inc: { googleConversionAttempts: 1 },
+        $inc: { [config.fields.attempts]: 1 },
       },
     ).catch(() => {});
   }
   console.warn(
-    `[google-ads-conversion] skipped lead=${leadId || "-"} reason=${reason}`,
+    `[google-ads-conversion] skipped kind=${config.kind} lead=${leadId || "-"} reason=${reason}`,
     Object.keys(extra).length ? extra : "",
   );
-  return { skipped: true, reason, ...extra };
+  return { skipped: true, kind: config.kind, reason, ...extra };
 }
 
-export async function sendGoogleAdsConversion(lead) {
-  if (!lead || !lead._id) {
-    return { skipped: true, reason: "no_lead" };
+/**
+ * An order that was cancelled must never report a sale.
+ *
+ * upsertOrderCrmLead already gates qualification on isSalesQualifiedOrderStatus,
+ * and the 13 cancelled orders in the sample correctly produced zero qualified
+ * leads. This is a second, independent guard at the upload boundary so a future
+ * change to that gate cannot quietly start paying Google for cancellations.
+ *
+ * It deliberately does NOT apply to PotentialLead: an agent re-engaging a
+ * customer whose earlier order fell through is making a fresh, legitimate
+ * judgement about a new opportunity.
+ */
+function isCancelledOrderLead(lead) {
+  return normalizeText(lead?.metadata?.orderStatus).toLowerCase() === "cancelled";
+}
+
+/**
+ * Has this exact conversion already reached Google?
+ *
+ * Checked explicitly at BOTH the enqueue and the upload boundary rather than
+ * relying on Google's own transaction-id de-duplication. Google's dedup is a
+ * safety net owned by someone else; a double upload that it silently absorbs
+ * still looks like a successful second conversion from our side and would be
+ * indistinguishable from a real one in our own reporting.
+ *
+ * For SalesQualified both flags are consulted. googleConversionSent is what the
+ * live path writes; googleOfflineConversionSent is the older mirror column that
+ * the July/August manual uploads stamped. The four leads already uploaded on
+ * 28 Jul, 1 Aug and 8 Aug carry both, but a lead carrying only the legacy one
+ * must never be re-sent either.
+ */
+function alreadyUploaded(lead, kind) {
+  const config = getKindConfig(kind);
+  if (lead?.[config.fields.sent]) {
+    return true;
+  }
+  return (
+    config.kind === CONVERSION_KIND.SALES_QUALIFIED && Boolean(lead?.googleOfflineConversionSent)
+  );
+}
+
+/**
+ * Flat, controlled values. The real orderValue is deliberately NOT used.
+ *
+ * Sending the order total taught Smart Bidding to chase big-ticket individual
+ * sales, which is the opposite of the goal. Corporate leads are worth 7x more
+ * per lead (Rs 12,372 vs Rs 1,778) and close 5x better (26% vs 5.4%), so the
+ * only distinction the bidder is given is corporate vs everything else.
+ *
+ * The value is ALWAYS present. Omitting it would hand control back to the
+ * conversion action's default and erase the corporate signal entirely.
+ */
+export function resolveConversionValue(lead, kind = CONVERSION_KIND.SALES_QUALIFIED) {
+  const config = getKindConfig(kind);
+  const isCorporate = normalizeText(lead?.clientType).toLowerCase() === "corporate";
+  return {
+    hasValue: true,
+    value: isCorporate ? config.corporateValue : config.standardValue,
+    currency: "INR",
+    mode: isCorporate ? "corporate" : "standard",
+  };
+}
+
+/**
+ * Segmentation for future PMax and Display campaigns.
+ *
+ * Google matches these by name and, per the Data Manager reference, "if the
+ * variable is not found for the given destination, it will be ignored" - no
+ * error, no warning. verifyConversionCustomVariables() below exists precisely
+ * because that silence is indistinguishable from success.
+ */
+export const CONVERSION_CUSTOM_VARIABLE_NAMES = Object.freeze([
+  "client_type",
+  "lead_source",
+  "city",
+]);
+
+export function buildCustomVariables(lead) {
+  return [
+    // not_specified is a real, honest answer here: order-source leads are
+    // exempt from the client-type gate and genuinely have no value set.
+    {
+      variable: "client_type",
+      value: normalizeText(lead?.clientType).toLowerCase() || "not_specified",
+    },
+    // All six CrmLead source values pass through as-is. walk_in and manual are
+    // unused today but are in the schema enum, so they are not collapsed.
+    { variable: "lead_source", value: normalizeText(lead?.source).toLowerCase() || "unknown" },
+    { variable: "city", value: resolveLeadCity(lead) },
+  ];
+}
+
+/**
+ * Pre-flight: are client_type, lead_source and city actually live in Google Ads?
+ *
+ * Data Manager silently drops unknown custom variables, so without this check a
+ * completely unconfigured account and a perfectly configured one produce byte
+ * identical success responses. This queries the Google Ads API (read-only) and
+ * shouts when the variables are missing.
+ *
+ * It never blocks an upload. A conversion with missing segmentation is still a
+ * conversion worth having; losing it because a reporting dimension is absent
+ * would be the worse failure.
+ */
+const CUSTOM_VARIABLE_CACHE_TTL_MS = 10 * 60 * 1000;
+let customVariableCache = { checkedAt: 0, result: null };
+
+export async function verifyConversionCustomVariables({ accessToken = "", force = false } = {}) {
+  const now = Date.now();
+  if (!force && customVariableCache.result && now - customVariableCache.checkedAt < CUSTOM_VARIABLE_CACHE_TTL_MS) {
+    return customVariableCache.result;
   }
 
-  if (lead.googleConversionSent) {
-    return { skipped: true, reason: "already_sent" };
+  const developerToken = normalizeText(process.env.GOOGLE_ADS_DEVELOPER_TOKEN);
+  const customerId = normalizeText(process.env.GOOGLE_ADS_CUSTOMER_ID);
+  const managerCustomerId = normalizeText(process.env.GOOGLE_ADS_MANAGER_CUSTOMER_ID);
+
+  const fail = (reason, extra = {}) => {
+    const result = { checked: false, ok: false, reason, ...extra };
+    customVariableCache = { checkedAt: now, result };
+    console.error(
+      `[google-ads-conversion] CUSTOM VARIABLE PRE-FLIGHT UNVERIFIED reason=${reason}. ` +
+        `Conversions still upload, but client_type/lead_source/city segmentation may be silently discarded.`,
+      extra,
+    );
+    return result;
+  };
+
+  if (!developerToken || !customerId) {
+    return fail("google_ads_api_not_configured");
+  }
+
+  // Checked before the request, not after, so a sunset version reports itself
+  // as a version problem instead of arriving as a generic UNSUPPORTED_VERSION
+  // that reads like a credential or custom-variable fault. Deliberately worded
+  // and coded differently from every custom-variable message below.
+  const versionCheck = checkGoogleAdsApiVersion();
+  if (!versionCheck.ok) {
+    const result = {
+      checked: false,
+      ok: false,
+      reason: versionCheck.code,
+      versionReason: versionCheck.reason,
+      version: versionCheck.version,
+    };
+    customVariableCache = { checkedAt: now, result };
+    console.error(`[google-ads-api-version] ${versionCheck.message}`);
+    return result;
+  }
+
+  let token = accessToken;
+  try {
+    if (!token) {
+      token = await getAccessToken();
+    }
+    const response = await fetch(
+      buildGoogleAdsSearchStreamUrl(customerId, versionCheck.version),
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          "developer-token": developerToken,
+          ...(managerCustomerId ? { "login-customer-id": managerCustomerId } : {}),
+        },
+        body: JSON.stringify({
+          query:
+            "SELECT conversion_custom_variable.name, conversion_custom_variable.status " +
+            "FROM conversion_custom_variable",
+        }),
+      },
+    );
+
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      const message =
+        (Array.isArray(data) ? data[0]?.error?.message : data?.error?.message) ||
+        `HTTP ${response.status}`;
+      return fail(`google_ads_api_error_${response.status}`, { error: message });
+    }
+
+    // searchStream returns an array of chunks, each with its own results array.
+    const chunks = Array.isArray(data) ? data : [data];
+    const found = new Map();
+    chunks.forEach((chunk) => {
+      (chunk?.results || []).forEach((row) => {
+        const variable = row?.conversionCustomVariable;
+        const name = normalizeText(variable?.name).toLowerCase();
+        if (name) {
+          found.set(name, normalizeText(variable?.status).toUpperCase());
+        }
+      });
+    });
+
+    const missing = CONVERSION_CUSTOM_VARIABLE_NAMES.filter((name) => !found.has(name));
+    const disabled = CONVERSION_CUSTOM_VARIABLE_NAMES.filter(
+      (name) => found.has(name) && found.get(name) !== "ENABLED",
+    );
+    const ok = missing.length === 0 && disabled.length === 0;
+
+    const result = {
+      checked: true,
+      ok,
+      missing,
+      disabled,
+      present: CONVERSION_CUSTOM_VARIABLE_NAMES.filter((name) => found.has(name)),
+      reason: ok ? "" : "custom_variables_not_ready",
+    };
+    customVariableCache = { checkedAt: now, result };
+
+    if (!ok) {
+      console.error(
+        `[google-ads-conversion] CUSTOM VARIABLE PRE-FLIGHT FAILED - Google will silently discard ` +
+          `these values. missing=[${missing.join(", ") || "none"}] ` +
+          `notEnabled=[${disabled.join(", ") || "none"}]. ` +
+          `Create/enable them in Google Ads (Tools > Conversions > Custom variables).`,
+      );
+    } else {
+      console.info("[google-ads-conversion] custom variable pre-flight OK: client_type, lead_source, city");
+    }
+    return result;
+  } catch (error) {
+    return fail("preflight_exception", { error: error?.message || "unknown_error" });
+  }
+}
+
+export async function sendGoogleAdsConversion(
+  lead,
+  { kind = CONVERSION_KIND.SALES_QUALIFIED, snapshot = null, conversionDateTimeOverride = null } = {},
+) {
+  const config = getKindConfig(kind);
+
+  if (!lead || !lead._id) {
+    return { skipped: true, kind: config.kind, reason: "no_lead" };
+  }
+
+  if (alreadyUploaded(lead, config.kind)) {
+    // One press, one conversion. Pressing the button again is a no-op.
+    return { skipped: true, kind: config.kind, reason: "already_sent" };
+  }
+
+  if (config.kind === CONVERSION_KIND.SALES_QUALIFIED && isCancelledOrderLead(lead)) {
+    return recordSkip(lead._id, "order_cancelled", {}, config.kind);
   }
 
   await connectToDatabase();
@@ -257,15 +575,27 @@ export async function sendGoogleAdsConversion(lead) {
   if (!clickId) {
     // No click identifier anywhere: this lead did not originate from an ad.
     // Never invent one - an unattributable conversion must stay unuploaded.
-    return recordSkip(lead._id, "no_click_id");
+    return recordSkip(lead._id, "no_click_id", {}, config.kind);
   }
 
   const clickEventAt = clickId.eventAt || (await findEarliestClickEventAt(lead));
-  const { at: conversionDateTime, source: qualifiedAtSource } = resolveQualifiedAt(lead, {
-    clickEventAt,
-  });
+  // A queued row already resolved its conversion time at enqueue. Re-deriving
+  // it on a retry could move it, so the stored value wins.
+  const resolved = conversionDateTimeOverride
+    ? { at: toDate(conversionDateTimeOverride), source: "queue_snapshot" }
+    : config.kind === CONVERSION_KIND.POTENTIAL_LEAD
+      ? resolvePotentialLeadAt(lead, { clickEventAt })
+      : resolveQualifiedAt(lead, { clickEventAt });
+  const { at: conversionDateTime, source: conversionTimeSource } = resolved;
+
   if (!conversionDateTime) {
-    return recordSkip(lead._id, "no_qualified_at", { clickIdType: clickId.type });
+    const reason =
+      conversionTimeSource === "marked_before_click"
+        ? "marked_before_click"
+        : config.kind === CONVERSION_KIND.POTENTIAL_LEAD
+          ? "no_potential_lead_at"
+          : "no_qualified_at";
+    return recordSkip(lead._id, reason, { clickIdType: clickId.type }, config.kind);
   }
 
   const customerId = normalizeText(process.env.GOOGLE_ADS_CUSTOMER_ID);
@@ -275,18 +605,21 @@ export async function sendGoogleAdsConversion(lead) {
   const refreshToken = normalizeText(process.env.GOOGLE_ADS_REFRESH_TOKEN);
 
   if (!customerId || !clientId || !clientSecret || !refreshToken) {
-    return recordSkip(lead._id, "google_ads_not_configured");
+    return recordSkip(lead._id, "google_ads_not_configured", {}, config.kind);
   }
 
-  const actionId = SALES_QUALIFIED_CONVERSION_ACTION_ID;
+  const actionId = config.actionId;
 
   let accessToken;
   try {
     accessToken = await getAccessToken();
   } catch (error) {
-    await recordSkip(lead._id, "oauth_failed", { error: error.message });
-    return { success: false, error: error.message };
+    await recordSkip(lead._id, "oauth_failed", { error: error.message }, config.kind);
+    return { success: false, kind: config.kind, error: error.message };
   }
+
+  // Loud, cached, and non-blocking. See verifyConversionCustomVariables().
+  const customVariableStatus = await verifyConversionCustomVariables({ accessToken });
 
   const requestBody = buildIngestRequestBody({
     lead,
@@ -295,6 +628,8 @@ export async function sendGoogleAdsConversion(lead) {
     customerId,
     managerCustomerId,
     actionId,
+    kind: config.kind,
+    snapshot,
   });
 
   let response;
@@ -310,16 +645,18 @@ export async function sendGoogleAdsConversion(lead) {
     });
     data = await response.json().catch(() => ({}));
   } catch (error) {
-    await recordSkip(lead._id, "network_error", { error: error.message });
-    return { success: false, error: error.message };
+    await recordSkip(lead._id, "network_error", { error: error.message }, config.kind);
+    return { success: false, kind: config.kind, error: error.message };
   }
 
   return finalizeIngestResponse({
     lead,
     clickId,
     conversionDateTime,
-    qualifiedAtSource,
+    conversionTimeSource,
     actionId,
+    kind: config.kind,
+    customVariableStatus,
     response,
     data,
   });
@@ -327,28 +664,9 @@ export async function sendGoogleAdsConversion(lead) {
 
 /**
  * Exported so the regression harness can assert the exact payload shape without
- * calling Google. This is where gclid/gbraid/wbraid, the conversion time and
- * the conversion value are bound to the request.
+ * calling Google. This is where gclid/gbraid/wbraid, the conversion time, the
+ * conversion value and the segmentation variables are bound to the request.
  */
-/**
- * Sending 0 and sending nothing are different instructions to Google.
- *
- * A qualified lead with no order yet is not worth zero - we simply do not know
- * what it is worth. Sending conversionValue: 0 records it as worthless and
- * teaches Smart Bidding to avoid whatever produced it. Omitting the field lets
- * the conversion action's own default value apply instead.
- *
- * So: a real order value is sent verbatim; anything else omits both the value
- * and the currency, because a currency with no amount means nothing.
- */
-export function resolveConversionValue(lead) {
-  const orderValue = Number(lead?.conversion?.orderValue);
-  if (Number.isFinite(orderValue) && orderValue > 0) {
-    return { hasValue: true, value: orderValue, currency: "INR", mode: "explicit" };
-  }
-  return { hasValue: false, value: null, currency: "", mode: "action_default" };
-}
-
 export function buildIngestRequestBody({
   lead,
   clickId,
@@ -356,8 +674,16 @@ export function buildIngestRequestBody({
   customerId,
   managerCustomerId,
   actionId,
+  kind = CONVERSION_KIND.SALES_QUALIFIED,
+  // Values captured when the conversion was queued. Used in preference to
+  // recomputing, so that editing a lead's client type afterwards cannot change
+  // the value of a judgement that was already made.
+  snapshot = null,
 }) {
-  const conversionValue = resolveConversionValue(lead);
+  const conversionValue = snapshot
+    ? { value: snapshot.value, currency: snapshot.currency || "INR" }
+    : resolveConversionValue(lead, kind);
+  const customVariables = snapshot?.customVariables || buildCustomVariables(lead);
 
   return {
     destinations: [
@@ -383,19 +709,23 @@ export function buildIngestRequestBody({
     ],
     events: [
       {
-        // Conversion time, not lead-creation time. See resolveQualifiedAt().
+        // Conversion time, not lead-creation time. See resolveQualifiedAt() and
+        // resolvePotentialLeadAt().
         eventTimestamp: formatEventTimestamp(conversionDateTime),
+        // Google Ads calls this order_id. The two conversions share it on
+        // purpose: they target different conversion actions, so there is no
+        // dedup collision, and (order_id + conversion_action) is exactly the
+        // pair a Phase 2 RETRACTION needs to identify this row.
         transactionId: lead._id.toString(),
-        // Present only when there is a real order value. See
-        // resolveConversionValue() - omitting is not the same as sending 0.
-        ...(conversionValue.hasValue
-          ? { conversionValue: conversionValue.value, currency: conversionValue.currency }
-          : {}),
+        // Always present, always flat. See resolveConversionValue().
+        conversionValue: conversionValue.value,
+        currency: conversionValue.currency,
         eventSource: "WEB",
         // Exactly one of gclid / gbraid / wbraid, whichever the click carried.
         adIdentifiers: {
           [clickId.type]: clickId.value,
         },
+        customVariables,
       },
     ],
   };
@@ -405,52 +735,125 @@ async function finalizeIngestResponse({
   lead,
   clickId,
   conversionDateTime,
-  qualifiedAtSource = "",
+  conversionTimeSource = "",
   actionId,
+  kind = CONVERSION_KIND.SALES_QUALIFIED,
+  customVariableStatus = null,
   response,
   data,
 }) {
+  const config = getKindConfig(kind);
+
   if (!response.ok) {
     const message = data?.error?.message || "Google Data Manager API request failed.";
-    await recordSkip(lead._id, `api_error_${response.status}`, { error: message });
+    await recordSkip(lead._id, `api_error_${response.status}`, { error: message }, config.kind);
     return {
       success: false,
+      kind: config.kind,
       status: response.status,
       error: message,
       raw: data,
     };
   }
 
-  await CrmLead.updateOne(
-    { _id: lead._id },
-    {
-      $set: {
-        [clickId.type]: clickId.value,
-        qualifiedAt: conversionDateTime,
-        googleConversionSent: true,
-        googleConversionSentAt: new Date(),
-        googleOfflineConversionSent: true,
-        googleOfflineConversionSentAt: new Date(),
-        googleConversionSkipReason: "",
-        googleConversionLastAttemptAt: new Date(),
-      },
-      $inc: { googleConversionAttempts: 1 },
+  const now = new Date();
+  const update = {
+    $set: {
+      [clickId.type]: clickId.value,
+      [config.fields.sent]: true,
+      [config.fields.sentAt]: now,
+      [config.fields.skipReason]: "",
+      [config.fields.lastAttemptAt]: now,
     },
-  );
+    $inc: { [config.fields.attempts]: 1 },
+  };
 
+  if (config.kind === CONVERSION_KIND.SALES_QUALIFIED) {
+    update.$set.qualifiedAt = conversionDateTime;
+    update.$set.qualifiedAtSource = conversionTimeSource;
+    // Legacy mirror columns, kept so existing reports keep working.
+    update.$set.googleOfflineConversionSent = true;
+    update.$set.googleOfflineConversionSentAt = now;
+  }
+
+  await CrmLead.updateOne({ _id: lead._id }, update);
+
+  const conversionValue = resolveConversionValue(lead, config.kind);
   return {
     success: true,
+    kind: config.kind,
     clickIdType: clickId.type,
     clickIdSource: clickId.source,
     conversionDateTime: conversionDateTime.toISOString(),
-    qualifiedAtSource,
-    // null means the value was deliberately omitted so the conversion action's
-    // default applies - it does not mean the conversion was worth nothing.
-    conversionValue: resolveConversionValue(lead).value,
-    conversionValueMode: resolveConversionValue(lead).mode,
+    conversionTimeSource,
+    // Kept under the old key so existing callers and logs keep reading.
+    qualifiedAtSource: conversionTimeSource,
+    conversionValue: conversionValue.value,
+    conversionValueMode: conversionValue.mode,
+    customVariables: buildCustomVariables(lead),
+    customVariableStatus,
     actionId,
     requestId: data?.requestId,
     response: data,
+  };
+}
+
+/**
+ * Everything below queues. Nothing below talks to Google.
+ *
+ * The request path used to upload inline, which meant a slow or failing Google
+ * call delayed the agent, and a failure was final - there was no retry
+ * anywhere. Now the conversion is written to ConversionUploadQueue and the
+ * drain endpoint uploads it, with backoff, out of band.
+ */
+async function queueConversion(lead, kind, conversionAt, context) {
+  const config = getKindConfig(kind);
+
+  // Explicit re-upload guard, checked before a row is even created. See
+  // alreadyUploaded() - we do not lean on Google's transaction-id dedup.
+  if (alreadyUploaded(lead, config.kind)) {
+    console.info(
+      `[google-ads-conversion] not queued kind=${config.kind} lead=${lead._id} reason=already_uploaded`,
+    );
+    return { queued: false, kind: config.kind, reason: "already_uploaded" };
+  }
+
+  const conversionValue = resolveConversionValue(lead, config.kind);
+  const customVariables = buildCustomVariables(lead);
+  const byName = customVariables.reduce((accumulator, item) => {
+    accumulator[item.variable] = item.value;
+    return accumulator;
+  }, {});
+
+  const result = await enqueueConversion({
+    leadId: lead._id,
+    conversionKind: config.kind,
+    actionId: config.actionId,
+    value: conversionValue.value,
+    currency: conversionValue.currency,
+    conversionAt,
+    clientType: byName.client_type,
+    leadSource: byName.lead_source,
+    city: byName.city,
+    context,
+  });
+
+  if (result.queued) {
+    console.info(
+      `[google-ads-conversion] queued kind=${config.kind} lead=${lead._id} value=${conversionValue.value} mode=${conversionValue.mode} context=${context || "unknown"}`,
+    );
+  } else {
+    console.info(
+      `[google-ads-conversion] not queued kind=${config.kind} lead=${lead._id} reason=${result.reason}`,
+    );
+  }
+
+  return {
+    queued: result.queued,
+    kind: config.kind,
+    reason: result.reason,
+    conversionValue: conversionValue.value,
+    conversionValueMode: conversionValue.mode,
   };
 }
 
@@ -474,29 +877,147 @@ export async function reportSalesQualified(leadOrId, { context = "" } = {}) {
     if (normalizeText(lead.leadStatus) !== "sales_qualified") {
       return { skipped: true, reason: "not_sales_qualified" };
     }
+    // Second, independent guard. A cancelled order must never report a sale,
+    // whatever the lead status says.
+    if (isCancelledOrderLead(lead)) {
+      console.warn(
+        `[google-ads-conversion] refused kind=sales_qualified lead=${lead._id} reason=order_cancelled`,
+      );
+      return { skipped: true, reason: "order_cancelled" };
+    }
 
     // Stamp the conversion time once, at the moment we first see it qualified.
     if (!lead.qualifiedAt) {
       const clickEventAt = await findEarliestClickEventAt(lead);
-      const { at } = resolveQualifiedAt(lead, { clickEventAt });
+      const { at, source } = resolveQualifiedAt(lead, { clickEventAt });
       const resolved = at || new Date();
-      await CrmLead.updateOne({ _id: lead._id }, { $set: { qualifiedAt: resolved } });
+      await CrmLead.updateOne(
+        { _id: lead._id },
+        { $set: { qualifiedAt: resolved, qualifiedAtSource: source || "enqueue_fallback" } },
+      );
       lead.qualifiedAt = resolved;
     }
 
-    const result = await sendGoogleAdsConversion(lead);
-    if (result?.skipped) {
-      console.warn(
-        `[google-ads-conversion] context=${context || "unknown"} lead=${lead._id} skipped=${result.reason}`,
-      );
-    } else if (result?.success) {
-      console.info(
-        `[google-ads-conversion] context=${context || "unknown"} lead=${lead._id} uploaded ${result.clickIdType} value=${result.conversionValue === null ? "action_default" : result.conversionValue}`,
-      );
-    }
-    return result;
+    return await queueConversion(lead, CONVERSION_KIND.SALES_QUALIFIED, lead.qualifiedAt, context);
   } catch (error) {
     console.error("[google-ads-conversion] unexpected failure:", error?.message || error);
     return { success: false, error: error?.message || "unknown_error" };
   }
+}
+
+/**
+ * Entry point for the "Mark as Potential Lead" button.
+ *
+ * Never called automatically. A lead that goes straight to sales_qualified does
+ * NOT get a back-filled Potential conversion: the button press is a human
+ * judgement, and synthesising one would mean inventing both the judgement and
+ * the timestamp it happened at.
+ */
+export async function reportPotentialLead(leadOrId, { context = "", markedAt = null } = {}) {
+  try {
+    await connectToDatabase();
+    const id = leadOrId?._id || leadOrId;
+    if (!id) {
+      return { skipped: true, kind: CONVERSION_KIND.POTENTIAL_LEAD, reason: "no_lead" };
+    }
+
+    const lead = await CrmLead.findById(id).lean();
+    if (!lead) {
+      return { skipped: true, kind: CONVERSION_KIND.POTENTIAL_LEAD, reason: "lead_not_found" };
+    }
+
+    // The press time is the conversion time. Stamp it once and reuse it on
+    // every retry so a failed upload does not drift it forward.
+    if (!lead.potentialLeadMarkedAt) {
+      const resolved = toDate(markedAt) || new Date();
+      await CrmLead.updateOne({ _id: lead._id }, { $set: { potentialLeadMarkedAt: resolved } });
+      lead.potentialLeadMarkedAt = resolved;
+    }
+
+    return await queueConversion(
+      lead,
+      CONVERSION_KIND.POTENTIAL_LEAD,
+      lead.potentialLeadMarkedAt,
+      context,
+    );
+  } catch (error) {
+    console.error("[google-ads-conversion] unexpected failure:", error?.message || error);
+    return {
+      success: false,
+      kind: CONVERSION_KIND.POTENTIAL_LEAD,
+      error: error?.message || "unknown_error",
+    };
+  }
+}
+
+/**
+ * Phase 1 knowingly double counts a lead that fired Potential and then
+ * SalesQualified, because the Data Manager API has no retraction method. This
+ * marks exactly those leads at the moment it happens, so the phase 2 backfill
+ * retracts from a real list instead of re-deriving one.
+ *
+ * The counterpart log - potential_lead_never_marked - measures how often a lead
+ * qualifies without an agent ever having judged it promising. If that dominates,
+ * the button has not reached the workflow.
+ */
+async function recordPotentialLeadOverlap(lead) {
+  const potentialRow = await ConversionUploadQueue.findOne({
+    leadId: lead._id,
+    conversionKind: CONVERSION_KIND.POTENTIAL_LEAD,
+  })
+    .select("status")
+    .lean();
+
+  if (potentialRow?.status === "sent") {
+    await CrmLead.updateOne(
+      { _id: lead._id },
+      { $set: { potentialLeadDoubleCounted: true } },
+    ).catch(() => {});
+    console.warn(
+      `[google-ads-conversion] potential_lead_double_counted lead=${lead._id} ` +
+        `- both conversions now count. Phase 2 must RETRACT the PotentialLead row ` +
+        `(order_id=${lead._id}, action=${POTENTIAL_LEAD_CONVERSION_ACTION_ID}).`,
+    );
+    return;
+  }
+
+  if (!potentialRow) {
+    console.info(`[google-ads-conversion] potential_lead_never_marked lead=${lead._id}`);
+  }
+}
+
+/**
+ * Called by the drain endpoint for one claimed queue row.
+ *
+ * The row's own value, currency, custom variables and conversion time are used
+ * verbatim - editing the lead afterwards must not change a conversion that was
+ * already judged and queued.
+ */
+export async function uploadQueuedConversion(row) {
+  await connectToDatabase();
+
+  const lead = await CrmLead.findById(row.leadId).lean();
+  if (!lead) {
+    return { skipped: true, reason: "lead_not_found" };
+  }
+
+  const result = await sendGoogleAdsConversion(lead, {
+    kind: row.conversionKind,
+    conversionDateTimeOverride: row.conversionAt,
+    snapshot: {
+      value: row.value,
+      currency: row.currency || "INR",
+      customVariables: [
+        { variable: "client_type", value: normalizeText(row.clientType) || "not_specified" },
+        { variable: "lead_source", value: normalizeText(row.leadSource) || "unknown" },
+        { variable: "city", value: normalizeText(row.city) || "unknown" },
+      ],
+    },
+  });
+
+  if (result?.success && row.conversionKind === CONVERSION_KIND.SALES_QUALIFIED) {
+    await recordPotentialLeadOverlap(lead);
+  }
+
+  return result;
 }

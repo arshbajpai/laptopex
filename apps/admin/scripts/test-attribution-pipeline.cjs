@@ -196,7 +196,9 @@ async function tierA() {
     });
     const event = body.events[0];
     assert.strictEqual(event.adIdentifiers.gclid, GCLID);
-    assert.strictEqual(event.conversionValue, 42500, "conversion value was not the order value");
+    // Flat and controlled: the Rs 42,500 order value is deliberately NOT reported.
+    assert.strictEqual(event.conversionValue, 1000, "non-corporate SalesQualified must report Rs 1,000");
+    assert.notStrictEqual(event.conversionValue, 42500, "orderValue must never reach Google");
     assert.ok(
       event.eventTimestamp.startsWith("2026-08-05T10:30:00"),
       `conversion time wrong: ${event.eventTimestamp}`,
@@ -224,18 +226,29 @@ async function tierA() {
     assert.ok(!("gclid" in body.events[0].adIdentifiers), "gbraid event must not carry a gclid key");
   });
 
-  await test("6f. a lead with no order omits the value instead of sending 0", async () => {
+  await test("6f. conversion value is flat, corporate-aware and never the order value", async () => {
     const mod = await loadConversionModule();
     const base = {
       _id: { toString: () => "x" },
       gclid: GCLID,
       qualifiedAt: new Date("2026-08-05T10:30:00+05:30"),
+      // A large real order must never leak into the reported value.
+      conversion: { orderValue: 250000 },
     };
 
-    // No order yet: the value must be ABSENT so the conversion action default
-    // applies. Sending 0 would record the lead as worthless.
-    for (const conversion of [{ orderValue: 0 }, { orderValue: null }, {}]) {
-      const lead = { ...base, conversion };
+    const cases = [
+      { clientType: "corporate", kind: mod.CONVERSION_KIND.SALES_QUALIFIED, expected: 5000, mode: "corporate" },
+      { clientType: "individual", kind: mod.CONVERSION_KIND.SALES_QUALIFIED, expected: 1000, mode: "standard" },
+      { clientType: "reseller", kind: mod.CONVERSION_KIND.SALES_QUALIFIED, expected: 1000, mode: "standard" },
+      { clientType: "not_specified", kind: mod.CONVERSION_KIND.SALES_QUALIFIED, expected: 1000, mode: "standard" },
+      { clientType: "", kind: mod.CONVERSION_KIND.SALES_QUALIFIED, expected: 1000, mode: "standard" },
+      { clientType: "corporate", kind: mod.CONVERSION_KIND.POTENTIAL_LEAD, expected: 2000, mode: "corporate" },
+      { clientType: "individual", kind: mod.CONVERSION_KIND.POTENTIAL_LEAD, expected: 500, mode: "standard" },
+      { clientType: "", kind: mod.CONVERSION_KIND.POTENTIAL_LEAD, expected: 500, mode: "standard" },
+    ];
+
+    for (const item of cases) {
+      const lead = { ...base, clientType: item.clientType };
       const event = mod.buildIngestRequestBody({
         lead,
         clickId: mod.pickClickId(lead),
@@ -243,28 +256,166 @@ async function tierA() {
         customerId: "1",
         managerCustomerId: "",
         actionId: "1",
+        kind: item.kind,
       }).events[0];
-      assert.ok(
-        !("conversionValue" in event),
-        `conversionValue must be omitted, not sent, for ${JSON.stringify(conversion)}`,
-      );
-      assert.ok(!("currency" in event), "currency is meaningless without a value");
-      assert.strictEqual(mod.resolveConversionValue(lead).mode, "action_default");
-    }
 
-    // A real order value is still sent verbatim.
-    const withOrder = { ...base, conversion: { orderValue: 19000 } };
-    const paidEvent = mod.buildIngestRequestBody({
-      lead: withOrder,
-      clickId: mod.pickClickId(withOrder),
-      conversionDateTime: withOrder.qualifiedAt,
-      customerId: "1",
-      managerCustomerId: "",
-      actionId: "1",
-    }).events[0];
-    assert.strictEqual(paidEvent.conversionValue, 19000);
-    assert.strictEqual(paidEvent.currency, "INR");
-    assert.strictEqual(mod.resolveConversionValue(withOrder).mode, "explicit");
+      assert.strictEqual(
+        event.conversionValue,
+        item.expected,
+        `${item.kind} / ${item.clientType || "blank"} must report ${item.expected}`,
+      );
+      assert.strictEqual(event.currency, "INR");
+      assert.notStrictEqual(event.conversionValue, 250000, "orderValue must never be reported");
+      assert.strictEqual(mod.resolveConversionValue(lead, item.kind).mode, item.mode);
+    }
+  });
+
+  await test("6g. every conversion carries client_type, lead_source and a normalised city", async () => {
+    const mod = await loadConversionModule();
+    const build = (lead) =>
+      Object.fromEntries(
+        mod
+          .buildIngestRequestBody({
+            lead,
+            clickId: mod.pickClickId(lead),
+            conversionDateTime: new Date(),
+            customerId: "1",
+            managerCustomerId: "",
+            actionId: "1",
+          })
+          .events[0].customVariables.map((item) => [item.variable, item.value]),
+      );
+
+    const vars = build({
+      _id: { toString: () => "x" },
+      gclid: GCLID,
+      clientType: "corporate",
+      source: "whatsapp",
+      location: { city: "Bengaluru" },
+    });
+    assert.deepStrictEqual(Object.keys(vars).sort(), ["city", "client_type", "lead_source"]);
+    assert.strictEqual(vars.client_type, "corporate");
+    assert.strictEqual(vars.lead_source, "whatsapp");
+    assert.strictEqual(vars.city, "bangalore", "Bengaluru must canonicalise to bangalore");
+
+    // Blank values are still SENT, never omitted - an absent variable and an
+    // unknown one are different things in reporting.
+    const blank = build({
+      _id: { toString: () => "x" },
+      gclid: GCLID,
+      clientType: "",
+      source: "",
+      location: { city: "  " },
+    });
+    assert.strictEqual(blank.city, "unknown");
+    assert.strictEqual(blank.client_type, "not_specified");
+    assert.strictEqual(blank.lead_source, "unknown");
+
+    // walk_in and manual are real enum values and must pass through unchanged.
+    for (const source of ["form", "whatsapp", "order", "phone_call", "walk_in", "manual"]) {
+      const out = build({ _id: { toString: () => "x" }, gclid: GCLID, source });
+      assert.strictEqual(out.lead_source, source, `${source} must not be collapsed`);
+    }
+  });
+
+  await test("6h. potential lead uses the press time and refuses a pre-click time", async () => {
+    const mod = await loadConversionModule();
+    const markedAt = new Date("2026-08-09T15:00:00+05:30");
+
+    const ok = mod.resolvePotentialLeadAt(
+      { potentialLeadMarkedAt: markedAt },
+      { clickEventAt: new Date("2026-08-01T00:00:00+05:30") },
+    );
+    assert.strictEqual(ok.source, "potentialLeadMarkedAt");
+    assert.strictEqual(ok.at.getTime(), markedAt.getTime());
+
+    // Google rejects a conversion older than its click - refuse, do not send.
+    const bad = mod.resolvePotentialLeadAt(
+      { potentialLeadMarkedAt: markedAt },
+      { clickEventAt: new Date("2026-08-10T00:00:00+05:30") },
+    );
+    assert.strictEqual(bad.at, null);
+    assert.strictEqual(bad.source, "marked_before_click");
+
+    // Never synthesised: no button press means no potential conversion.
+    assert.strictEqual(mod.resolvePotentialLeadAt({}).at, null);
+  });
+
+  await test("6i. the two conversions are independent and both retraction-identifiable", async () => {
+    const mod = await loadConversionModule();
+    const lead = {
+      _id: { toString: () => "lead-1" },
+      gclid: GCLID,
+      clientType: "corporate",
+      source: "form",
+      location: { city: "Gurugram" },
+    };
+    const build = (kind, actionId) =>
+      mod.buildIngestRequestBody({
+        lead,
+        clickId: mod.pickClickId(lead),
+        conversionDateTime: new Date(),
+        customerId: "1",
+        managerCustomerId: "",
+        actionId,
+        kind,
+      });
+
+    const potential = build(mod.CONVERSION_KIND.POTENTIAL_LEAD, "7715458957");
+    const qualified = build(mod.CONVERSION_KIND.SALES_QUALIFIED, "7693471828");
+
+    // Different conversion actions, so both can be live at once for one lead.
+    assert.strictEqual(
+      potential.destinations[0].productDestinationId,
+      "7715458957",
+    );
+    assert.strictEqual(
+      qualified.destinations[0].productDestinationId,
+      "7693471828",
+    );
+
+    // Same order_id on purpose: no dedup collision across different actions,
+    // and (order_id + conversion_action) is exactly what a phase 2 RETRACTION
+    // needs to find this row.
+    assert.strictEqual(potential.events[0].transactionId, "lead-1");
+    assert.strictEqual(qualified.events[0].transactionId, "lead-1");
+
+    assert.strictEqual(potential.events[0].conversionValue, 2000);
+    assert.strictEqual(qualified.events[0].conversionValue, 5000);
+  });
+
+  await test("6j. city normaliser maps the known spellings and invents nothing", async () => {
+    const mod = await loadConversionModule();
+    const cases = [
+      ["Bengaluru", "bangalore"],
+      ["banglore", "bangalore"],
+      ["BLR", "bangalore"],
+      ["Karnataka", "bangalore"],
+      ["Greater Noida", "noida"],
+      ["Noida Sector 62", "noida"],
+      ["Gurugram", "gurgaon"],
+      ["gurgoan", "gurgaon"],
+      ["New Delhi", "delhi"],
+      ["Pitampura", "delhi"],
+      ["Ghazipur", "delhi"],
+      ["Navi Mumbai", "mumbai"],
+      ["Ghaziabad", "ghaziabad"],
+      ["Not known", "unknown"],
+      ["", "unknown"],
+      // Unknown cities are lowercased and passed through, never guessed into
+      // one of the canonical thirteen.
+      ["Kolkata", "kolkata"],
+      ["Siliguri", "siliguri"],
+      // Genuinely ambiguous input is left alone rather than resolved by luck.
+      ["Delhi Gurgaon", "delhi gurgaon"],
+    ];
+    for (const [input, expected] of cases) {
+      assert.strictEqual(
+        mod.normalizeCityName(input),
+        expected,
+        `${JSON.stringify(input)} should normalise to ${expected}`,
+      );
+    }
   });
 
   await test("6c. qualified_at falls back to timeline before anything else", async () => {
@@ -333,8 +484,18 @@ async function tierA() {
 let cachedModule = null;
 async function loadConversionModule() {
   if (cachedModule) return cachedModule;
-  const src = fs
-    .readFileSync(path.join(__dirname, "..", "utils", "googleAdsConversion.js"), "utf8")
+  // googleAdsConversion imports resolveLeadCity from cityNormalizer. Every
+  // import line is stripped below, so the util is concatenated in ahead of it
+  // rather than left as an undefined binding.
+  const citySrc = fs.readFileSync(
+    path.join(__dirname, "..", "utils", "cityNormalizer.js"),
+    "utf8",
+  );
+  const src = (
+    citySrc +
+    "\n" +
+    fs.readFileSync(path.join(__dirname, "..", "utils", "googleAdsConversion.js"), "utf8")
+  )
     // The harness only exercises pure functions, so the DB-bound imports are stubbed.
     .replace(/^import .*?from ".*?";$/gm, "")
     .replace(/^\s*await connectToDatabase\(\);$/gm, "")

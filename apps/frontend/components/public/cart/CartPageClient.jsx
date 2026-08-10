@@ -617,15 +617,12 @@ export default function CartPageClient() {
         `Order placed successfully. Order Number: ${data.orderNumber}. Total: ${formatCurrency(data.totalAmount)}.${accountMessage}`,
       );
 
-      if (typeof window.dataLayer !== "undefined") {
-        window.dataLayer.push({
-          event: "order_placed",
-          transaction_id: data.orderNumber,
-          value: Number(data.totalAmount) || 0,
-          currency: "INR",
-          payment_method: "cod",
-        });
-      }
+      // The Order_Placement Google Ads conversion used to fire from here via an
+      // "order_placed" dataLayer push. It was removed deliberately: CRM
+      // sales_qualified is now the single confirmation point for every channel,
+      // and this order will reach it through upsertOrderCrmLead once the order
+      // is confirmed. Firing here also counted orders that were never confirmed.
+      // The action is kept as Secondary in Google Ads so its history survives.
     } catch {
       setError("Failed to place order.");
     } finally {

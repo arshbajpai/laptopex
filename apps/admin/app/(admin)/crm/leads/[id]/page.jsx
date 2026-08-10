@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
+import ClientTypeRequiredDialog from "@/components/admin/crm/ClientTypeRequiredDialog";
 
 const FALLBACK_STATUS_OPTIONS = [
   { key: "new", label: "New Lead" },
@@ -297,6 +298,16 @@ export default function AdminCrmLeadDetailPage() {
     };
   }, [lead?.followUps]);
   const isActiveLead = isActiveLeadStatus(form?.leadStatus || lead?.leadStatus);
+
+  // clientType is what makes a conversion worth Rs 5,000 instead of Rs 1,000,
+  // so the two conversion-bearing actions ask for it before they run rather
+  // than reporting a corporate lead as an ordinary one.
+  const [clientTypeDialog, setClientTypeDialog] = useState({ open: false, intent: "", busy: false, error: "" });
+  const [markingPotential, setMarkingPotential] = useState(false);
+  const potentialLeadState = lead?.potentialLead || null;
+  // Website orders qualify server-side with no agent present, so they are
+  // exempt from the gate and report at the standard value.
+  const clientTypeGateApplies = normalizeKey(lead?.source) !== "order";
   const canRemoveFollowUp = ["lost", "sales_qualified"].includes(normalizeKey(lead?.leadStatus));
 
   useEffect(() => {
@@ -510,7 +521,7 @@ export default function AdminCrmLeadDetailPage() {
     lostReasonOptions,
   ]);
 
-  async function saveLead(event, mode = "normal") {
+  async function saveLead(event, mode = "normal", clientTypeOverride = "") {
     event?.preventDefault?.();
     if (!leadId) {
       return;
@@ -523,6 +534,19 @@ export default function AdminCrmLeadDetailPage() {
     const nextFollowUpAt = normalizeText(followUpForm.nextFollowUpAt);
     const followUpNote = normalizeText(followUpForm.note);
 
+    // Sales Qualified fires the offline conversion. Ask for the client type
+    // rather than saving a lead whose corporate value can never be recovered.
+    const effectiveClientType = normalizeKey(clientTypeOverride) || normalizeKey(form.clientType);
+    if (
+      nextStatusKey === "sales_qualified" &&
+      clientTypeGateApplies &&
+      (!effectiveClientType || effectiveClientType === "not_specified")
+    ) {
+      setError("");
+      setMessage("");
+      setClientTypeDialog({ open: true, intent: "sales_qualified", mode: requestedMode, busy: false, error: "" });
+      return;
+    }
     if (normalizeKey(form.leadStatus) === "lost" && (!Array.isArray(form.lostReasons) || form.lostReasons.length === 0)) {
       setError("Reason for Lost is mandatory when status is Lost.");
       setMessage("");
@@ -556,7 +580,7 @@ export default function AdminCrmLeadDetailPage() {
       const requestBody = {
         leadStatus: form.leadStatus,
         leadQuality: form.leadQuality,
-        clientType: form.clientType,
+        clientType: effectiveClientType,
         assignedUserId: form.assignedUserId,
         clientBudgets: form.clientBudgets,
         shortNotes: form.shortNotes,
@@ -594,7 +618,7 @@ export default function AdminCrmLeadDetailPage() {
       } else {
         setMessage("Lead updated successfully.");
       }
-      setForm((previous) => ({ ...previous, timelineNote: "" }));
+      setForm((previous) => ({ ...previous, timelineNote: "", clientType: effectiveClientType }));
       setFollowUpForm((previous) => ({
         ...previous,
         nextFollowUpAt:
@@ -616,6 +640,70 @@ export default function AdminCrmLeadDetailPage() {
     }
   }
 
+  /**
+   * PotentialLead_Offline - a different conversion from SalesQualified, not a
+   * replacement for it. A lead marked here can still qualify later and both
+   * conversions reach Google. The server refuses a second upload, so pressing
+   * this twice is harmless.
+   */
+  async function markPotentialLead(clientTypeOverride = "") {
+    if (!leadId) {
+      return;
+    }
+    const effectiveClientType = normalizeKey(clientTypeOverride) || normalizeKey(form.clientType);
+    if (
+      clientTypeGateApplies &&
+      (!effectiveClientType || effectiveClientType === "not_specified")
+    ) {
+      setError("");
+      setMessage("");
+      setClientTypeDialog({ open: true, intent: "potential_lead", mode: "normal", busy: false, error: "" });
+      return false;
+    }
+
+    setMarkingPotential(true);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch(`/api/admin/crm/leads/${leadId}/potential-lead`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(effectiveClientType ? { clientType: effectiveClientType } : {}),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload?.success) {
+        setError(normalizeText(payload?.message) || "Failed to mark lead as potential.");
+        return false;
+      }
+      setMessage(normalizeText(payload?.message) || "Marked as potential lead.");
+      setForm((previous) => ({ ...previous, clientType: effectiveClientType }));
+      await loadLead();
+      return true;
+    } catch {
+      setError("Failed to mark lead as potential.");
+      return false;
+    } finally {
+      setMarkingPotential(false);
+    }
+  }
+
+  /** Single confirm handler for both gated actions. */
+  async function confirmClientType(selectedKey) {
+    const chosen = normalizeKey(selectedKey);
+    if (!chosen) {
+      return;
+    }
+    const intent = clientTypeDialog.intent;
+    const mode = clientTypeDialog.mode || "normal";
+    setClientTypeDialog((previous) => ({ ...previous, busy: true, error: "" }));
+    setForm((previous) => ({ ...previous, clientType: chosen }));
+    if (intent === "potential_lead") {
+      await markPotentialLead(chosen);
+    } else {
+      await saveLead(null, mode, chosen);
+    }
+    setClientTypeDialog({ open: false, intent: "", mode: "normal", busy: false, error: "" });
+  }
   async function addShortNoteOption() {
     const label = normalizeText(newShortNoteLabel);
     if (!label) {
@@ -1021,6 +1109,75 @@ export default function AdminCrmLeadDetailPage() {
               {savingCustomer ? "Updating..." : loadingPincodeCity ? "Fetching City..." : "Update Customer Info"}
             </button>
           </form>
+
+          {/*
+            PotentialLead_Offline. Separate from Sales Qualified on purpose: a
+            lead marked here can still qualify later and both conversions are
+            reported. One press only - the server refuses a second upload.
+          */}
+          <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Potential Lead</h2>
+                <p className="mt-1 text-xs text-slate-600">
+                  Mark this when the lead looks promising. This is the stage before Sales
+                  Qualified, and it does not replace it.
+                </p>
+              </div>
+              {potentialLeadState?.marked ? (
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                    potentialLeadState.sent
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-amber-50 text-amber-700"
+                  }`}
+                >
+                  {potentialLeadState.sent ? "Marked - uploaded" : "Marked - queued"}
+                </span>
+              ) : null}
+            </div>
+
+            {potentialLeadState?.marked ? (
+              <div className="space-y-1 text-xs text-slate-600">
+                <p>
+                  Marked on{" "}
+                  <span className="font-semibold text-slate-800">
+                    {potentialLeadState.markedAt
+                      ? new Date(potentialLeadState.markedAt).toLocaleString("en-IN")
+                      : "-"}
+                  </span>
+                </p>
+                {!potentialLeadState.sent ? (
+                  <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-amber-800">
+                    Queued for upload to Google Ads. The conversion uploads out of band and
+                    retries on failure.
+                  </p>
+                ) : null}
+                {potentialLeadState.doubleCounted ? (
+                  <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-amber-800">
+                    This lead also reported Sales Qualified, so both conversions are counted.
+                    Scheduled for retraction in phase 2.
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => markPotentialLead()}
+                  disabled={markingPotential}
+                  className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
+                >
+                  {markingPotential ? "Marking..." : "Mark as Potential Lead"}
+                </button>
+                {potentialLeadState?.skipReason ? (
+                  <p className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs text-rose-700">
+                    Last Google Ads upload did not complete: {potentialLeadState.skipReason}
+                  </p>
+                ) : null}
+              </>
+            )}
+          </section>
 
           <form
             onSubmit={saveLead}
@@ -1476,6 +1633,22 @@ export default function AdminCrmLeadDetailPage() {
           )}
         </section>
       </div>
+
+      <ClientTypeRequiredDialog
+        open={clientTypeDialog.open}
+        options={clientTypeOptions}
+        busy={clientTypeDialog.busy}
+        error={clientTypeDialog.error}
+        actionLabel={
+          clientTypeDialog.intent === "potential_lead"
+            ? "Save & Mark Potential"
+            : "Save & Mark Qualified"
+        }
+        onCancel={() =>
+          setClientTypeDialog({ open: false, intent: "", mode: "normal", busy: false, error: "" })
+        }
+        onConfirm={confirmClientType}
+      />
     </section>
   );
 }

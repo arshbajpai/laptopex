@@ -3,7 +3,14 @@ import connectToDatabase from "@/lib/mongodb";
 import CrmLead from "@/models/CrmLead";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
-import { getCrmConfig, isAllowedStatus } from "@/utils/crmConfig";
+import {
+  CLIENT_TYPE_REQUIRED_MESSAGE,
+  getCrmConfig,
+  isAllowedClientType,
+  isAllowedStatus,
+  isUsableClientType,
+  requiresClientTypeForConversion,
+} from "@/utils/crmConfig";
 import { reportSalesQualified } from "@/utils/googleAdsConversion";
 import {
   escapeRegex,
@@ -141,6 +148,7 @@ export async function GET(request) {
         name: normalizeText(lead?.name) || "Anonymous",
         mobile: normalizeText(lead?.mobile),
         source: normalizeText(lead?.source),
+        clientType: normalizeText(lead?.clientType) || "not_specified",
         assignedUserName: normalizeText(lead?.assignedUserName) || "Unassigned",
         leadQuality: normalizeText(lead?.leadQuality) || crmConfig?.defaults?.quality || "warm",
         pageUrl: normalizeText(lead?.pageUrl),
@@ -164,6 +172,9 @@ export async function GET(request) {
         counts,
         statuses: columnKeys,
         statusMeta: pipelineStatuses,
+        // The board needs these to render the client-type prompt before a card
+        // can be dropped into Sales Qualified.
+        clientTypeOptions: (crmConfig?.clientTypes || []).filter((item) => item.isActive !== false),
       },
       { status: 200 },
     );
@@ -189,6 +200,8 @@ export async function PATCH(request) {
     const body = await request.json().catch(() => ({}));
     const leadId = normalizeText(body?.leadId);
     const nextStatus = normalizeLeadStatus(body?.leadStatus);
+    // Sent by the client-type dialog so the answer and the move land together.
+    const clientTypeInput = normalizeText(body?.clientType).toLowerCase();
 
     if (!leadId) {
       return NextResponse.json({ success: false, message: "Lead id is required." }, { status: 400 });
@@ -217,7 +230,25 @@ export async function PATCH(request) {
       return NextResponse.json({ success: true, message: "No changes detected." }, { status: 200 });
     }
 
+    if (clientTypeInput && isAllowedClientType(clientTypeInput, crmConfig)) {
+      lead.clientType = clientTypeInput;
+    }
+
     const becameSalesQualified = nextStatus === "sales_qualified" && previousStatus !== "sales_qualified";
+
+    // Same gate as the lead detail PATCH. Dragging a card into Sales Qualified
+    // commits the same spend as saving the form, so it cannot be the cheap way
+    // around the question.
+    if (
+      becameSalesQualified &&
+      requiresClientTypeForConversion(lead) &&
+      !isUsableClientType(lead?.clientType)
+    ) {
+      return NextResponse.json(
+        { success: false, message: CLIENT_TYPE_REQUIRED_MESSAGE, code: "client_type_required" },
+        { status: 400 },
+      );
+    }
 
     lead.leadStatus = nextStatus;
     lead.lastStatusUpdatedAt = new Date();

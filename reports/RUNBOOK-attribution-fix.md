@@ -20,12 +20,43 @@ Restart the SQS tracking worker — `tracking-sqs-worker.cjs` and
 
 ## Immediately after deploy
 
-**1. Record the deploy timestamp.** The monitor cannot produce a meaningful
-number without it, because the backfill wrote the very rows it reads.
+**1. Reset the deploy timestamp — every single deploy, immediately after the
+restart.** The monitor cannot produce a meaningful number without it, because
+the backfill wrote the very rows it reads.
 
 ```
 ATTRIBUTION_FIX_DEPLOYED_AT=<ISO timestamp of the deploy>
 ```
+
+This is not a set-once value. It must be re-stamped on **every** deploy, and it
+must be stamped **after** the restart, never before.
+
+On 10 Aug 2026 it was set to `2026-08-10T00:16:20Z` while `scripts/` and
+`utils/` were never shipped in that deploy. The marker therefore described a
+window in which the fix was not live, and the monitor reported a confident
+capture rate for it. The monitor now detects this itself: if the marker is older
+than the newest deployed artefact it reports `INVALID_MARKER`, prints the
+offending file timestamps, and **refuses to print a capture rate at all** —
+because a wrong number here reads as reassurance.
+
+Propagating it needs all three commands. `pm2` keeps its own saved copy of the
+environment, so editing `.env.local` alone is not enough:
+
+```bash
+pm2 restart laptopex-admin --update-env
+pm2 restart laptopex-frontend --update-env
+pm2 save
+```
+
+Verify it actually propagated — read it back from the running process, not from
+the file:
+
+```bash
+pm2 env $(pm2 id laptopex-admin | tr -d '[] ') | grep ATTRIBUTION_FIX_DEPLOYED_AT
+```
+
+If that still shows the old value, it is coming from the pm2 dump. `pm2 delete`
+the app and `pm2 start` it again.
 
 **2. Real ad-click check** (this is separate from the backfill — it verifies the
 live pipeline, not the repaired history):
@@ -47,6 +78,27 @@ node apps/admin/scripts/monitor-attribution-capture.cjs --days 1
 
 Exit 1 means capture dropped below 80% on post-deploy events. Exit 0 with
 status `PENDING` means the deploy timestamp is not set yet.
+
+Status `INVALID_MARKER` means `ATTRIBUTION_FIX_DEPLOYED_AT` predates the
+deployed code. No capture rate is reported in that state — treat it as "the
+monitor is blind", not as "capture is fine". Fix it by redoing step 1 above.
+
+## Conversion upload queue
+
+Offline conversions are no longer uploaded from the request path. They are
+written to the `conversionuploadqueues` collection and uploaded by a cron that
+calls the admin app's drain endpoint. See
+`reports/DEPLOY-CHECKLIST-conversion-queue.md` for the full deploy sequence.
+
+Queue health:
+
+```bash
+node apps/admin/scripts/drain-conversion-queue.cjs          # drain now
+```
+
+A row in `permanent_failed` has exhausted all six attempts and needs a human —
+the drain logs an error line for these. A row in `skipped` was a decision, not a
+failure (`no_click_id` will not become true on a retry).
 
 ```
 node apps/admin/scripts/archive-orphan-provisional-leads.cjs --apply

@@ -5,7 +5,15 @@ import CrmLead from "@/models/CrmLead";
 import VisitorEvent from "@/models/VisitorEvent";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
-import { getCrmConfig, isAllowedLostReason, isAllowedQuality, isAllowedStatus } from "@/utils/crmConfig";
+import {
+  CLIENT_TYPE_REQUIRED_MESSAGE,
+  getCrmConfig,
+  isAllowedLostReason,
+  isAllowedQuality,
+  isAllowedStatus,
+  isUsableClientType,
+  requiresClientTypeForConversion,
+} from "@/utils/crmConfig";
 import { reportSalesQualified } from "@/utils/googleAdsConversion";
 import {
   CRM_FOLLOW_UP_TYPES,
@@ -387,6 +395,25 @@ export async function PATCH(request, { params }) {
     const nextLeadStatus = leadStatusInput || currentLeadStatus;
     const leadStatusWillChange = Boolean(leadStatusInput && leadStatusInput !== currentLeadStatus);
     const isNextTerminalLeadStatus = TERMINAL_LEAD_STATUSES.has(nextLeadStatus);
+
+    // clientType decides whether this conversion reports Rs 5,000 or Rs 1,000,
+    // so qualifying a lead without one silently reports every corporate lead as
+    // ordinary. Refuse before anything is mutated. The UI asks first, but the
+    // UI can be bypassed and the spend is committed here.
+    const effectiveClientType = Object.prototype.hasOwnProperty.call(body || {}, "clientType")
+      ? clientTypeInput || defaultClientTypeKey
+      : normalizeCrmKey(lead?.clientType, defaultClientTypeKey);
+    if (
+      leadStatusWillChange &&
+      nextLeadStatus === "sales_qualified" &&
+      requiresClientTypeForConversion(lead) &&
+      !isUsableClientType(effectiveClientType)
+    ) {
+      return NextResponse.json(
+        { success: false, message: CLIENT_TYPE_REQUIRED_MESSAGE, code: "client_type_required" },
+        { status: 400 },
+      );
+    }
     const assignmentWillChange =
       Boolean(assignedUserIdInput) && assignedUserIdInput !== String(lead.assignedUserId || "");
     const isCurrentActiveLead = !TERMINAL_LEAD_STATUSES.has(currentLeadStatus);
