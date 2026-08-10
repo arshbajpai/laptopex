@@ -153,11 +153,28 @@ function hasUsefulAttribution(attribution = {}) {
     attribution?.utmContent,
     attribution?.referrerHost,
     attribution?.searchEngine,
+    // An event carrying only a click id is the most useful kind there is.
+    attribution?.gclid,
+    attribution?.gbraid,
+    attribution?.wbraid,
+    attribution?.campaignId,
+    attribution?.gadCampaignId,
   ].some((value) => Boolean(normalizeText(value)));
 }
 
+/**
+ * Used to pick between several events for the same visitor. A click id or a
+ * resolved campaign id outranks a bare utm_campaign, which is empty on
+ * auto-tagged Google traffic.
+ */
 function hasCampaignAttribution(attribution = {}) {
-  return Boolean(normalizeText(attribution?.utmCampaign));
+  return Boolean(
+    normalizeText(attribution?.gclid) ||
+      normalizeText(attribution?.gbraid) ||
+      normalizeText(attribution?.wbraid) ||
+      normalizeText(attribution?.campaignId) ||
+      normalizeText(attribution?.utmCampaign),
+  );
 }
 
 function setPreferredAttribution(map, key, attribution) {
@@ -189,6 +206,22 @@ function mergeAttributionWithFallback(primary = {}, fallback = {}) {
     "utmCampaign",
     "utmTerm",
     "utmContent",
+    // Click identifiers live on the visitor event for manually created leads,
+    // so the fallback has to carry them or the CRM shows "none" for a lead
+    // that demonstrably came from an ad.
+    "utmId",
+    "gclid",
+    "gbraid",
+    "wbraid",
+    "msclkid",
+    "srsltid",
+    "gadCampaignId",
+    "gadSource",
+    "adGroupId",
+    "campaignId",
+    "campaignName",
+    "adGroupName",
+    "landingPage",
   ].forEach((key) => {
     const hasPrimaryValue =
       key === "isPaid"
@@ -421,6 +454,20 @@ export function formatCrmLeadPayload(doc) {
       utmCampaign: normalizeText(lead?.attribution?.utmCampaign),
       utmTerm: normalizeText(lead?.attribution?.utmTerm),
       utmContent: normalizeText(lead?.attribution?.utmContent),
+      utmId: normalizeText(lead?.attribution?.utmId),
+      // The click identifiers. Kept separate - a gclid is not a campaign id and
+      // the two must never be shown in the same field.
+      gclid: normalizeText(lead?.gclid) || normalizeText(lead?.attribution?.gclid),
+      gbraid: normalizeText(lead?.gbraid) || normalizeText(lead?.attribution?.gbraid),
+      wbraid: normalizeText(lead?.wbraid) || normalizeText(lead?.attribution?.wbraid),
+      msclkid: normalizeText(lead?.attribution?.msclkid),
+      srsltid: normalizeText(lead?.attribution?.srsltid),
+      gadCampaignId: normalizeText(lead?.attribution?.gadCampaignId),
+      // Resolved: utmId -> utmCampaign -> gadCampaignId.
+      campaignId: normalizeText(lead?.attribution?.campaignId),
+      campaignName: normalizeText(lead?.attribution?.campaignName),
+      adGroupName: normalizeText(lead?.attribution?.adGroupName),
+      landingPage: normalizeText(lead?.attribution?.landingPage),
     },
     assignedUser: {
       id: lead?.assignedUserId ? String(lead.assignedUserId) : "",

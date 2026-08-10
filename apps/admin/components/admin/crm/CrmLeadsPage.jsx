@@ -113,6 +113,36 @@ function formatManualLeadSourceLabel(value) {
   return MANUAL_SOURCE_LABELS[key] || key;
 }
 
+/**
+ * Google sends exactly one click identifier, and which one tells you where the
+ * click came from: gclid on web, gbraid/wbraid on iOS and app inventory. They
+ * are labelled by their real name rather than all being called "Gclid", because
+ * an operator checking why a conversion did not upload needs to know which.
+ */
+function resolveLeadClickId(lead) {
+  const candidates = [
+    { label: "Gclid", value: lead?.attribution?.gclid },
+    { label: "Gbraid", value: lead?.attribution?.gbraid },
+    { label: "Wbraid", value: lead?.attribution?.wbraid },
+    { label: "Msclkid", value: lead?.attribution?.msclkid },
+  ];
+  const hit = candidates.find((item) => normalizeText(item.value));
+  return hit ? { label: hit.label, value: normalizeText(hit.value) } : null;
+}
+
+/** City is the useful part; state is appended only when it adds something. */
+function formatLeadLocation(location = {}) {
+  const city = normalizeText(location?.city);
+  const state = normalizeText(location?.state);
+  if (!city && !state) {
+    return "unknown";
+  }
+  if (city && state && city.toLowerCase() !== state.toLowerCase()) {
+    return `${city}, ${state}`;
+  }
+  return city || state;
+}
+
 function formatLeadSourceLabel(source, manualLeadSource = "") {
   const sourceKey = normalizeText(source).toLowerCase();
   const manualSourceKey = normalizeText(manualLeadSource).toLowerCase();
@@ -1220,8 +1250,29 @@ export default function CrmLeadsPage({
                       </span>
                     </td>
                     <td className="px-3 py-2 text-xs text-slate-700">
-                      <p>{lead.attribution?.utmCampaign || "-"}</p>
-                      <p>{lead.attribution?.utmTerm || "-"}</p>
+                      <p title="Campaign ID">
+                        {lead.attribution?.campaignId || lead.attribution?.utmCampaign || "-"}
+                      </p>
+                      <p title="Keyword">{lead.attribution?.utmTerm || "-"}</p>
+                      {(() => {
+                        // A gclid is not a campaign id. Google sends gbraid or
+                        // wbraid instead on iOS and app inventory, so whichever
+                        // arrived is labelled by its real name.
+                        const click = resolveLeadClickId(lead);
+                        return (
+                          <p
+                            className={`mt-1 ${click ? "break-all text-slate-600" : "text-slate-400"}`}
+                            title={click ? click.value : "No Google click identifier on this lead"}
+                          >
+                            <span className="font-semibold">{click ? click.label : "Gclid"}:</span>{" "}
+                            {click ? click.value : "none"}
+                          </p>
+                        );
+                      })()}
+                      <p className="text-slate-600">
+                        <span className="font-semibold">Location:</span>{" "}
+                        {formatLeadLocation(lead.location)}
+                      </p>
                     </td>
                     <td className="px-3 py-2 text-xs text-slate-700">
                       <select
