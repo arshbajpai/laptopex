@@ -59,12 +59,23 @@ const CITY_ALIASES = new Map([
   ["blr", "bangalore"],
   ["karnataka", "bangalore"],
 
+  // Gautam Buddha Nagar is the district Noida and Greater Noida sit in, and is
+  // what a customer writes when they give the district rather than the town.
+  // Dadri is inside that same district. Noida Extension and G Noida West are
+  // the same place under two names. All confirmed against real lead data, not
+  // guessed - unmatched cities are left alone precisely so guesses stay out.
   ["noida", "noida"],
   ["greater noida", "noida"],
+  ["noida extension", "noida"],
+  ["g noida west", "noida"],
+  ["gautam buddha nagar", "noida"],
+  ["dadri", "noida"],
 
   ["gurgaon", "gurgaon"],
   ["gurugram", "gurgaon"],
   ["gurgoan", "gurgaon"],
+  // Badshahpur is a Gurgaon locality.
+  ["badshahpur", "gurgaon"],
 
   // Pitampura, Dwarka, Rohini, Ghazipur and North East Delhi are localities
   // within Delhi that leads entered as their city.

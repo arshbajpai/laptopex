@@ -400,6 +400,16 @@ async function tierA() {
       ["Ghazipur", "delhi"],
       ["Navi Mumbai", "mumbai"],
       ["Ghaziabad", "ghaziabad"],
+      // NCR district and locality names customers actually type. Confirmed
+      // against real lead data before mapping - never guessed.
+      ["Gautam Buddha Nagar", "noida"],
+      ["Noida extension", "noida"],
+      ["G Noida west", "noida"],
+      ["Dadri", "noida"],
+      ["Badshahpur", "gurgaon"],
+      // Every blank-equivalent collapses to unknown; none is ever sent as-is.
+      ["not known", "unknown"],
+      ["Unknown", "unknown"],
       ["Not known", "unknown"],
       ["", "unknown"],
       // Unknown cities are lowercased and passed through, never guessed into
