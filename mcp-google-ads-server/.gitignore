@@ -1,0 +1,19 @@
+# Dependencies - reinstall with `npm ci` from package-lock.json.
+node_modules/
+
+# Secrets. The server reads GOOGLE_ADS_* and MCP_SERVER_AUTH_TOKEN from
+# /var/www/laptopex/.env, which is outside this folder, but never let a local
+# one leak in either.
+.env
+.env.*
+!.env.example
+
+# Live OAuth state, written at runtime (mode 0600). oauth-store.json holds
+# real refresh tokens for the Google Ads account - committing it would put
+# working credentials in git history.
+data/
+
+# Logs and the timestamped backups the deploy makes before editing a source
+# file in place.
+*.log
+*.bak-*
