@@ -39,24 +39,35 @@ than the newest deployed artefact it reports `INVALID_MARKER`, prints the
 offending file timestamps, and **refuses to print a capture rate at all** —
 because a wrong number here reads as reassurance.
 
-Propagating it needs all three commands. `pm2` keeps its own saved copy of the
-environment, so editing `.env.local` alone is not enough:
+Restart so the new code is live, then stamp the marker to a time after the
+restart. Stamping first would make the marker cover seconds in which the old
+code was still serving:
 
 ```bash
 pm2 restart laptopex-admin --update-env
 pm2 restart laptopex-frontend --update-env
+pm2 restart laptopex-track-worker --update-env
 pm2 save
 ```
 
-Verify it actually propagated — read it back from the running process, not from
-the file:
+Verify by reading it back through the thing that actually consumes it:
 
 ```bash
-pm2 env $(pm2 id laptopex-admin | tr -d '[] ') | grep ATTRIBUTION_FIX_DEPLOYED_AT
+cd /var/www/laptopex/apps/admin && node scripts/monitor-attribution-capture.cjs --days 1 | head -3
 ```
 
-If that still shows the old value, it is coming from the pm2 dump. `pm2 delete`
-the app and `pm2 start` it again.
+The header must show `post-deploy only (since <your timestamp>)`. If it shows
+`post-deploy: NOT CONFIGURED`, the marker did not land in `.env.local`.
+
+> **Do not check this with `pm2 env`.** `ATTRIBUTION_FIX_DEPLOYED_AT` is read by
+> the monitor script, which parses `.env.local` directly, and by Next, which
+> also loads `.env.local` at runtime. Neither reads pm2's environment, so
+> `pm2 env` shows nothing for it — expected, not a failure. Verified on
+> 10 Aug 2026: absent from `pm2 env`, resolving correctly in the monitor.
+>
+> `pm2 env` is the right check for variables a process reads from its own
+> environment rather than from `.env.local` — the `GOOGLE_ADS_*` credentials,
+> for example. Use it there, not here.
 
 **2. Real ad-click check** (this is separate from the backfill — it verifies the
 live pipeline, not the repaired history):

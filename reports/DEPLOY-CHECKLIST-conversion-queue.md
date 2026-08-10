@@ -130,14 +130,24 @@ pm2 restart laptopex-frontend --update-env
 pm2 save
 ```
 
-`pm2 save` is required. pm2 keeps its **own** saved copy of the environment; if the old value
-survives an edit to `.env.local`, it is coming from the pm2 dump, not the file.
-
-**Verify:**
+**Verify — read it back from the file the reader actually uses:**
 ```bash
-pm2 env $(pm2 id laptopex-admin | tr -d '[] ') | grep ATTRIBUTION_FIX_DEPLOYED_AT
+cd /var/www/laptopex/apps/admin && node scripts/monitor-attribution-capture.cjs --days 1 | head -3
 ```
-Must show the timestamp you just wrote. If it shows the old one, `pm2 delete` + `pm2 start` the app.
+The header must print `post-deploy only (since <the timestamp you just wrote>)`. If it prints
+`post-deploy: NOT CONFIGURED`, the marker did not land in `.env.local`.
+
+> **Do not verify this one with `pm2 env`.** `ATTRIBUTION_FIX_DEPLOYED_AT` is read by
+> `scripts/monitor-attribution-capture.cjs`, a standalone cron script that parses `.env.local`
+> itself, and by Next, which also loads `.env.local` at runtime. Neither reads pm2's environment,
+> so `pm2 env` shows nothing for it and that is expected — not a failure. Checked on 10 Aug 2026:
+> the marker was absent from `pm2 env` while the monitor was resolving it correctly.
+>
+> `pm2 env` **is** the right check for variables the process reads straight from its own
+> environment rather than from `.env.local` — the `GOOGLE_ADS_*` credentials, for instance. Use it
+> there, not here.
+
+`pm2 save` is still required so the process list survives a reboot.
 
 ---
 
