@@ -19,7 +19,12 @@
 
 # CSV exports are written with CRLF on purpose - Excel and the Google Ads
 # offline-conversion importer both expect it. Never normalise these.
-*.csv   -text
+#
+# BOTH attributes must be unset. "-text" alone does not work: the "* ... eol=lf"
+# rule above still applies, and an explicit eol re-marks the path as text, so
+# git kept stripping the CR anyway. That was silent - the comment above said the
+# CSVs were protected while every commit was flattening them to LF.
+*.csv   -text -eol
 
 # Binary. Declared explicitly so git never guesses and never diffs them.
 *.png  binary
