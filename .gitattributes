@@ -1,0 +1,36 @@
+# Line-ending policy.
+#
+# core.autocrlf=true on the Windows dev box converts LF to CRLF on checkout.
+# The deploy tars apps/*/public straight from that working tree, so those CRLF
+# bytes land on the server, whose index holds LF - and git reports the files
+# modified after every single deploy. Two google.svg files flapped this way on
+# every release. The noise itself is the danger: a real change hides in it.
+
+# Default: let git decide, and normalise to LF in the repository.
+* text=auto eol=lf
+
+# Assets that are text and should stay diffable, but must never be converted
+# on checkout - this is what actually stops the flapping.
+*.svg   text eol=lf
+*.json  text eol=lf
+*.xml   text eol=lf
+*.txt   text eol=lf
+*.webmanifest text eol=lf
+
+# CSV exports are written with CRLF on purpose - Excel and the Google Ads
+# offline-conversion importer both expect it. Never normalise these.
+*.csv   -text
+
+# Binary. Declared explicitly so git never guesses and never diffs them.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.webp binary
+*.avif binary
+*.ico  binary
+*.ttf  binary
+*.woff binary
+*.woff2 binary
+*.pdf  binary
+*.mp4  binary
