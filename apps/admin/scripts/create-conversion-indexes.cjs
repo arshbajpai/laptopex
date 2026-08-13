@@ -103,6 +103,31 @@ const INDEXES = [
     options: {},
     why: "the drain claim query",
   },
+  // The three below serve the CRM > Google Conversions listing. That page
+  // filters on conversionAt and sorts by it, so without an index every page
+  // view is a full collection scan plus an in-memory sort - which Mongo
+  // aborts once the queue outgrows the 32MB sort limit.
+  {
+    collection: "conversionuploadqueues",
+    name: "conversionAt_-1",
+    keys: { conversionAt: -1 },
+    options: {},
+    why: "Google Conversions page: default sort and date-range filter",
+  },
+  {
+    collection: "conversionuploadqueues",
+    name: "conversionKind_1_conversionAt_-1",
+    keys: { conversionKind: 1, conversionAt: -1 },
+    options: {},
+    why: "Google Conversions page: filter by conversion type, still sorted",
+  },
+  {
+    collection: "conversionuploadqueues",
+    name: "createdAt_-1",
+    keys: { createdAt: -1 },
+    options: {},
+    why: "Google Conversions page: sort by enqueue time",
+  },
 ];
 
 function sameKeys(a, b) {

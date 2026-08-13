@@ -98,6 +98,7 @@ export const ADMIN_PERMISSION_CATALOG = [
       { key: "crm.follow_ups", label: "Follow Ups" },
       { key: "crm.sales_pipeline", label: "Sales Pipeline" },
       { key: "crm.reports", label: "Reports" },
+      { key: "crm.google_conversions", label: "Google Conversions" },
       { key: "crm.visitor_analytics", label: "Visitor Attribution + CRM Analytics" },
       { key: "crm.tracking_ip_exclusions", label: "Tracking IP Exclusions" },
       { key: "crm.settings", label: "CRM Settings" },

@@ -119,6 +119,11 @@ const NAV_ITEMS = [
       },
       { href: "/crm/reports", label: "Reports", accessKey: "crm.reports" },
       {
+        href: "/crm/google-conversions",
+        label: "Google Conversions",
+        accessKey: "crm.google_conversions",
+      },
+      {
         href: "/modules/visitor-crm",
         label: "Visitor Attribution + CRM Analytics",
         accessKey: "crm.visitor_analytics",
