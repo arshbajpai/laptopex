@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminPaginationControls from "@/components/admin/AdminPaginationControls";
 import ClientTypeRequiredDialog from "@/components/admin/crm/ClientTypeRequiredDialog";
+import { isSuperAdminRole } from "@/config/user-access";
 
 const FALLBACK_STATUS_OPTIONS = [
   { key: "new", label: "New Lead" },
@@ -174,6 +175,10 @@ export default function CrmLeadsPage({
     city: "",
     campaign: "",
     sales: "",
+    // Both are stored on the lead as arrays, so the server matches a single
+    // selected key against the array. Param names match buildLeadQuery().
+    shortNote: "",
+    clientBudget: "",
     dateFrom: "",
     dateTo: "",
     // Provisional = WhatsApp click captured before the customer shared a
@@ -251,6 +256,24 @@ export default function CrmLeadsPage({
     }));
   }, [options.clientTypeOptions]);
 
+  // Short notes and budgets are configured in CRM Settings, so the filter is
+  // driven by whatever is active there rather than a hardcoded list.
+  const shortNoteOptions = useMemo(() => {
+    const raw = Array.isArray(options.shortNoteOptions) ? options.shortNoteOptions : [];
+    return raw.map((item) => ({
+      key: normalizeText(item?.key),
+      label: normalizeText(item?.label) || normalizeText(item?.key),
+    }));
+  }, [options.shortNoteOptions]);
+
+  const clientBudgetOptions = useMemo(() => {
+    const raw = Array.isArray(options.clientBudgetOptions) ? options.clientBudgetOptions : [];
+    return raw.map((item) => ({
+      key: normalizeText(item?.key),
+      label: normalizeText(item?.label) || normalizeText(item?.key),
+    }));
+  }, [options.clientBudgetOptions]);
+
   // Both conversion-bearing actions in this table ask for the client type
   // first: it is what separates a Rs 5,000 conversion from a Rs 1,000 one.
   const [clientTypeDialog, setClientTypeDialog] = useState({
@@ -261,6 +284,10 @@ export default function CrmLeadsPage({
     error: "",
   });
   const [markingPotentialId, setMarkingPotentialId] = useState("");
+  // Marking a Potential Lead fires a paid conversion to Google Ads, so the
+  // action is restricted to super admins. Starts false so the button never
+  // flashes into view for an ordinary user while the profile is still loading.
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
 
   const statusLabelMap = useMemo(
     () => new Map(statusOptions.map((item) => [item.key, item.label])),
@@ -412,6 +439,28 @@ export default function CrmLeadsPage({
       setShowManualForm(false);
     }
   }, [isClicksView, showManualForm]);
+
+  // Who is looking at this table? Only used to decide whether the Potential
+  // control is offered. A failure leaves isSuperAdmin false, which hides the
+  // action rather than exposing it.
+  useEffect(() => {
+    let ignore = false;
+    (async () => {
+      try {
+        const response = await fetch("/api/admin/profile", { method: "GET", cache: "no-store" });
+        const payload = await response.json().catch(() => ({}));
+        if (ignore || !response.ok || !payload?.success) {
+          return;
+        }
+        setIsSuperAdmin(isSuperAdminRole(payload?.profile?.role));
+      } catch {
+        // Leave it false - see above.
+      }
+    })();
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   useEffect(() => {
     setManualForm((previous) => {
@@ -1003,6 +1052,34 @@ export default function CrmLeadsPage({
           />
           {!isClicksView ? (
             <select
+              value={filters.shortNote}
+              onChange={(event) => setFilters((previous) => ({ ...previous, shortNote: event.target.value }))}
+              className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
+            >
+              <option value="">All Short Notes</option>
+              {shortNoteOptions.map((option) => (
+                <option key={option.key} value={option.key}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          {!isClicksView ? (
+            <select
+              value={filters.clientBudget}
+              onChange={(event) => setFilters((previous) => ({ ...previous, clientBudget: event.target.value }))}
+              className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
+            >
+              <option value="">All Budgets</option>
+              {clientBudgetOptions.map((option) => (
+                <option key={option.key} value={option.key}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          {!isClicksView ? (
+            <select
               value={filters.provisional}
               onChange={(event) =>
                 setFilters((previous) => ({ ...previous, provisional: event.target.value }))
@@ -1055,6 +1132,8 @@ export default function CrmLeadsPage({
                 city: "",
                 campaign: "",
                 sales: "",
+                shortNote: "",
+                clientBudget: "",
                 dateFrom: "",
                 dateTo: "",
                 provisional: "",
@@ -1394,7 +1473,7 @@ export default function CrmLeadsPage({
                           >
                             Potential
                           </span>
-                        ) : (
+                        ) : isSuperAdmin ? (
                           <button
                             type="button"
                             onClick={() => markPotentialLead(lead)}
@@ -1403,7 +1482,7 @@ export default function CrmLeadsPage({
                           >
                             {markingPotentialId === lead.id ? "Marking..." : "Potential"}
                           </button>
-                        )}
+                        ) : null}
                         <Link
                           href={`/crm/leads/${lead.id}`}
                           className="rounded-md border border-slate-300 px-3 py-1.5 font-semibold text-slate-700 transition hover:bg-slate-50"
