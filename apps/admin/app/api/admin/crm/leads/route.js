@@ -16,6 +16,7 @@ import {
 import {
   CRM_LEAD_SOURCE_OPTIONS,
   buildLeadQuery,
+  enrichCrmLeadsWithCampaignNames,
   enrichCrmLeadsWithVisitorAttribution,
   escapeRegex,
   formatCrmLeadPayload,
@@ -226,7 +227,9 @@ export async function GET(request) {
         .sort({ createdAt: -1 })
         .limit(exportLimit)
         .lean();
-      const enrichedLeads = await enrichCrmLeadsWithVisitorAttribution(leads);
+      const enrichedLeads = await enrichCrmLeadsWithCampaignNames(
+        await enrichCrmLeadsWithVisitorAttribution(leads),
+      );
       const csv = `\uFEFF${buildLeadsCsv(enrichedLeads)}`;
       const today = new Date().toISOString().slice(0, 10);
 
@@ -249,7 +252,9 @@ export async function GET(request) {
       getCrmAssignableUsers(),
       getCrmConfig(),
     ]);
-    const enrichedLeads = await enrichCrmLeadsWithVisitorAttribution(leads);
+    const enrichedLeads = await enrichCrmLeadsWithCampaignNames(
+      await enrichCrmLeadsWithVisitorAttribution(leads),
+    );
 
     const totalPages = totalCount > 0 ? Math.ceil(totalCount / limit) : 1;
 

@@ -1329,9 +1329,28 @@ export default function CrmLeadsPage({
                       </span>
                     </td>
                     <td className="px-3 py-2 text-xs text-slate-700">
-                      <p title="Campaign ID">
-                        {lead.attribution?.campaignId || lead.attribution?.utmCampaign || "-"}
-                      </p>
+                      {(() => {
+                        // Auto-tagged Google traffic gives a bare numeric id.
+                        // The name comes from the googleadscampaigns lookup, so
+                        // it is appended rather than replacing the id - the id
+                        // is what every Google Ads report and our own queries
+                        // are keyed on.
+                        const campaignId = normalizeText(
+                          lead.attribution?.campaignId || lead.attribution?.utmCampaign,
+                        );
+                        const campaignName = normalizeText(lead.attribution?.campaignName);
+                        if (!campaignId) {
+                          return <p title="Campaign ID">-</p>;
+                        }
+                        return (
+                          <p title={campaignName ? `${campaignId} - ${campaignName}` : "Campaign ID"}>
+                            {campaignId}
+                            {campaignName ? (
+                              <span className="text-slate-600"> - {campaignName}</span>
+                            ) : null}
+                          </p>
+                        );
+                      })()}
                       <p title="Keyword">{lead.attribution?.utmTerm || "-"}</p>
                       {(() => {
                         // A gclid is not a campaign id. Google sends gbraid or

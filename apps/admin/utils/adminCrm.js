@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import CrmLead from "@/models/CrmLead";
+import GoogleAdsCampaign from "@/models/GoogleAdsCampaign";
 import User from "@/models/User";
 import VisitorEvent from "@/models/VisitorEvent";
 import { CRM_LEAD_ASSIGNABLE_ROLE_IDS } from "@/config/user-access";
@@ -304,6 +305,62 @@ export async function enrichCrmLeadsWithVisitorAttribution(leads = []) {
       ...lead,
       attribution: mergeAttributionWithFallback(lead?.attribution, fallback),
     };
+  });
+}
+
+/**
+ * Fills in attribution.campaignName from the googleadscampaigns lookup.
+ *
+ * Auto-tagged Google traffic supplies only a numeric campaign id, so a lead
+ * from it shows a bare number. seed-google-ads-campaigns.cjs backfills the
+ * stored rows, but that only fixes history - a lead created tomorrow would
+ * carry an empty name again. Resolving here covers both, so the lookup stays
+ * the single source of truth and there is nothing to re-run.
+ *
+ * Manually tagged traffic already puts a readable slug in utm_campaign, so a
+ * non-numeric id is left exactly as it is - it IS the name.
+ */
+export async function enrichCrmLeadsWithCampaignNames(leads = []) {
+  const items = Array.isArray(leads) ? leads : [];
+  if (items.length === 0) {
+    return items;
+  }
+
+  const pending = uniqueNonEmpty(
+    items.map((lead) => {
+      if (normalizeText(lead?.attribution?.campaignName)) {
+        return "";
+      }
+      const id = normalizeText(lead?.attribution?.campaignId);
+      return /^\d+$/.test(id) ? id : "";
+    }),
+  );
+  if (pending.length === 0) {
+    return items;
+  }
+
+  const rows = await GoogleAdsCampaign.find({ campaignId: { $in: pending } })
+    .select({ campaignId: 1, campaignName: 1 })
+    .lean();
+
+  const nameById = new Map(
+    rows
+      .filter((row) => normalizeText(row?.campaignName))
+      .map((row) => [normalizeText(row.campaignId), normalizeText(row.campaignName)]),
+  );
+  if (nameById.size === 0) {
+    return items;
+  }
+
+  return items.map((lead) => {
+    if (normalizeText(lead?.attribution?.campaignName)) {
+      return lead;
+    }
+    const name = nameById.get(normalizeText(lead?.attribution?.campaignId));
+    if (!name) {
+      return lead;
+    }
+    return { ...lead, attribution: { ...(lead.attribution || {}), campaignName: name } };
   });
 }
 
