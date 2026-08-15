@@ -10,7 +10,9 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { registerTools } from "./tools.js";
+import { registerWriteTools } from "./writeTools.js";
 import { registerOAuth, validateAccessToken } from "./oauth.js";
+import { config } from "./googleAds.js";
 
 // Reuse the existing laptopex Google Ads credentials, all living in
 // /var/www/laptopex/.env (one level up from this folder).
@@ -22,12 +24,18 @@ const HOST = process.env.MCP_SERVER_HOST || "127.0.0.1";
 const PUBLIC_ORIGIN = (process.env.MCP_PUBLIC_ORIGIN || "https://ads-mcp.laptopex.com").trim();
 
 // Fresh MCP server instance (with all tools) per session/transport.
+//
+// Write tools are registered only when GOOGLE_ADS_ENABLE_WRITES=true. This
+// endpoint is publicly reachable, so shipping the mutate code must not be the
+// same act as exposing it — flipping the flag is a separate, deliberate step.
 function buildServer() {
+  const writes = config.writesEnabled;
   const server = new McpServer(
-    { name: "google-ads-readonly", version: "1.0.0" },
+    { name: writes ? "google-ads" : "google-ads-readonly", version: "2.0.0" },
     { capabilities: { tools: {} } },
   );
   registerTools(server);
+  if (writes) registerWriteTools(server);
   return server;
 }
 
@@ -106,4 +114,9 @@ app.delete("/mcp", handleSessionRequest);
 
 app.listen(PORT, HOST, () => {
   console.log(`Google Ads MCP server listening on http://${HOST}:${PORT} (transport: streamable-http)`);
+  console.log(
+    config.writesEnabled
+      ? `WRITES ENABLED — mutate tools are live. Daily budget ceiling: ${config.maxDailyBudget}, max CPC bid: ${config.maxCpcBid}.`
+      : `Writes disabled (read-only). Set GOOGLE_ADS_ENABLE_WRITES=true to expose mutate tools.`,
+  );
 });

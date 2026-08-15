@@ -1,0 +1,50 @@
+{\rtf1\ansi\ansicpg1252\deff0\nouicompat
+{\fonttbl{\f0\fnil\fcharset0 Calibri;}}
+\viewkind4\uc1
+\pard\sa120\sl252\slmult1\f0\fs32\b LaptopEx Internal CRM \endash  Google Ads API Design Document\b0\fs22\par
+\pard\sa200 Prepared in support of a Basic Access application for developer token held by manager account 291-142-5513.\par
+
+\pard\sa120\fs26\b 1. Company and tool overview\b0\fs22\par
+\pard\sa200 LaptopEx is a refurbished-laptop retailer operating in India, selling through https://www.laptopex.com and physical stores in the Delhi NCR region and Bangalore.\par
+\pard\sa200 The tool described here is the LaptopEx Internal CRM. It is built, hosted and used exclusively by LaptopEx. It is not sold, licensed, resold or made available to any third party, and it manages no advertising account other than our own.\par
+\pard\sa200 Manager (MCC) account: 291-142-5513. It contains exactly one sub-account, LA.Com (865-318-1901), which is the LaptopEx advertising account.\par
+
+\pard\sa120\fs26\b 2. Why we use the API\b0\fs22\par
+\pard\sa200 Our sales pipeline is offline. A visitor arrives from a Google Ads click, submits an enquiry, and is then qualified over phone and in-store visits by our sales team over the following days. The revenue outcome of an ad click is therefore only known inside our CRM, never in the browser session.\par
+\pard\sa200 The API lets us close that loop: bring campaign performance into the CRM where lead quality is recorded, and manage campaigns from the same place, so that budget decisions are made against qualified-lead data rather than raw click data.\par
+
+\pard\sa120\fs26\b 3. Architecture\b0\fs22\par
+\pard\sa200 The system runs on LaptopEx-controlled infrastructure. There are three components.\par
+\pard\sa200\b 3.1 Admin CRM (Next.js web application).\b0  The internal application used by our sales and marketing staff. Access requires an authenticated LaptopEx staff account with role-based permissions. It stores leads, qualification status and store-visit outcomes in MongoDB. It includes a read-only Google Conversions page showing conversion upload status per lead.\par
+\pard\sa200\b 3.2 Reporting service.\b0  A Node.js service, self-hosted by LaptopEx, which is the only component that holds Google Ads API credentials. It authenticates with the OAuth refresh-token grant, sets login-customer-id to the manager account 291-142-5513, and issues GAQL queries against customer 865-318-1901. Credentials are stored in server-side environment variables and are never exposed to any client.\par
+\pard\sa200\b 3.3 Offline conversion pipeline.\b0  A queued worker that reports qualified-lead outcomes back to Google. This runs through the Data Manager API events:ingest endpoint and is described in section 6. It is listed here for completeness; it is not part of our Google Ads API usage.\par
+
+\pard\sa120\fs26\b 4. Google Ads API usage \endash  current\b0\fs22\par
+\pard\sa200 All current usage is read-only, through GoogleAdsService search and searchStream. There are six report queries.\par
+\pard\sa200 Campaign list: campaign id, name, status, advertising channel type, bidding strategy type, and campaign budget amount.\par
+\pard\sa200 Campaign performance: impressions, clicks, CTR, cost, average CPC, conversions and conversion value, over a requested date range.\par
+\pard\sa200 Conversion actions: id, name, status, type, category and primary-for-goal flag.\par
+\pard\sa200 Conversions by action: recorded conversions segmented by conversion action for a date range.\par
+\pard\sa200 Keyword performance: keyword text, match type, status and per-keyword metrics from keyword_view.\par
+\pard\sa200 Ad performance: responsive search ad headlines and descriptions, final URLs, ad type and status, with per-ad metrics from ad_group_ad.\par
+\pard\sa200 Date inputs are validated against a strict YYYY-MM-DD pattern before being placed into any query. Results are returned to staff as structured data in the internal dashboard.\par
+
+\pard\sa120\fs26\b 5. Google Ads API usage \endash  planned\b0\fs22\par
+\pard\sa200 We intend to add campaign management for our own account, covering campaign and campaign-budget creation, budget adjustment, campaign pause and resume, keyword addition and pause, and responsive search ad copy updates. These map to CampaignService, CampaignBudgetService, AdGroupCriterionService and AdGroupAdService mutate operations.\par
+\pard\sa200 Planned safeguards, which are design requirements rather than aspirations: every mutate is first issued with validateOnly set to true and the result shown to the operator before any live call; newly created campaigns are always created in PAUSED status and are enabled only by a human in the Google Ads interface; a configured daily-budget ceiling causes any request above it to be rejected before it reaches Google; and every mutate request and response is written to an append-only audit log.\par
+\pard\sa200 This planned usage is the reason for the Basic Access request. Mutate operations are counted individually, and our current Explorer Access ceiling of 2,880 operations per day is not sufficient to run campaign and keyword management alongside daily reporting pulls.\par
+
+\pard\sa120\fs26\b 6. Offline conversion import (Data Manager API, not Google Ads API)\b0\fs22\par
+\pard\sa200 When a lead reaches a qualified state in the CRM, the outcome is queued and uploaded to Google as an offline conversion, matched to the originating click. Two conversion actions of type UPLOAD_CLICKS are used, one for potential leads and one for sales-qualified leads. They are deliberately independent: a lead may register both, and the second never replaces the first.\par
+\pard\sa200 This upload runs through the Data Manager API events:ingest endpoint, following Google's migration of offline click-conversion import away from the Google Ads API ConversionUploadService. No conversion data is uploaded through the Google Ads API.\par
+
+\pard\sa120\fs26\b 7. Who has access\b0\fs22\par
+\pard\sa200 Internal LaptopEx employees only. The reporting service is reachable only over an authenticated channel, and the Admin CRM requires a staff login with role-based permissions. Google Ads credentials live only in server-side configuration on LaptopEx infrastructure and are not accessible to any user of the tool.\par
+\pard\sa200 Staff read reports through the CRM dashboard and, for ad-hoc analysis, through an internal assistant interface that queries our own reporting service. That interface holds no Google credentials and issues no calls to the Google Ads API; it only receives results that our own service has already retrieved.\par
+
+\pard\sa120\fs26\b 8. Expected API volume\b0\fs22\par
+\pard\sa200 Current read-only usage is in the low hundreds of operations per day, driven by dashboard refreshes and ad-hoc analysis by a small internal team. With campaign management added, we expect low thousands of operations per day, which is why the Explorer Access ceiling is no longer workable. We do not anticipate approaching the Basic Access ceiling of 15,000 operations per day.\par
+
+\pard\sa120\fs26\b 9. Compliance\b0\fs22\par
+\pard\sa200 The tool is used solely to manage LaptopEx's own advertising account. We do not provide API access, Google Ads data or campaign management services to any external party. We do not resell, redistribute or expose Google Ads data outside LaptopEx. Screenshots of the internal dashboard and campaign management screens can be provided on request.\par
+}
