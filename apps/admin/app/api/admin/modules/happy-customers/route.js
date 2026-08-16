@@ -16,6 +16,8 @@ import {
   normalizeStatus,
   normalizeText,
   resolveCityAndAddress,
+  normalizeBooleanFlag,
+  normalizeCustomerType,
   CUSTOMER_FEED_CITY_OPTIONS,
 } from "@/utils/customerFeeds";
 import { DEFAULT_SHARED_MODULE_SETTINGS } from "@/config/shared-modules-defaults";
@@ -62,6 +64,8 @@ function serializeFeedItem(doc) {
     caption: normalizeText(doc?.caption, { maxLength: 500 }),
     altText: normalizeText(doc?.altText, { maxLength: 280 }),
     displayOrder: Number(doc?.displayOrder) || 0,
+    customerType: normalizeCustomerType(doc?.customerType),
+    isFeatured: Boolean(doc?.isFeatured),
     status: normalizeStatus(doc?.status),
     imageWidth: Number(doc?.imageWidth) || 0,
     imageHeight: Number(doc?.imageHeight) || 0,
@@ -174,11 +178,28 @@ export async function GET(request) {
     const page = Math.max(1, normalizeInteger(searchParams.get("page"), 1));
     const limit = Math.min(MAX_LIMIT, Math.max(1, normalizeInteger(searchParams.get("limit"), DEFAULT_LIMIT)));
     const statusFilter = normalizeText(searchParams.get("status"), { maxLength: 20 }).toLowerCase();
+    const typeFilter = normalizeText(searchParams.get("customerType"), { maxLength: 20 }).toLowerCase();
+    const featuredFilter = normalizeText(searchParams.get("featured"), { maxLength: 10 }).toLowerCase();
     const search = normalizeText(searchParams.get("search"), { maxLength: 80 });
 
     const query = {};
     if (statusFilter === "active" || statusFilter === "inactive") {
       query.status = statusFilter;
+    }
+    // Both filters have to treat an ABSENT field as the default value, because
+    // every row written before these fields existed has no key at all. The
+    // serializer already reports those rows as individual / not-featured, so a
+    // strict equality match here would filter away rows the list is showing —
+    // "Individual" would have returned nothing at all.
+    if (typeFilter === "corporate") {
+      query.customerType = "corporate";
+    } else if (typeFilter === "individual") {
+      query.customerType = { $ne: "corporate" };
+    }
+    if (featuredFilter === "true") {
+      query.isFeatured = true;
+    } else if (featuredFilter === "false") {
+      query.isFeatured = { $ne: true };
     }
     const searchQuery = buildSearchQuery(search);
     if (searchQuery) {
@@ -271,6 +292,8 @@ export async function POST(request) {
     const submittedAlt = normalizeText(formData.get("altText"), { maxLength: 280 });
     const displayOrderInput = normalizeInteger(formData.get("displayOrder"), -1);
     const status = normalizeStatus(formData.get("status"), "active");
+    const customerType = normalizeCustomerType(formData.get("customerType"), "individual");
+    const isFeatured = normalizeBooleanFlag(formData.get("isFeatured"), false);
 
     const imageResult = await processCustomerFeedImage(file);
     if (imageResult?.error) {
@@ -332,6 +355,8 @@ export async function POST(request) {
       caption,
       altText,
       displayOrder,
+      customerType,
+      isFeatured,
       status,
       createdBy: auth.admin.id || null,
       updatedBy: auth.admin.id || null,

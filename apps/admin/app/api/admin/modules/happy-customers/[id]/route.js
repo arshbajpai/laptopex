@@ -16,6 +16,8 @@ import {
   normalizeStatus,
   normalizeText,
   resolveCityAndAddress,
+  normalizeBooleanFlag,
+  normalizeCustomerType,
 } from "@/utils/customerFeeds";
 
 function ensurePermission(auth) {
@@ -46,6 +48,8 @@ function serializeFeedItem(doc) {
     caption: normalizeText(doc?.caption, { maxLength: 500 }),
     altText: normalizeText(doc?.altText, { maxLength: 280 }),
     displayOrder: Number(doc?.displayOrder) || 0,
+    customerType: normalizeCustomerType(doc?.customerType),
+    isFeatured: Boolean(doc?.isFeatured),
     status: normalizeStatus(doc?.status),
     imageWidth: Number(doc?.imageWidth) || 0,
     imageHeight: Number(doc?.imageHeight) || 0,
@@ -141,6 +145,8 @@ function parsePayloadFromFormData(formData) {
       altText: normalizeText(formData.get("altText"), { maxLength: 280 }),
       displayOrder: normalizeInteger(formData.get("displayOrder"), -1),
       status: normalizeStatus(formData.get("status"), "active"),
+      customerType: normalizeCustomerType(formData.get("customerType"), "individual"),
+      isFeatured: normalizeBooleanFlag(formData.get("isFeatured"), false),
       instagramUrl: instagramUrlValue || "",
       imageFile: formData.get("image"),
     },
@@ -162,6 +168,8 @@ function parsePayloadFromJson(body) {
       altText: normalizeText(body?.altText, { maxLength: 280 }),
       displayOrder: normalizeInteger(body?.displayOrder, -1),
       status: normalizeStatus(body?.status, "active"),
+      customerType: normalizeCustomerType(body?.customerType, "individual"),
+      isFeatured: normalizeBooleanFlag(body?.isFeatured, false),
       instagramUrl: instagramUrlValue || "",
       imageFile: null,
     },
@@ -222,6 +230,8 @@ export async function PUT(request, { params }) {
       laptopModel: nextPayload.laptopModel,
       caption: nextPayload.caption,
       instagramUrl: nextPayload.instagramUrl,
+      customerType: nextPayload.customerType,
+      isFeatured: nextPayload.isFeatured,
       status: nextPayload.status,
       updatedBy: auth.admin.id || null,
     };
@@ -312,6 +322,77 @@ export async function PUT(request, { params }) {
     if (uploadedThumbKey) {
       await deleteFromS3(uploadedThumbKey).catch(() => {});
     }
+    return NextResponse.json(
+      { success: false, message: "Failed to update customer feed." },
+      { status: 500 },
+    );
+  }
+}
+
+/**
+ * Partial update of the three fields the list edits in place: status,
+ * customerType and isFeatured. Only the keys actually present in the body are
+ * written.
+ *
+ * This exists because the alternative — the list re-sending a whole PUT — makes
+ * every inline toggle a full overwrite of the row from whatever the client
+ * happened to be holding. Any field the caller forgets is silently blanked, and
+ * that has already happened once here: the status toggle wiped `address` until
+ * it was added to its payload. PATCH removes the failure mode instead of adding
+ * two more fields to remember.
+ */
+export async function PATCH(request, { params }) {
+  const auth = await authorizeAdminRequest(request);
+  const permissionError = ensurePermission(auth);
+  if (permissionError) {
+    return permissionError;
+  }
+
+  const id = normalizeText(params?.id, { maxLength: 48 });
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return NextResponse.json({ success: false, message: "Invalid customer feed id." }, { status: 400 });
+  }
+
+  try {
+    const body = await request.json().catch(() => ({}));
+    const update = {};
+
+    if (body?.status !== undefined) {
+      update.status = normalizeStatus(body.status, "active");
+    }
+    if (body?.customerType !== undefined) {
+      update.customerType = normalizeCustomerType(body.customerType, "individual");
+    }
+    if (body?.isFeatured !== undefined) {
+      update.isFeatured = normalizeBooleanFlag(body.isFeatured, false);
+    }
+
+    if (Object.keys(update).length === 0) {
+      return NextResponse.json(
+        { success: false, message: "Nothing to update. Send status, customerType or isFeatured." },
+        { status: 400 },
+      );
+    }
+
+    update.updatedBy = auth.admin.id || null;
+
+    await connectToDatabase();
+    const updated = await CustomerFeed.findByIdAndUpdate(
+      id,
+      { $set: update },
+      { returnDocument: "after" },
+    ).lean();
+
+    if (!updated) {
+      return NextResponse.json({ success: false, message: "Customer feed not found." }, { status: 404 });
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: "Customer feed updated successfully.",
+      item: serializeFeedItem(updated),
+    });
+  } catch {
     return NextResponse.json(
       { success: false, message: "Failed to update customer feed." },
       { status: 500 },

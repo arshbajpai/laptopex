@@ -11,6 +11,8 @@ const INITIAL_FORM = {
   instagramUrl: "",
   altText: "",
   displayOrder: "",
+  customerType: "individual",
+  isFeatured: false,
   status: "active",
 };
 
@@ -56,6 +58,8 @@ export default function AdminHappyCustomersPage() {
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [featuredFilter, setFeaturedFilter] = useState("all");
   const [feeds, setFeeds] = useState([]);
   const [editingId, setEditingId] = useState("");
   const [form, setForm] = useState(INITIAL_FORM);
@@ -114,6 +118,8 @@ export default function AdminHappyCustomersPage() {
   async function loadFeeds({
     query = search,
     status = statusFilter,
+    type = typeFilter,
+    featured = featuredFilter,
     nextPage = page,
     limit = pageSize,
   } = {}) {
@@ -129,6 +135,12 @@ export default function AdminHappyCustomersPage() {
       }
       if (status === "active" || status === "inactive") {
         params.set("status", status);
+      }
+      if (type === "individual" || type === "corporate") {
+        params.set("customerType", type);
+      }
+      if (featured === "true" || featured === "false") {
+        params.set("featured", featured);
       }
 
       const response = await fetch(`/api/admin/modules/happy-customers?${params.toString()}`, {
@@ -214,6 +226,8 @@ export default function AdminHappyCustomersPage() {
       instagramUrl: item.instagramUrl || "",
       altText: item.altText || "",
       displayOrder: String(item.displayOrder ?? ""),
+      customerType: item.customerType || "individual",
+      isFeatured: Boolean(item.isFeatured),
       status: item.status || "active",
     });
     setImageFile(null);
@@ -268,6 +282,8 @@ export default function AdminHappyCustomersPage() {
       payload.append("altText", form.altText);
       payload.append("displayOrder", form.displayOrder);
       payload.append("status", form.status);
+      payload.append("customerType", form.customerType);
+      payload.append("isFeatured", String(form.isFeatured));
 
       const endpoint = isEditing
         ? `/api/admin/modules/happy-customers/${editingId}`
@@ -327,37 +343,29 @@ export default function AdminHappyCustomersPage() {
     }
   }
 
-  async function handleToggleStatus(item) {
-    const nextStatus = item.status === "active" ? "inactive" : "active";
+  /**
+   * Inline edit from the list. PATCHes only the field that changed, so a toggle
+   * can never overwrite the rest of the row with whatever this client last saw.
+   */
+  async function patchRow(item, changes) {
+    setError("");
     try {
       const response = await fetch(`/api/admin/modules/happy-customers/${item.id}`, {
-        method: "PUT",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          customerName: item.customerName,
-          city: item.city,
-          address: item.address,
-          laptopModel: item.laptopModel,
-          caption: item.caption,
-          instagramUrl: item.instagramUrl,
-          altText: item.altText,
-          displayOrder: item.displayOrder,
-          status: nextStatus,
-        }),
+        body: JSON.stringify(changes),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data?.success) {
-        setError(data?.message || "Failed to update status.");
+        setError(data?.message || "Failed to update.");
         return;
       }
       setFeeds((previous) =>
-        previous.map((entry) =>
-          entry.id === item.id ? { ...entry, status: nextStatus } : entry,
-        ),
+        previous.map((entry) => (entry.id === item.id ? { ...entry, ...changes } : entry)),
       );
-      setSuccessMessage("Status updated.");
+      setSuccessMessage("Updated.");
     } catch {
-      setError("Failed to update status.");
+      setError("Failed to update.");
     }
   }
 
@@ -392,7 +400,13 @@ export default function AdminHappyCustomersPage() {
   }
 
   async function applyFilters() {
-    await loadFeeds({ query: search, status: statusFilter, nextPage: 1 });
+    await loadFeeds({
+      query: search,
+      status: statusFilter,
+      type: typeFilter,
+      featured: featuredFilter,
+      nextPage: 1,
+    });
   }
 
   return (
@@ -552,6 +566,27 @@ export default function AdminHappyCustomersPage() {
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
             </select>
+            <select
+              value={form.customerType}
+              onChange={(event) =>
+                setForm((previous) => ({ ...previous, customerType: event.target.value }))
+              }
+              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
+            >
+              <option value="individual">Individual</option>
+              <option value="corporate">Corporate</option>
+            </select>
+            <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={form.isFeatured}
+                onChange={(event) =>
+                  setForm((previous) => ({ ...previous, isFeatured: event.target.checked }))
+                }
+                className="h-4 w-4 rounded border-slate-300"
+              />
+              Featured
+            </label>
             <button
               type="submit"
               disabled={saving}
@@ -590,6 +625,24 @@ export default function AdminHappyCustomersPage() {
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
           </select>
+          <select
+            value={typeFilter}
+            onChange={(event) => setTypeFilter(event.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
+          >
+            <option value="all">All Types</option>
+            <option value="individual">Individual</option>
+            <option value="corporate">Corporate</option>
+          </select>
+          <select
+            value={featuredFilter}
+            onChange={(event) => setFeaturedFilter(event.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
+          >
+            <option value="all">All (Featured &amp; Not)</option>
+            <option value="true">Featured only</option>
+            <option value="false">Not featured</option>
+          </select>
           <button
             type="button"
             onClick={applyFilters}
@@ -602,7 +655,9 @@ export default function AdminHappyCustomersPage() {
             onClick={() => {
               setSearch("");
               setStatusFilter("all");
-              loadFeeds({ query: "", status: "all", nextPage: 1 });
+              setTypeFilter("all");
+              setFeaturedFilter("all");
+              loadFeeds({ query: "", status: "all", type: "all", featured: "all", nextPage: 1 });
             }}
             className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
           >
@@ -640,6 +695,12 @@ export default function AdminHappyCustomersPage() {
                   </th>
                   <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Instagram
+                  </th>
+                  <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Type
+                  </th>
+                  <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Featured
                   </th>
                   <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Order
@@ -707,11 +768,41 @@ export default function AdminHappyCustomersPage() {
                         "-"
                       )}
                     </td>
+                    <td className="px-3 py-2">
+                      {/* Edited straight from the list — no need to open the form. */}
+                      <select
+                        value={item.customerType || "individual"}
+                        onChange={(event) => patchRow(item, { customerType: event.target.value })}
+                        className="rounded-md border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-800"
+                      >
+                        <option value="individual">Individual</option>
+                        <option value="corporate">Corporate</option>
+                      </select>
+                    </td>
+                    <td className="px-3 py-2">
+                      <button
+                        type="button"
+                        onClick={() => patchRow(item, { isFeatured: !item.isFeatured })}
+                        aria-pressed={Boolean(item.isFeatured)}
+                        title={item.isFeatured ? "Featured — click to unset" : "Not featured — click to set"}
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${
+                          item.isFeatured
+                            ? "bg-amber-100 text-amber-800 hover:bg-amber-200"
+                            : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                        }`}
+                      >
+                        {item.isFeatured ? "★ Featured" : "☆ No"}
+                      </button>
+                    </td>
                     <td className="px-3 py-2 text-slate-700">{item.displayOrder}</td>
                     <td className="px-3 py-2">
                       <button
                         type="button"
-                        onClick={() => handleToggleStatus(item)}
+                        onClick={() =>
+                          patchRow(item, {
+                            status: item.status === "active" ? "inactive" : "active",
+                          })
+                        }
                         className={`rounded-full px-2 py-1 text-xs font-semibold ${
                           item.status === "active"
                             ? "bg-emerald-100 text-emerald-700"

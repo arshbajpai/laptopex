@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 
 const CUSTOMER_FEED_STATUS = ["active", "inactive"];
+const CUSTOMER_FEED_TYPE = ["individual", "corporate"];
 
 const customerFeedSchema = new mongoose.Schema(
   {
@@ -22,6 +23,15 @@ const customerFeedSchema = new mongoose.Schema(
     caption: { type: String, trim: true, default: "" },
     altText: { type: String, trim: true, default: "" },
     displayOrder: { type: Number, default: 0, index: true },
+    // Buyer segment. Defaults to individual because that is what the 1,251 rows
+    // already in the collection are, until someone says otherwise.
+    customerType: {
+      type: String,
+      enum: CUSTOMER_FEED_TYPE,
+      default: "individual",
+      index: true,
+    },
+    isFeatured: { type: Boolean, default: false, index: true },
     status: {
       type: String,
       enum: CUSTOMER_FEED_STATUS,
@@ -39,6 +49,8 @@ const customerFeedSchema = new mongoose.Schema(
 );
 
 customerFeedSchema.index({ status: 1, displayOrder: 1, createdAt: -1 });
+// Backs the two new list filters, which are almost always combined with status.
+customerFeedSchema.index({ status: 1, customerType: 1, isFeatured: 1 });
 customerFeedSchema.index({ displayOrder: 1, _id: 1 });
 customerFeedSchema.index({ createdAt: -1 });
 customerFeedSchema.index({
@@ -49,5 +61,5 @@ customerFeedSchema.index({
   caption: "text",
 });
 
-export { CUSTOMER_FEED_STATUS };
+export { CUSTOMER_FEED_STATUS, CUSTOMER_FEED_TYPE };
 export default mongoose.models.CustomerFeed || mongoose.model("CustomerFeed", customerFeedSchema);

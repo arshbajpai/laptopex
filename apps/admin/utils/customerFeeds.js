@@ -9,6 +9,9 @@ export const CUSTOMER_FEED_MAX_FILE_BYTES = 2 * 1024 * 1024;
 
 export const CUSTOMER_FEED_ADDRESS_MAX_LENGTH = 200;
 
+/** Who the buyer was. Drives nothing on the public site yet — this is segmentation. */
+export const CUSTOMER_FEED_TYPES = ["individual", "corporate"];
+
 /**
  * Cities always offered in the admin dropdown, whether or not the data has any
  * rows for them yet. Delhi NCR plus Bangalore — the markets we actually run
@@ -144,6 +147,31 @@ export function normalizeStatus(value, fallback = "active") {
   const normalized = normalizeText(value, { maxLength: 20 }).toLowerCase();
   if (normalized === "active" || normalized === "inactive") {
     return normalized;
+  }
+  return fallback;
+}
+
+export function normalizeCustomerType(value, fallback = "individual") {
+  const normalized = normalizeText(value, { maxLength: 20 }).toLowerCase();
+  return CUSTOMER_FEED_TYPES.includes(normalized) ? normalized : fallback;
+}
+
+/**
+ * Booleans arrive as real booleans over JSON but as the strings "true"/"false"
+ * from a FormData post, and an absent checkbox arrives as nothing at all. All
+ * three have to resolve without a missing field silently reading as `false`,
+ * which is why the fallback is explicit rather than a bare `Boolean(value)`.
+ */
+export function normalizeBooleanFlag(value, fallback = false) {
+  if (value === true || value === false) {
+    return value;
+  }
+  const normalized = normalizeText(value, { maxLength: 10 }).toLowerCase();
+  if (["true", "1", "yes", "on"].includes(normalized)) {
+    return true;
+  }
+  if (["false", "0", "no", "off"].includes(normalized)) {
+    return false;
   }
   return fallback;
 }
