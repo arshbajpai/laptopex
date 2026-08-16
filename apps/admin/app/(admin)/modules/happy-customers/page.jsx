@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 const INITIAL_FORM = {
   customerName: "",
   city: "",
+  address: "",
   laptopModel: "",
   caption: "",
   instagramUrl: "",
@@ -12,6 +13,11 @@ const INITIAL_FORM = {
   displayOrder: "",
   status: "active",
 };
+
+// The API caps `limit` at 100, so 100 is the largest page size that can be
+// offered honestly — asking for more silently returns 100 and looks like missing
+// data, which is exactly the bug this page had (it requested 500).
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
 const INITIAL_SETTINGS = {
   happyCustomersTitle: "#HappyCustomers",
@@ -57,6 +63,12 @@ export default function AdminHappyCustomersPage() {
   const [draggingId, setDraggingId] = useState("");
   const [settingsForm, setSettingsForm] = useState(INITIAL_SETTINGS);
 
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
+  const [cityOptions, setCityOptions] = useState([]);
+  const [previewItem, setPreviewItem] = useState(null);
+
   const isEditing = Boolean(editingId);
 
   const sortedFeeds = useMemo(
@@ -64,13 +76,54 @@ export default function AdminHappyCustomersPage() {
     [feeds],
   );
 
-  async function loadFeeds({ query = "", status = "all" } = {}) {
+  // Absolute index of the first row on this page. Drag-to-reorder sends it so
+  // positions are written relative to the whole collection, not the page.
+  const pageOffset = (pagination.page - 1) * pagination.limit;
+
+  // The row being edited may hold a city the option list has not caught up with
+  // — a value saved before this dropdown existed. Folding it in keeps the select
+  // showing the row's real city instead of silently resetting it to blank on save.
+  const selectableCities = useMemo(() => {
+    const merged = new Set(cityOptions);
+    if (normalizeText(form.city)) {
+      merged.add(form.city);
+    }
+    return Array.from(merged).sort((a, b) => a.localeCompare(b));
+  }, [cityOptions, form.city]);
+
+  // Compact page-number window: always first and last, the current page and one
+  // either side, and an ellipsis for whatever it skips. 63 pages of feed cannot
+  // be rendered as 63 buttons.
+  const pageNumbers = useMemo(() => {
+    const { page: current, totalPages } = pagination;
+    const wanted = new Set([1, totalPages, current - 1, current, current + 1]);
+    const list = Array.from(wanted)
+      .filter((value) => value >= 1 && value <= totalPages)
+      .sort((a, b) => a - b);
+
+    const withGaps = [];
+    list.forEach((value, index) => {
+      if (index > 0 && value - list[index - 1] > 1) {
+        withGaps.push(`gap-${value}`);
+      }
+      withGaps.push(value);
+    });
+    return withGaps;
+  }, [pagination]);
+
+  async function loadFeeds({
+    query = search,
+    status = statusFilter,
+    nextPage = page,
+    limit = pageSize,
+  } = {}) {
     setLoading(true);
     setError("");
     setSuccessMessage("");
     try {
       const params = new URLSearchParams();
-      params.set("limit", "500");
+      params.set("page", String(nextPage));
+      params.set("limit", String(limit));
       if (normalizeText(query)) {
         params.set("search", normalizeText(query));
       }
@@ -90,6 +143,19 @@ export default function AdminHappyCustomersPage() {
       }
 
       setFeeds(Array.isArray(payload?.items) ? payload.items : []);
+      setCityOptions(Array.isArray(payload?.cityOptions) ? payload.cityOptions : []);
+
+      const nextPagination = payload?.pagination || {};
+      const totalPages = Math.max(1, toNumber(nextPagination.totalPages, 1));
+      const resolvedPage = Math.min(Math.max(1, toNumber(nextPagination.page, 1)), totalPages);
+      setPagination({
+        page: resolvedPage,
+        limit: toNumber(nextPagination.limit, limit),
+        total: toNumber(nextPagination.total, 0),
+        totalPages,
+      });
+      setPage(resolvedPage);
+
       setSettingsForm({
         happyCustomersTitle: payload?.settings?.happyCustomersTitle || INITIAL_SETTINGS.happyCustomersTitle,
         happyCustomersProfileUrl:
@@ -103,8 +169,33 @@ export default function AdminHappyCustomersPage() {
   }
 
   useEffect(() => {
-    loadFeeds();
+    loadFeeds({ nextPage: 1, limit: pageSize });
+    // Deliberately once on mount — every later reload goes through an explicit
+    // call so the page/limit being requested is always visible at the call site.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Deleting the last row on the last page would otherwise leave the table empty
+  // with no way back except pressing Reset.
+  function pageAfterDeletion() {
+    const remaining = pagination.total - 1;
+    const lastPage = Math.max(1, Math.ceil(remaining / pagination.limit));
+    return Math.min(pagination.page, lastPage);
+  }
+
+  async function goToPage(nextPage) {
+    const target = Math.min(Math.max(1, nextPage), pagination.totalPages);
+    if (target === pagination.page) {
+      return;
+    }
+    await loadFeeds({ nextPage: target });
+  }
+
+  async function changePageSize(nextSize) {
+    setPageSize(nextSize);
+    // Back to page 1: page 7 of 63 does not exist once the size becomes 100.
+    await loadFeeds({ nextPage: 1, limit: nextSize });
+  }
 
   function resetForm() {
     setEditingId("");
@@ -117,6 +208,7 @@ export default function AdminHappyCustomersPage() {
     setForm({
       customerName: item.customerName || "",
       city: item.city || "",
+      address: item.address || "",
       laptopModel: item.laptopModel || "",
       caption: item.caption || "",
       instagramUrl: item.instagramUrl || "",
@@ -169,6 +261,7 @@ export default function AdminHappyCustomersPage() {
       }
       payload.append("customerName", form.customerName);
       payload.append("city", form.city);
+      payload.append("address", form.address);
       payload.append("laptopModel", form.laptopModel);
       payload.append("caption", form.caption);
       payload.append("instagramUrl", form.instagramUrl);
@@ -198,7 +291,8 @@ export default function AdminHappyCustomersPage() {
 
       setSuccessMessage(data?.message || "Customer feed saved successfully.");
       resetForm();
-      await loadFeeds({ query: search, status: statusFilter });
+      // A new row lands at the end of the order, so jump to the last page for it.
+      await loadFeeds({ nextPage: isEditing ? pagination.page : pagination.totalPages });
     } catch {
       setError("Failed to save customer feed.");
     } finally {
@@ -227,7 +321,7 @@ export default function AdminHappyCustomersPage() {
         resetForm();
       }
       setSuccessMessage(data?.message || "Customer feed deleted successfully.");
-      await loadFeeds({ query: search, status: statusFilter });
+      await loadFeeds({ nextPage: pageAfterDeletion() });
     } catch {
       setError("Failed to delete customer feed.");
     }
@@ -242,6 +336,7 @@ export default function AdminHappyCustomersPage() {
         body: JSON.stringify({
           customerName: item.customerName,
           city: item.city,
+          address: item.address,
           laptopModel: item.laptopModel,
           caption: item.caption,
           instagramUrl: item.instagramUrl,
@@ -272,7 +367,10 @@ export default function AdminHappyCustomersPage() {
       const response = await fetch("/api/admin/modules/happy-customers/reorder", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderedIds: nextItems.map((item) => item.id) }),
+        body: JSON.stringify({
+          orderedIds: nextItems.map((item) => item.id),
+          startAt: pageOffset,
+        }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data?.success) {
@@ -282,7 +380,7 @@ export default function AdminHappyCustomersPage() {
       setFeeds(
         nextItems.map((item, index) => ({
           ...item,
-          displayOrder: index + 1,
+          displayOrder: pageOffset + index + 1,
         })),
       );
       setSuccessMessage("Display order updated.");
@@ -294,7 +392,7 @@ export default function AdminHappyCustomersPage() {
   }
 
   async function applyFilters() {
-    await loadFeeds({ query: search, status: statusFilter });
+    await loadFeeds({ query: search, status: statusFilter, nextPage: 1 });
   }
 
   return (
@@ -377,11 +475,25 @@ export default function AdminHappyCustomersPage() {
                 placeholder="Customer Name"
                 className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
               />
-              <input
-                type="text"
+              <select
                 value={form.city}
                 onChange={(event) => setForm((previous) => ({ ...previous, city: event.target.value }))}
-                placeholder="City"
+                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
+              >
+                <option value="">Select City</option>
+                {selectableCities.map((cityName) => (
+                  <option key={cityName} value={cityName}>
+                    {cityName}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={form.address}
+                onChange={(event) =>
+                  setForm((previous) => ({ ...previous, address: event.target.value }))
+                }
+                placeholder="Address / Area (e.g. Dwarka, Sector 62)"
                 className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
               />
               <input
@@ -490,7 +602,7 @@ export default function AdminHappyCustomersPage() {
             onClick={() => {
               setSearch("");
               setStatusFilter("all");
-              loadFeeds({ query: "", status: "all" });
+              loadFeeds({ query: "", status: "all", nextPage: 1 });
             }}
             className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
           >
@@ -519,6 +631,9 @@ export default function AdminHappyCustomersPage() {
                   </th>
                   <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     City
+                  </th>
+                  <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Address
                   </th>
                   <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Laptop
@@ -556,17 +671,27 @@ export default function AdminHappyCustomersPage() {
                     className="bg-white"
                   >
                     <td className="px-3 py-2">
-                      <img
-                        src={item.thumbnailPath || item.imagePath}
-                        alt={item.altText || item.caption || "Customer image"}
-                        className="h-14 w-14 rounded-md object-cover"
-                        loading="lazy"
-                        width={56}
-                        height={56}
-                      />
+                      {/* Opens the full-size image. A real <button>, not a click
+                          handler on the <img>, so it is keyboard reachable. */}
+                      <button
+                        type="button"
+                        onClick={() => setPreviewItem(item)}
+                        className="block rounded-md ring-offset-2 transition hover:opacity-80 focus:outline-none focus:ring-2 focus:ring-slate-400"
+                        title="Click to view full image"
+                      >
+                        <img
+                          src={item.thumbnailPath || item.imagePath}
+                          alt={item.altText || item.caption || "Customer image"}
+                          className="h-14 w-14 cursor-zoom-in rounded-md object-cover"
+                          loading="lazy"
+                          width={56}
+                          height={56}
+                        />
+                      </button>
                     </td>
                     <td className="px-3 py-2 text-slate-900">{item.customerName || "-"}</td>
                     <td className="px-3 py-2 text-slate-700">{item.city || "-"}</td>
+                    <td className="px-3 py-2 text-slate-700">{item.address || "-"}</td>
                     <td className="px-3 py-2 text-slate-700">{item.laptopModel || "-"}</td>
                     <td className="px-3 py-2 text-slate-700">
                       {item.instagramUrl ? (
@@ -620,6 +745,75 @@ export default function AdminHappyCustomersPage() {
             </table>
           </div>
         )}
+
+        {/* Rows-per-page + page numbers. Rendered even while loading so the
+            control does not jump around between fetches. */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+          <div className="flex items-center gap-2 text-sm text-slate-600">
+            <span>Show</span>
+            <select
+              value={pageSize}
+              onChange={(event) => changePageSize(toNumber(event.target.value, 20))}
+              className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900"
+            >
+              {PAGE_SIZE_OPTIONS.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+            <span>per page</span>
+            <span className="ml-1 text-slate-400">|</span>
+            <span>
+              {pagination.total === 0
+                ? "0 records"
+                : `${pageOffset + 1}–${Math.min(pageOffset + sortedFeeds.length, pagination.total)} of ${pagination.total}`}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              onClick={() => goToPage(pagination.page - 1)}
+              disabled={loading || pagination.page <= 1}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Prev
+            </button>
+
+            {pageNumbers.map((entry) =>
+              typeof entry === "number" ? (
+                <button
+                  key={entry}
+                  type="button"
+                  onClick={() => goToPage(entry)}
+                  disabled={loading}
+                  aria-current={entry === pagination.page ? "page" : undefined}
+                  className={`min-w-[36px] rounded-md border px-2.5 py-1.5 text-sm font-semibold transition disabled:cursor-not-allowed ${
+                    entry === pagination.page
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-300 text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {entry}
+                </button>
+              ) : (
+                <span key={entry} className="px-1 text-sm text-slate-400">
+                  &hellip;
+                </span>
+              ),
+            )}
+
+            <button
+              type="button"
+              onClick={() => goToPage(pagination.page + 1)}
+              disabled={loading || pagination.page >= pagination.totalPages}
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </div>
       </section>
 
       {error ? (
@@ -631,6 +825,57 @@ export default function AdminHappyCustomersPage() {
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
           {successMessage}
         </p>
+      ) : null}
+
+      {/* Full-image preview. Backdrop click and Escape both close it; the inner
+          panel stops propagation so clicking the photo itself does not. */}
+      {previewItem ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Customer image preview"
+          tabIndex={-1}
+          onClick={() => setPreviewItem(null)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setPreviewItem(null);
+            }
+          }}
+          ref={(node) => node?.focus()}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 p-4"
+        >
+          <div
+            onClick={(event) => event.stopPropagation()}
+            className="max-h-full w-full max-w-3xl overflow-auto rounded-2xl bg-white p-4 shadow-xl"
+          >
+            <div className="mb-3 flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-slate-900">
+                  {previewItem.customerName || "Customer image"}
+                </p>
+                <p className="truncate text-xs text-slate-500">
+                  {[previewItem.address, previewItem.city].filter(Boolean).join(", ") || "-"}
+                  {previewItem.laptopModel ? ` · ${previewItem.laptopModel}` : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewItem(null)}
+                className="flex-none rounded-md border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+              >
+                Close
+              </button>
+            </div>
+            <img
+              src={previewItem.imagePath || previewItem.thumbnailPath}
+              alt={previewItem.altText || previewItem.caption || "Customer image"}
+              className="mx-auto max-h-[70vh] w-auto rounded-lg object-contain"
+            />
+            {previewItem.caption ? (
+              <p className="mt-3 text-sm text-slate-600">{previewItem.caption}</p>
+            ) : null}
+          </div>
+        </div>
       ) : null}
     </section>
   );

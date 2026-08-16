@@ -15,6 +15,8 @@ import {
   normalizeInteger,
   normalizeStatus,
   normalizeText,
+  resolveCityAndAddress,
+  CUSTOMER_FEED_CITY_OPTIONS,
 } from "@/utils/customerFeeds";
 import { DEFAULT_SHARED_MODULE_SETTINGS } from "@/config/shared-modules-defaults";
 
@@ -55,6 +57,7 @@ function serializeFeedItem(doc) {
     instagramUrl: normalizeText(doc?.instagramUrl, { maxLength: 600 }),
     customerName: normalizeText(doc?.customerName, { maxLength: 120 }),
     city: normalizeCustomerCity(doc?.city, { maxLength: 120 }),
+    address: normalizeText(doc?.address, { maxLength: 200 }),
     laptopModel: normalizeText(doc?.laptopModel, { maxLength: 160 }),
     caption: normalizeText(doc?.caption, { maxLength: 500 }),
     altText: normalizeText(doc?.altText, { maxLength: 280 }),
@@ -149,6 +152,7 @@ function buildSearchQuery(search) {
     $or: [
       { customerName: regex },
       { city: regex },
+      { address: regex },
       { laptopModel: regex },
       { caption: regex },
       { altText: regex },
@@ -183,7 +187,7 @@ export async function GET(request) {
 
     const skip = (page - 1) * limit;
 
-    const [items, total, settingsDoc] = await Promise.all([
+    const [items, total, settingsDoc, storedCities] = await Promise.all([
       CustomerFeed.find(query)
         .sort({ displayOrder: 1, createdAt: -1 })
         .skip(skip)
@@ -191,7 +195,22 @@ export async function GET(request) {
         .lean(),
       CustomerFeed.countDocuments(query),
       Settings.findOne({}).sort({ updatedAt: -1 }).lean(),
+      // Distinct over the WHOLE collection, not the current page — the picker
+      // must offer every city that exists, not just the twenty rows on screen.
+      CustomerFeed.distinct("city"),
     ]);
+
+    // Canonical options first, then anything else the data holds. Normalising
+    // before the Set is what collapses "noida"/"Noida" and "New delhi"/"Newdelhi"
+    // into one entry each instead of listing all 45 raw spellings.
+    const cityOptions = Array.from(
+      new Set([
+        ...CUSTOMER_FEED_CITY_OPTIONS,
+        ...storedCities
+          .map((value) => normalizeCustomerCity(value, { maxLength: 120 }))
+          .filter(Boolean),
+      ]),
+    ).sort((a, b) => a.localeCompare(b));
 
     return NextResponse.json({
       success: true,
@@ -202,6 +221,7 @@ export async function GET(request) {
         total,
         totalPages: Math.max(1, Math.ceil(total / limit)),
       },
+      cityOptions,
       settings: toPublicSettingsPayload(settingsDoc),
     });
   } catch {
@@ -242,7 +262,10 @@ export async function POST(request) {
     }
 
     const customerName = normalizeText(formData.get("customerName"), { maxLength: 120 });
-    const city = normalizeCustomerCity(formData.get("city"), { maxLength: 120 });
+    // A locality typed into the city box is moved to address rather than stored
+    // as a city. Harmless now that the UI is a dropdown, but it keeps imports and
+    // any direct API caller honest.
+    const { city, address } = resolveCityAndAddress(formData.get("city"), formData.get("address"));
     const laptopModel = normalizeText(formData.get("laptopModel"), { maxLength: 160 });
     const caption = normalizeText(formData.get("caption"), { maxLength: 500 });
     const submittedAlt = normalizeText(formData.get("altText"), { maxLength: 280 });
@@ -304,6 +327,7 @@ export async function POST(request) {
       instagramUrl: instagramUrlValue || "",
       customerName,
       city,
+      address,
       laptopModel,
       caption,
       altText,

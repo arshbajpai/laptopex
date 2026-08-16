@@ -15,6 +15,9 @@ const customerFeedSchema = new mongoose.Schema(
     instagramUrl: { type: String, trim: true, default: "" },
     customerName: { type: String, trim: true, default: "" },
     city: { type: String, trim: true, default: "" },
+    // Locality / area within the city ("Dwarka", "Indirapuram", "Sector 62").
+    // Split out of `city`, which had localities typed straight into it.
+    address: { type: String, trim: true, default: "" },
     laptopModel: { type: String, trim: true, default: "" },
     caption: { type: String, trim: true, default: "" },
     altText: { type: String, trim: true, default: "" },
@@ -41,6 +44,7 @@ customerFeedSchema.index({ createdAt: -1 });
 customerFeedSchema.index({
   customerName: "text",
   city: "text",
+  address: "text",
   laptopModel: "text",
   caption: "text",
 });

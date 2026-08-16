@@ -15,6 +15,7 @@ import {
   normalizeInteger,
   normalizeStatus,
   normalizeText,
+  resolveCityAndAddress,
 } from "@/utils/customerFeeds";
 
 function ensurePermission(auth) {
@@ -40,6 +41,7 @@ function serializeFeedItem(doc) {
     instagramUrl: normalizeText(doc?.instagramUrl, { maxLength: 600 }),
     customerName: normalizeText(doc?.customerName, { maxLength: 120 }),
     city: normalizeCustomerCity(doc?.city, { maxLength: 120 }),
+    address: normalizeText(doc?.address, { maxLength: 200 }),
     laptopModel: normalizeText(doc?.laptopModel, { maxLength: 160 }),
     caption: normalizeText(doc?.caption, { maxLength: 500 }),
     altText: normalizeText(doc?.altText, { maxLength: 280 }),
@@ -133,7 +135,7 @@ function parsePayloadFromFormData(formData) {
   return {
     value: {
       customerName: normalizeText(formData.get("customerName"), { maxLength: 120 }),
-      city: normalizeCustomerCity(formData.get("city"), { maxLength: 120 }),
+      ...resolveCityAndAddress(formData.get("city"), formData.get("address")),
       laptopModel: normalizeText(formData.get("laptopModel"), { maxLength: 160 }),
       caption: normalizeText(formData.get("caption"), { maxLength: 500 }),
       altText: normalizeText(formData.get("altText"), { maxLength: 280 }),
@@ -154,7 +156,7 @@ function parsePayloadFromJson(body) {
   return {
     value: {
       customerName: normalizeText(body?.customerName, { maxLength: 120 }),
-      city: normalizeCustomerCity(body?.city, { maxLength: 120 }),
+      ...resolveCityAndAddress(body?.city, body?.address),
       laptopModel: normalizeText(body?.laptopModel, { maxLength: 160 }),
       caption: normalizeText(body?.caption, { maxLength: 500 }),
       altText: normalizeText(body?.altText, { maxLength: 280 }),
@@ -216,6 +218,7 @@ export async function PUT(request, { params }) {
     const update = {
       customerName: nextPayload.customerName,
       city: nextPayload.city,
+      address: nextPayload.address,
       laptopModel: nextPayload.laptopModel,
       caption: nextPayload.caption,
       instagramUrl: nextPayload.instagramUrl,

@@ -4,7 +4,7 @@ import connectToDatabase from "@/lib/mongodb";
 import CustomerFeed from "@/models/CustomerFeed";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { isAdminRole } from "@/config/user-access";
-import { normalizeText } from "@/utils/customerFeeds";
+import { normalizeInteger, normalizeText } from "@/utils/customerFeeds";
 
 function ensurePermission(auth) {
   if (auth.error) {
@@ -42,6 +42,13 @@ export async function PATCH(request) {
       );
     }
 
+    // Absolute position of the first id in the list, i.e. the caller's page
+    // offset. Without it a drag on page 3 renumbered those rows 1..20 and threw
+    // them to the very front of the collection — silent, and invisible until
+    // someone noticed the feed had reshuffled. Defaults to 0 so a caller that
+    // genuinely sends the whole list keeps the old behaviour.
+    const startAt = Math.max(0, normalizeInteger(body?.startAt, 0));
+
     await connectToDatabase();
 
     const operations = sanitizedIds.map((id, index) => ({
@@ -49,7 +56,7 @@ export async function PATCH(request) {
         filter: { _id: id },
         update: {
           $set: {
-            displayOrder: index + 1,
+            displayOrder: startAt + index + 1,
             updatedBy: auth.admin.id || null,
           },
         },
