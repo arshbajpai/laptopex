@@ -1,3 +1,8 @@
+// No per-brand "Shop … Laptops" links. This is a paid landing page and those
+// three were the last outbound links left in the body — each one an exit to a
+// category page that drops the visitor out of the funnel. The cards keep their
+// copy and now simply state what we stock. Same call the Delhi NCR page makes
+// with `brandsShowLinks: false`.
 const BRANDS = [
   {
     key: "dell",
@@ -5,8 +10,6 @@ const BRANDS = [
     logoClassName: "bg-[#0f84cf] text-[18px]",
     title: "Refurbished Dell Laptops",
     text: "Dell Latitude laptops are among the most popular choices for Bangalore professionals, students and businesses. Built for long hours of work and everyday reliability, every refurbished Dell laptop is thoroughly tested for battery health, keyboard performance, display quality and port functionality before it reaches you — backed by our 3-Year On-Site Warranty.",
-    href: "https://www.laptopex.com/dell-second-hand-laptop/",
-    linkLabel: "Shop Dell Laptops",
   },
   {
     key: "hp",
@@ -14,8 +17,6 @@ const BRANDS = [
     logoClassName: "bg-[#079bd6] text-[34px] lowercase",
     title: "Refurbished HP Laptops",
     text: "Need something reliable for daily work? Professionals across Bangalore trust HP EliteBook and ProBook models for their performance, durability and security features. Every HP laptop we sell is refurbished, quality-tested and backed by our 3-Year On-Site Warranty.",
-    href: "https://www.laptopex.com/hp-second-hand-laptop/",
-    linkLabel: "Shop HP Laptops",
   },
   {
     key: "lenovo",
@@ -23,8 +24,6 @@ const BRANDS = [
     logoClassName: "bg-[#ed1c24] text-[13px]",
     title: "Refurbished Lenovo Laptops",
     text: "Upgrading from an old laptop that's finally given up? A Lenovo ThinkPad is one of the smartest steps up. Known for its keyboard and rugged build, the ThinkPad remains a favourite among Bangalore's professionals and students — every unit is refurbished, tested and covered by our 3-Year On-Site Warranty.",
-    href: "https://www.laptopex.com/lenovo-second-hand-laptop/",
-    linkLabel: "Shop Lenovo Laptops",
   },
 ];
 
@@ -62,12 +61,6 @@ export default function BangaloreBrandsSection() {
                 </h3>
               </div>
               <p className="mt-5 text-[15px] leading-[1.72] text-[#4b5563]">{brand.text}</p>
-              <a
-                href={brand.href}
-                className="mt-3.5 inline-block text-[15px] font-extrabold text-[#20a943] hover:underline"
-              >
-                {brand.linkLabel} &rarr;
-              </a>
             </article>
           ))}
         </div>

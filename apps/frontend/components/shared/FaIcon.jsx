@@ -1,5 +1,5 @@
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faWhatsapp } from "@fortawesome/free-brands-svg-icons";
+import { faInstagram, faWhatsapp } from "@fortawesome/free-brands-svg-icons";
 import {
   faArrowRotateLeft,
   faArrowsRotate,
@@ -137,6 +137,7 @@ const ICONS = {
     "fa-user": faUser,
   },
   brands: {
+    "fa-instagram": faInstagram,
     "fa-whatsapp": faWhatsapp,
   },
 };

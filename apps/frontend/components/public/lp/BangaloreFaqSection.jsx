@@ -39,6 +39,20 @@ const FAQS = [
     answer:
       "We do — LaptopEx supplies bulk refurbished laptops for startups, SMEs, educational institutions and corporate offices across Bangalore, along with GST billing and dedicated business support.",
   },
+  // The next two answer the corporate offers the hero pill and the business
+  // benefits strip make on this page. They belong here, next to the bulk-order
+  // question, so a business buyer reads all three in one place — and so the
+  // free-trial promise is qualified in writing rather than only on a pill.
+  {
+    question: "Who can get the 7-day free trial in Bangalore?",
+    answer:
+      "The 7-day free trial is for corporate and business buyers only — it is not offered on individual orders. If you are buying for a team, we place the laptops at your Bangalore office for seven days so your own people can put them through real work before you commit to anything. Individual buyers are covered by the free doorstep demo and the 20-day return instead, which do the same job for a single machine.",
+  },
+  {
+    question: "What else do corporate buyers in Bangalore get?",
+    answer:
+      "Alongside the 7-day trial, corporate accounts get backup laptop support so a failed unit never costs your team a working day, bulk discounts that scale with order volume, and 24×7 remote support. Billing is GST-compliant, delivery can be staggered across your Bangalore locations, and you get a single point of contact for warranty rather than raising a ticket per machine.",
+  },
   {
     question: "Do you have a refurbished laptop store in Bangalore?",
     answer:

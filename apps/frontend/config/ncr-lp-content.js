@@ -712,6 +712,11 @@ const CITY_DATA = {
     // its own landing page. Anything added here must be a city we actually
     // deliver to — the line reads as a promise.
     heroServingCities: ["Noida", "Gurgaon", "Delhi", "Ghaziabad", "Faridabad", "Bangalore"],
+    // This hero is taller than the fold on most laptops — the H1, the badge row,
+    // the offer pill, the coverage line and the CTAs all stack above the slider —
+    // so the trust strip below it was only ever found by scrolling. Pinned, it is
+    // on screen from first paint. Same treatment the Bangalore LP now uses.
+    stickyTrustStrip: true,
     uspHeading: "Four Reasons Buyers Trust LaptopEx",
     uspIntro: "Refurbished laptops at low prices — real promises, clearly explained.",
     // Tighter rewrite of the four card bodies. The city is spelled out rather than
@@ -738,6 +743,7 @@ const CITY_DATA = {
     // "20K+" matches the 20,000+ figure already in TRUST_STRIP and the sourcing
     // stats, so the three do not quote different numbers on one page.
     happyCustomersCtaLabel: "View 20K+ Happy Customer Instagram",
+    happyCustomersCtaIcon: true,
     trendingTitle: "Refurbished Laptops Everyone's Buying",
     howItWorksHeading: "How Pay After Delivery Works",
     // The sourcing section above this CTA is slate-50, so the default near-black
@@ -1399,6 +1405,11 @@ export function resolveNcrCityContent(cityKey) {
     },
     leadFormSource: `ncr-lp-${key}`,
     trustStrip: TRUST_STRIP,
+    // Off unless a page asks for it, so the five city pages keep rendering the
+    // strip exactly where they always have. On => the strip rides the bottom of
+    // the viewport for as long as the hero is on screen (desktop only; see the
+    // template).
+    stickyTrustStrip: data.stickyTrustStrip === true,
     usp: uspCards(city, {
       heading: data.uspHeading,
       intro: data.uspIntro,
@@ -1434,6 +1445,9 @@ export function resolveNcrCityContent(cityKey) {
     happyCustomersPriorityCity: data.happyCustomersPriorityCity || "",
     // Empty => the feed component's own "View More Instagram" default.
     happyCustomersCtaLabel: data.happyCustomersCtaLabel || "",
+    // Instagram glyph before that label. Off by default, so the five city pages
+    // keep the plain button they ship today.
+    happyCustomersCtaIcon: data.happyCustomersCtaIcon === true,
     // Optional corporate highlight strip. Absent => the section renders nothing.
     businessBenefits: data.businessBenefits || null,
     // Optional dark sourcing-story panel. Absent => the section renders nothing.

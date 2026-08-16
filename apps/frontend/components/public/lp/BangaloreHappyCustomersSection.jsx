@@ -4,6 +4,7 @@ import HappyCustomersFeedClient from "@/components/public/home/HappyCustomersFee
 export default async function BangaloreHappyCustomersSection({
   priorityCity = "",
   profileCtaLabel = "",
+  profileCtaIcon = false,
 } = {}) {
   const feedParams = new URLSearchParams({ limit: "8", offset: "0" });
   if (priorityCity) {
@@ -56,6 +57,7 @@ export default async function BangaloreHappyCustomersSection({
           priorityCity={priorityCity}
           // Empty falls through to the client component's own default label.
           profileCtaLabel={profileCtaLabel || undefined}
+          profileCtaIcon={profileCtaIcon}
         />
 
         {schemaItems.length > 0 ? (

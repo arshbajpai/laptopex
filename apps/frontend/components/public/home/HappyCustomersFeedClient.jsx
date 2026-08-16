@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import FaIcon from "@/components/shared/FaIcon";
 
 const PAGE_SIZE = 8;
 
@@ -27,6 +28,11 @@ export default function HappyCustomersFeedClient({
   // Label on the button out to the Instagram profile. Defaulted, so the home
   // page and every city template keep the wording they already ship.
   profileCtaLabel = "View More Instagram",
+  // Opt-in glyph before that label. The button has always pointed at Instagram,
+  // so the icon is never wrong — it is a flag only so switching it on for the two
+  // paid landing pages does not restyle the same button on the home page and the
+  // city templates without anyone asking.
+  profileCtaIcon = false,
 }) {
   const [items, setItems] = useState(initialItems);
   const [hasMore, setHasMore] = useState(initialHasMore);
@@ -118,8 +124,11 @@ export default function HappyCustomersFeedClient({
           href={profileUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center justify-center rounded-md bg-[#333333] px-6 py-2 text-[15px] font-semibold text-white transition hover:bg-[#222222]"
+          className="inline-flex items-center justify-center gap-2 rounded-md bg-[#333333] px-6 py-2 text-[15px] font-semibold text-white transition hover:bg-[#222222]"
         >
+          {profileCtaIcon ? (
+            <FaIcon iconClassName="fa-brands fa-instagram" className="text-base" aria-hidden="true" />
+          ) : null}
           {profileCtaLabel}
         </a>
       </div>
