@@ -6,13 +6,22 @@
  * NCR city is a config edit here (plus adding its route slug to
  * `NCR_LIVE_ROUTE_SLUGS`) — never a new page component.
  *
- * Five indexed city pages, no geo-detection page: location-based ad routing is
- * handled in Google Ads (Location Feed + Ad Customizers), not in code.
+ * Five city pages plus one region-wide page (`delhi-ncr`), no geo-detection page:
+ * location-based ad routing is handled in Google Ads (Location Feed + Ad
+ * Customizers), not in code.
  *
  * Store display (S7) — real stores exist only in Gurgaon and Noida:
  *   - gurgaon / noida  -> own store + LocalBusiness schema keyed to that city.
  *   - delhi / faridabad -> BOTH Gurgaon + Noida shown as "nearest stores".
  *   - ghaziabad        -> Noida shown as the "nearest store".
+ *   - delhi-ncr        -> BOTH stores, but framed as "our two NCR stores" via
+ *                         `storeCopy`, never as "nearest". Gurgaon and Noida sit
+ *                         inside the region this page is about, so the standard
+ *                         office-less line ("we don't have a walk-in store in X
+ *                         yet") would be a false statement. It still emits no
+ *                         LocalBusiness: "Delhi NCR" is not the locality of
+ *                         either store, and a node keyed to it would publish a
+ *                         Gurgaon address under a region name.
  *   Office-less cities NEVER emit a LocalBusiness schema claiming presence there;
  *   the nearest-store info is display-only content (no false local-business claim).
  *
@@ -144,6 +153,15 @@ const STORE_LOCATIONS = {
     phone: BASE_PHONE_DISPLAY,
     phoneHref: BASE_PHONE_TEL,
     hours: NOIDA_HOURS,
+    // The mirror image of Gurgaon's note: here the metro IS the selling point, so
+    // the line leads with it. Renders on every page that shows the Noida store
+    // card — its own LP plus Delhi, Ghaziabad, Faridabad and the NCR page — which
+    // is right, because this is a fact about the store, not about a page.
+    //
+    // CONFLICT TO RESOLVE: config/noida-page-content.js already publishes
+    // "We are 150 metres from Sector 16 metro". Two distances for one office.
+    transportNote:
+      "Sector 16 Metro Station is just 200 metres away — an easy 2-minute walk. No cab or parking hassle needed.",
     mapOverlayTitle: "LaptopEx — Head Office, Sector 3, Noida",
     mapOverlayAddress: "D-29, Office Number 1, Noida Sector 3, Noida, Uttar Pradesh 201301",
     // Query the business by NAME plus address, not the address alone — "D-29
@@ -175,38 +193,64 @@ const STORE_LOCATIONS = {
   },
 };
 
-function uspCards(city) {
+// `overrides` is an options bag rather than positional args: three of these are
+// already in use and a fourth positional boolean is how call sites start getting
+// silently mis-ordered.
+//   heading  — the default names the city, right on a city page, clumsy on a region page
+//   intro    — lead paragraph under the heading
+//   cardText — per-card body copy, keyed by the card's stable `key` (never its
+//              title, which is display copy and can be reworded). Titles, icons,
+//              links and order are NOT overridable: those are the section's shape.
+//   showLinks — false renders the four as plain, non-clickable cards. `href` and
+//              `linkLabel` stay authored below so turning links back on is a
+//              one-line change, not a re-authoring job.
+function uspCards(city, overrides = {}) {
+  const cardText = overrides.cardText || {};
   return {
     eyebrow: "Why It's Safe To Buy From Us",
-    heading: `Four reasons ${city} buyers trust LaptopEx`,
+    showLinks: overrides.showLinks !== false,
+    heading: overrides.heading || `Four reasons ${city} buyers trust LaptopEx`,
     intro:
+      overrides.intro ||
       "A refurbished laptop should come with more than a lower price. Here is exactly what you get, and what each promise means in practice.",
     cards: [
       {
+        key: "warranty",
         icon: "fa-award",
         title: "3-Year On-Site Warranty",
-        text: `On-site means our engineer comes to you — you never have to pack or ship the laptop. The warranty is honoured across ${city} and through our 90+ partner network nationwide.`,
+        text:
+          cardText.warranty ||
+          `On-site means our engineer comes to you — you never have to pack or ship the laptop. The warranty is honoured across ${city} and through our 90+ partner network nationwide.`,
         href: "/3-year-warranty/",
         linkLabel: "How the warranty works",
       },
       {
+        key: "returns",
         icon: "fa-retweet",
         title: "20-Day Return & Replacement",
-        text: "Changed your mind? Return or replace within 20 days, no questions asked. We arrange the pickup and process the refund once the laptop reaches us — nothing to argue about.",
+        text:
+          cardText.returns ||
+          "Changed your mind? Return or replace within 20 days, no questions asked. We arrange the pickup and process the refund once the laptop reaches us — nothing to argue about.",
         href: "/20-day-return-policy/",
         linkLabel: "Read the return policy",
       },
       {
+        key: "payAfterDelivery",
         icon: "fa-hand-holding-dollar",
         title: "Pay After Delivery",
-        text: "Our executive brings the laptop to you. You test performance, battery, screen and ports yourself, then pay only if you're satisfied. Not for you? Hand it straight back — no charge.",
+        text:
+          cardText.payAfterDelivery ||
+          "Our executive brings the laptop to you. You test performance, battery, screen and ports yourself, then pay only if you're satisfied. Not for you? Hand it straight back — no charge.",
         href: "/pay-after-delivery/",
         linkLabel: "See how Pay After Delivery works",
       },
       {
+        key: "serviceNetwork",
         icon: "fa-location-dot",
         title: "All-India Service Network",
-        text: "90+ authorised service partners across the country. If you relocate for work, your warranty and support follow you — support is never far from wherever you land.",
+        text:
+          cardText.serviceNetwork ||
+          "90+ authorised service partners across the country. If you relocate for work, your warranty and support follow you — support is never far from wherever you land.",
         href: "/all-india-service-center/",
         linkLabel: "Find the service network",
       },
@@ -214,9 +258,11 @@ function uspCards(city) {
   };
 }
 
-function howItWorks(city) {
+function howItWorks(city, headingOverride) {
   return {
-    heading: "How It Works",
+    // Overridable so a page can name the process the four steps actually
+    // describe, instead of the generic label.
+    heading: headingOverride || "How It Works",
     subtitle: "Simple. Transparent. Hassle-Free.",
     steps: [
       {
@@ -289,8 +335,11 @@ const CHECKLIST = {
     "Run through this list yourself when your laptop arrives — every laptop we deliver already passes it.",
 };
 
-function brands(city) {
+function brands(city, showLinks) {
   return {
+    // false renders the three as plain cards. `href` and `linkLabel` stay
+    // authored below so turning links back on is a one-line change.
+    showLinks: showLinks !== false,
     eyebrow: "By Brand",
     heading: `Best Refurbished Laptop Brands In ${city}`,
     intro:
@@ -617,6 +666,200 @@ const CITY_DATA = {
     happyCustomersPriorityCity: "Faridabad",
     nearestStores: ["gurgaon", "noida"],
   },
+
+  // A REGION, not a city — the only entry here that is. It fronts the Google Ads
+  // campaigns that target Delhi NCR as one geo instead of one city each, so every
+  // line of copy has to hold true for a buyer in Dwarka and one in Ballabgarh at
+  // the same time. That rules out the per-city delivery-tier block (tiers are
+  // measured from a specific store) and the LocalBusiness node (see the header
+  // note), and it is why this entry carries a `storeCopy` override.
+  //
+  // The route slug leads with `refurbished-` rather than `second-hand-` on
+  // purpose: it serves the refurbished-intent ad groups, and the different prefix
+  // keeps it visibly distinct from the five city pages in reports and in the URL.
+  "delhi-ncr": {
+    cityName: "Delhi NCR",
+    cityNameAlt: ["National Capital Region", "NCR"],
+    routeSlug: "refurbished-laptop-delhi-ncr",
+    // Self-referencing, same as every other page on this route: it is noindex for
+    // paid traffic, and pointing a noindex canonical at an indexable URL is a
+    // contradictory pair of signals whose worst case is the target inheriting the
+    // noindex.
+    canonicalPath: "/lp/refurbished-laptop-delhi-ncr",
+    metaTitle: "Refurbished Laptops in Delhi NCR | 3-Year Warranty – LaptopEx",
+    metaDescription:
+      "Certified refurbished laptops across Delhi, Noida, Gurgaon, Ghaziabad and Faridabad — 3-year on-site warranty, 20-day return, pay after delivery. Free doorstep demo.",
+    // "Second Hand Laptops in Delhi NCR" would contradict the page's own title on
+    // the one page whose slug and meta both lead with "refurbished".
+    breadcrumbLabel: "Refurbished Laptops in Delhi NCR",
+    // "2nd Hand" rather than the sitewide "Second Hand": this page fronts the ad
+    // groups bidding on that spelling, and the H1 is where the match matters. The
+    // long form still appears throughout the body, so both variants are covered.
+    heroTitleLine1: "Buy Refurbished / 2nd Hand Laptops",
+    heroTitleSize: "compact",
+    // Replaces the default warranty restatement. The warranty is not lost — it is
+    // the first badge in the row immediately below this line.
+    heroSubline: "— Where Service Meets Satisfaction",
+    // Shares the gold pill styling with the Google-rating line, but is an OFFER,
+    // not review data. Kept in its own field for exactly that reason: nothing an
+    // admin types here can ever surface as a rating or reach schema.org.
+    heroNotePill: "7 Days Free Trial for corporates in NCR",
+    // Noida leads because the head office is there. This is the one page where
+    // the coverage line earns its space — a city page already answers "do you
+    // cover me?" in its H1.
+    // Bangalore is intentionally last and intentionally outside NCR: the label is
+    // "Serving", not "Serving in NCR", and we do run a Bangalore operation with
+    // its own landing page. Anything added here must be a city we actually
+    // deliver to — the line reads as a promise.
+    heroServingCities: ["Noida", "Gurgaon", "Delhi", "Ghaziabad", "Faridabad", "Bangalore"],
+    uspHeading: "Four Reasons Buyers Trust LaptopEx",
+    uspIntro: "Refurbished laptops at low prices — real promises, clearly explained.",
+    // Tighter rewrite of the four card bodies. The city is spelled out rather than
+    // interpolated because this override belongs to this page alone.
+    uspCardText: {
+      warranty:
+        "Our engineer comes to you — no packing or shipping needed. Honoured across Delhi NCR and our 90+ partner network nationwide.",
+      returns:
+        "Changed your mind? Return or replace within 20 days, no questions asked. We arrange the pickup and process your refund immediately.",
+      payAfterDelivery:
+        "Our executive brings the laptop to you — take your time, check it properly. Pay only if you're satisfied; not for you, hand it straight back.",
+      serviceNetwork:
+        "90+ authorised service partners across the country. If you relocate for work, your warranty and support follow you, wherever you land.",
+    },
+    // Paid landing page: the four cards stop being exits to /3-year-warranty/,
+    // /20-day-return-policy/ and friends. The promises are stated in full on the
+    // card, so nothing is lost by not linking out.
+    uspShowCardLinks: false,
+    brandsShowLinks: false,
+    // "Other cities" is wrong here — this page covers NCR, and five of the six
+    // tiles are inside it. The heading now names what the tiles are actually
+    // promising and reads straight into the city list below it.
+    otherLocationsHeading: "Pay After Delivery & Corporate Services Available In",
+    // "20K+" matches the 20,000+ figure already in TRUST_STRIP and the sourcing
+    // stats, so the three do not quote different numbers on one page.
+    happyCustomersCtaLabel: "View 20K+ Happy Customer Instagram",
+    trendingTitle: "Refurbished Laptops Everyone's Buying",
+    howItWorksHeading: "How Pay After Delivery Works",
+    // The sourcing section above this CTA is slate-50, so the default near-black
+    // band would put a navy card on near-black directly under a tinted section —
+    // two darks with nothing between them. Plain white lets the card read as a
+    // card again.
+    midCtaBackdrop: "plain",
+    // Answers the objection the guarantees create: how can a used laptop carry a
+    // 3-year warranty? Sits after the premium grid, before the lead form.
+    sourcing: {
+      eyebrow: "Our Sourcing Process",
+      heading: "Why we can promise 3-year warranty and 20-day return",
+      subheading:
+        "We don't buy faulty laptops from the open market and repair them. We import quality from the source.",
+      cards: [
+        {
+          icon: "fa-plane-departure",
+          title: "Sourced from US and UK",
+          text: "Genuine corporate laptops, imported directly",
+        },
+        {
+          icon: "fa-clipboard-check",
+          title: "Multi-stage inspection",
+          text: "Every unit tested at multiple checkpoints",
+        },
+        {
+          icon: "fa-award",
+          title: "Premium units only",
+          text: "Only the best pass through to you",
+        },
+      ],
+      statement:
+        "Unlike others, we don't buy laptops from the open market and repair them to sell. We buy directly from corporates in the US and UK — genuine units, not patched-up ones.",
+      statsEyebrow: "What We've Achieved",
+      // VERIFY-WITH-BUSINESS:
+      //   - "20,000+" matches the sitewide TRUST_STRIP, so it is consistent.
+      //   - "500+ Corporate clients" is a new claim with nothing else on the site
+      //     behind it.
+      //   - "4.6" is the verified Noida Google Business Profile figure (448
+      //     reviews), which is what a visitor sees if they open the profile from
+      //     the store cards further down this page. It replaced a "4.9" that
+      //     matched neither profile we hold — Gurgaon is 4.8 (59) — and repeated
+      //     an unsourced claim previously deleted from this file (see the note
+      //     above TRUST_STRIP).
+      //     It is HARDCODED, so it goes stale when the real rating moves. The
+      //     live value is available from gbpRatingLine("noida"), fed by the daily
+      //     cron; switch to it if this number starts drifting.
+      stats: [
+        { value: "20,000+", label: "Happy customers" },
+        { value: "500+", label: "Corporate clients" },
+        { value: "4.6", label: "Google reviews", icon: "fa-star" },
+      ],
+    },
+    // Corporate highlight strip, sits directly under the USP cards. Every line
+    // here is a commitment the business desk has to be able to honour — this is
+    // the same class of claim as the hero's free-trial pill, not marketing
+    // filler. VERIFY-WITH-BUSINESS before this goes to a corporate campaign.
+    businessBenefits: {
+      heading: "Extra Benefits for Business Buyers",
+      items: [
+        { title: "7-Day Free Trial", text: "Try before you commit" },
+        { title: "Backup Laptop Support", text: "No downtime for your team" },
+        { title: "Corporate Bulk Discounts", text: "Extra savings on volume orders" },
+        { title: "24×7 Remote Support", text: "Help whenever your team needs it" },
+      ],
+    },
+    // Same backdrop the /all-india-service-center/ hero uses, gradients and all,
+    // so the two heroes stay visually identical rather than drifting apart. The
+    // two linear-gradients are load-bearing, not decoration: without them the
+    // white H1 and sub-headline sit on bare artwork and lose contrast.
+    // NOTE: hero-3-year-warranty-bg.png is a 1.6 MB PNG. It is the same file the
+    // service-center page already ships, so this adds no new asset — but on a
+    // paid landing page it is the heaviest thing above the fold. Converting it to
+    // WebP would cut it by roughly 80% and both pages would benefit.
+    heroBackgroundImage:
+      "linear-gradient(90deg, rgba(8,15,25,0.74) 0%, rgba(8,15,25,0.5) 48%, rgba(8,15,25,0.58) 100%), linear-gradient(180deg, rgba(6,12,22,0.1) 0%, rgba(6,12,22,0.34) 100%), url(/lp/second-hand-laptop-bangalore/hero-3-year-warranty-bg.png)",
+    // Empty on purpose: the area-chip box is dropped and the "Also Serving in
+    // Other Cities" card section takes that slot instead (see `sectionOrder`).
+    // On a region page the chips were largely restating the city cards anyway.
+    // Re-populating this array is all it takes to bring the chip box back.
+    localAreas: [],
+    // Default order runs `usp -> otherLocations -> …` and ends the delivery block
+    // with the area chips. Here the city cards are moved out of the top third and
+    // placed directly after `delivery`, where the chips used to sit. Every other
+    // key keeps its default position; the sections this page does not define
+    // (workshop, priceBands, configGuide, safety) render nothing either way.
+    sectionOrder: [
+      "trustStrip",
+      "usp",
+      "businessBenefits",
+      "trendingGrid",
+      "howItWorks",
+      "premiumGrid",
+      "sourcing",
+      "midCta",
+      "delivery",
+      "happyCustomers",
+      "otherLocations",
+      "checklist",
+      "localContext",
+      "brands",
+      "faq",
+      "closingCta",
+    ],
+    // The customer feed ranks on an EXACT city match, so a region name would rank
+    // nothing at all and the section would fall back to default order. Delhi is
+    // the single largest source of NCR customers, so it is the useful proxy.
+    happyCustomersPriorityCity: "Delhi",
+    nearestStores: ["gurgaon", "noida"],
+    storeCopy: {
+      eyebrow: "Visit Or Get It Delivered",
+      // Heading, intro and the coverage strip are all deliberately empty: the
+      // section opens straight into the two store cards. `nearestLabel` carries
+      // the heading role, and the eyebrow above it names the section.
+      // The two store cards already state where both stores are, so the intro was
+      // saying it twice; delivery timing is answered in the FAQ instead.
+      heading: "",
+      intro: "",
+      coverageLine: "",
+      nearestLabel: "Our two LaptopEx stores in NCR",
+    },
+  },
 };
 
 // Unique, per-city local-context prose (S10) and FAQ arrays (S12) — the SEO core.
@@ -698,6 +941,22 @@ const CITY_LOCAL_CONTEXT = {
       { icon: "fa-graduation-cap", color: "#22b34e", title: "NIT & Neharpar" },
       { icon: "fa-file-invoice", color: "#8e44ad", title: "Bulk Office Orders" },
       { icon: "fa-location-dot", color: "#e67e22", title: "Gurgaon & Noida Nearby" },
+    ],
+  },
+  "delhi-ncr": {
+    eyebrow: "Local Context",
+    heading: "Why Delhi NCR Chooses LaptopEx",
+    paragraphs: [
+      "NCR works as one city and buys like five. Someone living in Indirapuram works in Sector 62, a Gurgaon agency hires from Dwarka, and a Faridabad factory office runs on machines set up by a technician based in Noida. A laptop purchase that only holds good inside one municipal boundary is not much use here — which is why our delivery, our warranty and our service are organised across the whole region rather than city by city.",
+      "That matters most for the part buyers usually discover later: the warranty. A 3-year on-site warranty is only worth something if the engineer still turns up after you move from a Laxmi Nagar flat to Noida Extension, or when your company shifts its office from Okhla to Sohna Road. Ours does — same terms, same number, no re-registration, and the 90+ partner network takes over if you leave NCR entirely.",
+      "Buying used in NCR has traditionally meant Nehru Place, Gaffar Market or a neighbourhood shop counter, where “refurbished” and “second hand” get used interchangeably and neither comes with anything in writing. Every LaptopEx unit is graded before it is listed and sold on printed terms instead: a 3-year on-site warranty, a 20-day no-questions return, and payment only after you have checked the machine yourself.",
+      "The buyers are a wide mix — Cyber City and Sector 62 offices ordering in bulk with GST billing, students across the university and institute belt working to a fixed budget, and a large, growing group setting up a first home office in Raj Nagar Extension, Greater Noida or Neharpar. All of them get the same protection, and none of them have to travel across NCR to get it.",
+    ],
+    stats: [
+      { icon: "fa-city", color: "#2b88c8", title: "All Five NCR Cities" },
+      { icon: "fa-truck-fast", color: "#22b34e", title: "Doorstep Across NCR" },
+      { icon: "fa-file-invoice", color: "#8e44ad", title: "GST Bulk Procurement" },
+      { icon: "fa-house-laptop", color: "#e67e22", title: "Students & Home Offices" },
     ],
   },
 };
@@ -963,6 +1222,68 @@ const CITY_FAQS = {
         "An i5/8GB/SSD business laptop (Dell Latitude or HP EliteBook range) handles accounts, billing, and office software reliably without new-unit pricing. Tell us your team size and budget on WhatsApp for a bulk recommendation.",
     },
   ],
+  "delhi-ncr": [
+    {
+      question: "What's the difference between refurbished and second hand laptops?",
+      answer:
+        "Refurbished means the laptop has been through a formal process before resale — battery health, screen, keyboard, ports and performance all tested, and any faulty parts replaced. A “second hand” laptop sold without that process carries whatever faults it arrived with. Across NCR the two words get used interchangeably, especially in the older hardware markets, so the thing worth checking is not the label but whether a written warranty comes with it. Every LaptopEx unit is A++ graded before it is listed.",
+    },
+    {
+      question: "Which parts of Delhi NCR do you deliver to?",
+      answer:
+        "Delhi, Noida, Greater Noida, Gurgaon, Ghaziabad and Faridabad are all covered. From our Sector 47 store in Gurgaon, orders placed before 2:00 PM reach most addresses within 15 km in about six hours, and the sectors close to our Sector 3 office in Noida run to a similar window. Most of the rest of NCR is same-day. Greater Noida and the townships past Manesar are next working day, and Sundays are pre-scheduled deliveries only. Message us your area on WhatsApp and we will confirm the exact timing before you order.",
+    },
+    {
+      question: "Do you have a store in Delhi NCR?",
+      answer:
+        "Yes — two, and both are inside NCR. Our Experience Center is at 1X29, First Floor, ILD Trade Centre, Sector 47, Gurugram, and our head office and store is at D-29, Office Number 1, Noida Sector 3. Both are open Monday to Saturday, 11:00 AM to 7:30 PM, closed Sunday, and no appointment is needed. If neither is a convenient trip, we will bring the laptop to you instead.",
+    },
+    {
+      question: "Can I check the laptop before paying?",
+      answer:
+        "Yes, and it is the whole point of how we sell. Whether you walk into the Gurgaon or Noida store or book a doorstep demo, you test the laptop — boot it, run something on it, check the screen, keyboard, ports and battery — before any money changes hands.",
+    },
+    {
+      question: "How does Pay After Delivery work?",
+      answer:
+        "Book online or on WhatsApp, our executive brings the laptop to your address anywhere in NCR, and you inspect it right there. Happy with it? Pay on the spot. Not happy? Hand it straight back to the executive — no advance was taken, so there is nothing to refund and nothing to argue about.",
+    },
+    {
+      question: "Does the 3-year on-site warranty work everywhere in NCR?",
+      answer:
+        "Yes. On-site means our engineer comes to your address, so you never pack or ship the laptop, and it covers hardware faults for three years anywhere in NCR — our Gurgaon and Noida teams serve the region directly. If you move to another city, the warranty moves with you through our 90+ partner service network; there is nothing to re-register.",
+    },
+    {
+      question: "What's the 20-day return process?",
+      answer:
+        "Tell us within 20 days of delivery, for any reason at all. We arrange a free pickup from your NCR address, and once the laptop reaches us and passes a quick check we process a full refund or a replacement. No questions, no restocking fee.",
+    },
+    {
+      question: "Who can get the 7-day free trial?",
+      answer:
+        "The 7-day free trial is for corporate and business buyers only — it is not offered on individual orders. If you are buying for a team, we place the laptops with you for seven days so your own people can put them through real work before you commit to anything. Individual buyers are covered by the free doorstep demo and the 20-day return instead, which do the same job for a single machine.",
+    },
+    {
+      question: "What else do corporate buyers get?",
+      answer:
+        "Alongside the 7-day trial, corporate accounts get backup laptop support so a failed unit never costs your team a working day, bulk discounts that scale with order volume, and 24×7 remote support. Billing is GST-compliant, delivery can be staggered across locations, and you get a single point of contact for warranty rather than raising a ticket per machine.",
+    },
+    {
+      question: "Can I order in bulk for my office in NCR?",
+      answer:
+        "Yes. We regularly supply corporate floors, vendor teams and startups across Cyber City, Udyog Vihar and Sectors 62/63, as well as SME and manufacturing offices in Faridabad, with GST billing, staggered delivery and a single warranty point of contact. Choose the Bulk / Corporate option on the form and our business desk will call you.",
+    },
+    {
+      question: "Which laptop is best for students in Delhi NCR?",
+      answer:
+        "For most coursework across the NCR university and institute belt, an i5 with 8GB RAM and SSD storage in a business range like the Dell Latitude or HP EliteBook is enough — it handles coding, design software and everyday study without paying for specs that go unused. Tell our team your course and budget and we will match the configuration.",
+    },
+    {
+      question: "Does the price change depending on which NCR city I'm in?",
+      answer:
+        "No. The quoted price is the same whether the laptop goes to Dwarka, Sector 63 or Ballabgarh, and the doorstep demo and delivery are free across NCR. What varies by area is the delivery window, not the cost.",
+    },
+  ],
 };
 
 function buildStore(key, city, data) {
@@ -998,6 +1319,12 @@ function buildStore(key, city, data) {
     intro: `We don't have a walk-in store in ${city} yet — and we won't pretend otherwise. Our executive brings the laptop to your home or office: check performance, battery, screen and ports, and pay only if you're satisfied.`,
     stores,
     nearestLabel: stores.length > 1 ? "Your nearest LaptopEx stores" : "Your nearest LaptopEx store",
+    // Strings only, applied last so a page can correct the wording without
+    // touching the store list or the LocalBusiness gate above it. It exists for
+    // the `delhi-ncr` region page, where the default line ("we don't have a
+    // walk-in store in Delhi NCR yet") is simply untrue — both stores are in NCR.
+    // Never use this to imply a store in a city that has none.
+    ...(data.storeCopy || {}),
   };
 }
 
@@ -1015,9 +1342,12 @@ export function resolveNcrCityContent(cityKey) {
 
   const city = data.cityName;
   const hasOffice = Boolean(data.ownStore);
-  const warrantyLine = hasOffice
-    ? "— 3-Year On-Site Warranty"
-    : "— 3-Year On-Site Warranty, Delivered to Your Door";
+  // The sub-headline under the H1. Defaults to restating the warranty; a page can
+  // override it with a positioning line instead, which costs nothing because the
+  // badge row directly below already carries "3-Year On-Site Warranty".
+  const warrantyLine =
+    data.heroSubline ||
+    (hasOffice ? "— 3-Year On-Site Warranty" : "— 3-Year On-Site Warranty, Delivered to Your Door");
 
   const ownStore = hasOffice ? STORE_LOCATIONS[data.ownStore] : null;
 
@@ -1032,6 +1362,10 @@ export function resolveNcrCityContent(cityKey) {
     // Cross-links to the other NCR /lp/ pages. Off for indexable pages, which
     // should not spend crawl budget pointing at noindex paid-traffic routes.
     showOtherLocations: true,
+    // Empty => the banner's own default heading.
+    otherLocationsHeading: data.otherLocationsHeading || "",
+    // Per-page section sequence. Empty => DEFAULT_SECTION_ORDER in the template.
+    sectionOrder: data.sectionOrder || [],
     metaTitle: data.metaTitle,
     metaDescription: data.metaDescription,
     phone: {
@@ -1040,10 +1374,22 @@ export function resolveNcrCityContent(cityKey) {
       whatsapp: BASE_WHATSAPP,
     },
     hero: {
-      titleLine1: "Buy Refurbished & Second Hand Laptops",
+      // Overridable so one page can target a different keyword variant in its H1
+      // without changing the other five.
+      titleLine1: data.heroTitleLine1 || "Buy Refurbished & Second Hand Laptops",
+      // Key into HERO_TITLE_SIZES in the template — "default" or "compact".
+      titleSize: data.heroTitleSize || "default",
       cityLabel: `in ${city}`,
       warrantyLine,
       ratingText: data.heroRatingText || "",
+      // Free-text pill beside the rating. Never feeds schema.org.
+      notePill: data.heroNotePill || "",
+      // Full CSS background-image value, gradients included. Empty => the
+      // template's default brand-glow backdrop.
+      backgroundImage: data.heroBackgroundImage || "",
+      // Cities named in the hero coverage line. Empty => no line rendered. Only
+      // list places we actually deliver to — this reads as a promise.
+      servingCities: data.heroServingCities || [],
       badges: HERO_BADGES,
       // "" => the hero rating badge is not rendered at all.
       slides: HERO_SLIDES,
@@ -1053,10 +1399,17 @@ export function resolveNcrCityContent(cityKey) {
     },
     leadFormSource: `ncr-lp-${key}`,
     trustStrip: TRUST_STRIP,
-    usp: uspCards(city),
+    usp: uspCards(city, {
+      heading: data.uspHeading,
+      intro: data.uspIntro,
+      cardText: data.uspCardText,
+      showLinks: data.uspShowCardLinks,
+    }),
     trending: {
       slug: "high-performance",
-      title: `Top Trending Second Hand Laptops In ${city}`,
+      // Overridable: the default names the city, which reads naturally on a city
+      // page and redundantly on a region page that has already said it twice.
+      title: data.trendingTitle || `Top Trending Second Hand Laptops In ${city}`,
       description: "",
       limit: 8,
     },
@@ -1067,8 +1420,10 @@ export function resolveNcrCityContent(cityKey) {
         "LaptopEx frequently offers strong deals on Dell, HP and Lenovo corporate laptops — real savings over new, without giving up performance or reliability. Stock changes often, so popular configurations don't stay listed for long.",
       limit: 8,
     },
-    howItWorks: howItWorks(city),
+    howItWorks: howItWorks(city, data.howItWorksHeading),
     midCta: {
+      // Key into MID_CTA_BACKDROPS in the template — "dark" or "plain".
+      backdrop: data.midCtaBackdrop || "dark",
       heading: "Not sure which laptop you need?",
       text: `Tell us your budget and how you'll use it — our team will recommend the right refurbished laptop and bring it to your doorstep anywhere in ${city}.`,
     },
@@ -1077,16 +1432,27 @@ export function resolveNcrCityContent(cityKey) {
     localAreas: data.localAreas,
     areasHeading: hasOffice ? `Delivery areas across ${city}` : `Areas we deliver to in ${city}`,
     happyCustomersPriorityCity: data.happyCustomersPriorityCity || "",
+    // Empty => the feed component's own "View More Instagram" default.
+    happyCustomersCtaLabel: data.happyCustomersCtaLabel || "",
+    // Optional corporate highlight strip. Absent => the section renders nothing.
+    businessBenefits: data.businessBenefits || null,
+    // Optional dark sourcing-story panel. Absent => the section renders nothing.
+    sourcing: data.sourcing || null,
     checklist: CHECKLIST,
     localContext: CITY_LOCAL_CONTEXT[key] || defaultLocalContext(city),
-    brands: brands(city),
+    brands: brands(city, data.brandsShowLinks),
     faqEyebrow: "Got Questions?",
     faqHeading: `Frequently Asked Questions — Refurbished Laptops in ${city}`,
     faqs: CITY_FAQS[key] || [],
     schema: {
       breadcrumb: [
         { name: "Home", item: "/" },
-        { name: `Second Hand Laptops in ${city}`, item: `/lp/${data.routeSlug}/` },
+        {
+          // Overridable so a page whose slug and title lead with "refurbished"
+          // does not contradict itself in its own breadcrumb.
+          name: data.breadcrumbLabel || `Second Hand Laptops in ${city}`,
+          item: `/lp/${data.routeSlug}/`,
+        },
       ],
       // LocalBusiness ONLY for cities with a real store, keyed to that real store's
       // actual city. Office-less pages display nearest-store info but make no schema
@@ -1115,13 +1481,16 @@ export function resolveNcrCityContent(cityKey) {
   };
 }
 
-// Route slugs with a live, indexed /lp/[ncrSlug]/ page. All five NCR cities.
+// Route slugs with a live /lp/[ncrSlug]/ page: the five NCR cities plus the
+// region-wide page. A slug missing from this list 404s (dynamicParams = false),
+// so adding a city/region here is what actually publishes it.
 export const NCR_LIVE_ROUTE_SLUGS = [
   "second-hand-laptop-gurgaon",
   "second-hand-laptop-noida",
   "second-hand-laptop-delhi",
   "second-hand-laptop-ghaziabad",
   "second-hand-laptop-faridabad",
+  "refurbished-laptop-delhi-ncr",
 ];
 
 // Map a /lp/[ncrSlug] route param back to a city key.

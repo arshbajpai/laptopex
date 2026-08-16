@@ -1,7 +1,10 @@
 import { fetchFromApi } from "@/utils/serverApi";
 import HappyCustomersFeedClient from "@/components/public/home/HappyCustomersFeedClient";
 
-export default async function BangaloreHappyCustomersSection({ priorityCity = "" } = {}) {
+export default async function BangaloreHappyCustomersSection({
+  priorityCity = "",
+  profileCtaLabel = "",
+} = {}) {
   const feedParams = new URLSearchParams({ limit: "8", offset: "0" });
   if (priorityCity) {
     feedParams.set("priorityCity", priorityCity);
@@ -51,6 +54,8 @@ export default async function BangaloreHappyCustomersSection({ priorityCity = ""
           initialHasMore={hasMore}
           profileUrl={profileUrl}
           priorityCity={priorityCity}
+          // Empty falls through to the client component's own default label.
+          profileCtaLabel={profileCtaLabel || undefined}
         />
 
         {schemaItems.length > 0 ? (

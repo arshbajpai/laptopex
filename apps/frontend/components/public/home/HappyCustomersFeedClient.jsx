@@ -24,6 +24,9 @@ export default function HappyCustomersFeedClient({
   initialHasMore = false,
   profileUrl = "https://www.instagram.com/laptopexprime/",
   priorityCity = "",
+  // Label on the button out to the Instagram profile. Defaulted, so the home
+  // page and every city template keep the wording they already ship.
+  profileCtaLabel = "View More Instagram",
 }) {
   const [items, setItems] = useState(initialItems);
   const [hasMore, setHasMore] = useState(initialHasMore);
@@ -117,7 +120,7 @@ export default function HappyCustomersFeedClient({
           rel="noopener noreferrer"
           className="inline-flex items-center justify-center rounded-md bg-[#333333] px-6 py-2 text-[15px] font-semibold text-white transition hover:bg-[#222222]"
         >
-          View More Instagram
+          {profileCtaLabel}
         </a>
       </div>
     </>

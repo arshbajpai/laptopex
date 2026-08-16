@@ -69,20 +69,53 @@ function SectionCta({ label, href }) {
 }
 
 /* ------------------------------- S1 · HERO ------------------------------- */
+// H1 scale, chosen per page via `hero.titleSize`. A STATIC map, never an
+// interpolated class name — Tailwind scans source text, so a built-up
+// `text-[${n}px]` is purged at build and the heading silently falls back to the
+// browser default. Same rule as CHECKLIST_GRID_COLS further down.
+const HERO_TITLE_SIZES = {
+  default: "text-[28px] leading-[1.14] md:text-[42px] lg:text-[52px] lg:leading-[1.06]",
+  compact: "text-[24px] leading-[1.2] md:text-[34px] lg:text-[40px] lg:leading-[1.12]",
+};
+
+// Default hero backdrop: two brand glows over the flat #0a0f19 panel. A page can
+// replace it with a photographic backdrop via `hero.backgroundImage`, which must
+// bake its own darkening gradients into the same value — the hero copy is white
+// and turns unreadable over a bare photo.
+const HERO_DEFAULT_BACKGROUND =
+  "radial-gradient(1200px 500px at 80% -10%, rgba(255,138,0,0.10), transparent 60%), radial-gradient(900px 500px at 0% 110%, rgba(37,211,102,0.08), transparent 60%)";
+
 function Hero({ content }) {
   const hero = content.hero;
   return (
     <section
+      // LpStickyCtaBar watches this id and stays hidden while any part of the
+      // hero is on screen, so the bottom bar never sits over the hero's own
+      // WhatsApp / Call buttons on mobile. Renaming it silently makes the bar
+      // visible from page load again.
+      id="lp-hero"
       className="relative overflow-hidden bg-[#0a0f19] px-4 pb-10 pt-[84px] md:pb-16 md:pt-[112px]"
-      style={{
-        backgroundImage:
-          "radial-gradient(1200px 500px at 80% -10%, rgba(255,138,0,0.10), transparent 60%), radial-gradient(900px 500px at 0% 110%, rgba(37,211,102,0.08), transparent 60%)",
-      }}
+      style={
+        hero.backgroundImage
+          ? {
+              backgroundImage: hero.backgroundImage,
+              backgroundSize: "cover",
+              // Bottom-anchored: the subject sits along the lower edge of the
+              // artwork, and `center` would crop it away on a short hero.
+              backgroundPosition: "center bottom",
+              backgroundRepeat: "no-repeat",
+            }
+          : { backgroundImage: HERO_DEFAULT_BACKGROUND }
+      }
     >
       <div className="mx-auto grid w-full max-w-[1200px] items-center gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-x-10">
         {/* Copy + CTAs */}
         <div className="order-2 lg:order-1">
-          <h1 className="text-[28px] font-extrabold leading-[1.14] text-white [text-shadow:0_3px_18px_rgba(0,0,0,0.6)] md:text-[42px] lg:text-[52px] lg:leading-[1.06]">
+          <h1
+            className={`font-extrabold text-white [text-shadow:0_3px_18px_rgba(0,0,0,0.6)] ${
+              HERO_TITLE_SIZES[hero.titleSize] || HERO_TITLE_SIZES.default
+            }`}
+          >
             {hero.titleLine1} <span className="text-[#f2c84a]">{hero.cityLabel}</span>
           </h1>
           <p className="mt-2.5 text-[17px] font-bold text-white/90 md:text-[22px]">
@@ -105,11 +138,63 @@ function Hero({ content }) {
             ))}
           </ul>
 
-          {/* Rendered only for a city with a verifiable Google Business Profile
-              rating behind it. No star glyph — the number carries itself. */}
-          {hero.ratingText ? (
-            <p className="mt-5 inline-flex items-center gap-2 rounded-full border border-[#f2c84a]/30 bg-[#f2c84a]/[0.12] px-3.5 py-1.5 text-xs font-bold text-[#f2c84a]">
-              {hero.ratingText}
+          {/* Gold pills under the badge row.
+              `ratingText` is rendered ONLY for a city with a verifiable Google
+              Business Profile behind it — no star glyph, the number carries
+              itself. `notePill` is a free-text offer line that borrows the
+              styling but never the meaning: keeping them as separate fields is
+              what stops an offer from being authored into the rating slot and
+              read as review data. */}
+          {hero.ratingText || hero.notePill ? (
+            <div className="mt-5 flex flex-wrap gap-2.5">
+              {[hero.ratingText, hero.notePill].filter(Boolean).map((pill) => (
+                <p
+                  key={pill}
+                  className="inline-flex items-center gap-2 rounded-full border border-[#f2c84a]/30 bg-[#f2c84a]/[0.12] px-3.5 py-1.5 text-xs font-bold text-[#f2c84a]"
+                >
+                  {pill}
+                </p>
+              ))}
+            </div>
+          ) : null}
+
+          {/* Coverage line, immediately above the CTAs so the geo qualifier is the
+              last thing read before the tap. Deliberately quieter than the badge
+              row above it: it answers "do you cover me?", it is not a third
+              competing promise. Separators are decorative, hence aria-hidden —
+              a screen reader gets a clean comma-free city list either way. */}
+          {hero.servingCities?.length ? (
+            // mt-7 (28px), not the mt-5 used by the block above: the badges and
+            // the offer pill are one group of claims, this is a separate answer,
+            // and at equal spacing the two read as one attached run.
+            <p className="mt-7 flex items-start gap-x-2 text-[13px] font-semibold text-white/75 md:text-sm">
+              {/* Label is its own non-shrinking column and the city list is a
+                  second one, rather than everything sharing one wrap flow. That
+                  is what gives the list a hanging indent: on a phone the cities
+                  that spill to a second row line up under the first city instead
+                  of sliding back under the pin icon.
+                  The dash sits inside this span, behind a non-breaking space, so
+                  a wrap can never strand it at the start of a line. */}
+              <span className="flex flex-none items-center gap-2 whitespace-nowrap">
+                <FaIcon
+                  iconClassName="fa-solid fa-location-dot"
+                  className="text-[#ff8a00]"
+                  aria-hidden="true"
+                />
+                Serving&nbsp;&mdash;
+              </span>
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {hero.servingCities.map((servedCity, index) => (
+                  <Fragment key={servedCity}>
+                    {index > 0 ? (
+                      <span className="text-white/25" aria-hidden="true">
+                        |
+                      </span>
+                    ) : null}
+                    <span>{servedCity}</span>
+                  </Fragment>
+                ))}
+              </span>
             </p>
           ) : null}
 
@@ -174,29 +259,117 @@ function UspCards({ content }) {
         </div>
 
         <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {usp.cards.map((card) => (
-            <a
-              key={card.title}
-              href={card.href}
-              className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#ff8a00]/50 hover:shadow-md"
-            >
-              {/* Centred icon over left-aligned copy — same treatment the
-                  buyer's-checklist cards already use. */}
-              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#ff8a00]/10 text-[#ff8a00]">
-                <FaIcon iconClassName={`fa-solid ${card.icon}`} className="text-xl" aria-hidden="true" />
-              </span>
-              <h3 className="mt-4 text-base font-extrabold text-slate-900">{card.title}</h3>
-              <p className="mt-2 flex-1 text-[13.5px] leading-[1.6] text-slate-600">{card.text}</p>
-              <span className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-extrabold text-[#20a943]">
-                {card.linkLabel}
-                <FaIcon
-                  iconClassName="fa-solid fa-arrow-right"
-                  className="text-[11px] transition group-hover:translate-x-0.5"
-                  aria-hidden="true"
-                />
-              </span>
-            </a>
-          ))}
+          {usp.cards.map((card) => {
+            // A page can turn the whole set into plain cards (`usp.showLinks`
+            // false). On a paid landing page every outbound link is an exit, and
+            // these four all lead away from the form. When links are off the card
+            // must stop being an <a> entirely — an anchor with no destination, or
+            // a clickable-looking card that does nothing, is worse than a static
+            // one — so the hover lift goes with it.
+            const body = (
+              <>
+                {/* Centred icon over left-aligned copy — same treatment the
+                    buyer's-checklist cards already use. */}
+                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#ff8a00]/10 text-[#ff8a00]">
+                  <FaIcon iconClassName={`fa-solid ${card.icon}`} className="text-xl" aria-hidden="true" />
+                </span>
+                <h3 className="mt-4 text-base font-extrabold text-slate-900">{card.title}</h3>
+                <p className="mt-2 flex-1 text-[13.5px] leading-[1.6] text-slate-600">{card.text}</p>
+              </>
+            );
+
+            if (usp.showLinks === false) {
+              return (
+                <article
+                  key={card.title}
+                  className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+                >
+                  {body}
+                </article>
+              );
+            }
+
+            return (
+              <a
+                key={card.title}
+                href={card.href}
+                className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#ff8a00]/50 hover:shadow-md"
+              >
+                {body}
+                <span className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-extrabold text-[#20a943]">
+                  {card.linkLabel}
+                  <FaIcon
+                    iconClassName="fa-solid fa-arrow-right"
+                    className="text-[11px] transition group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </span>
+              </a>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* --------------------- S3b · BUSINESS BENEFITS STRIP --------------------- */
+// Optional (`content.businessBenefits`). A corporate highlight strip: a cream
+// outer panel holding one white card per benefit, each a bold orange label over
+// small muted subtext. No icons, no links.
+//
+// The cards are bg-white/75 rather than solid white on purpose — the cream reads
+// through just enough to warm them, so the strip stays one object instead of
+// four white boxes sitting on an unrelated background.
+//
+// #e07000 for the labels, not the brand #ff8a00. Vivid orange is a low-contrast
+// text colour on anything near-white: #ff8a00 lands at 2.4:1 and even the deeper
+// oranges in this family sit under the 3:1 floor that large bold text has to
+// clear. #e07000 reads as the same colour at a glance and measures 3.2:1. These
+// labels ARE each card's content, so they have to survive a phone in daylight.
+function BusinessBenefits({ content }) {
+  const benefits = content.businessBenefits;
+  if (!benefits?.items?.length) {
+    return null;
+  }
+  return (
+    <section className="bg-white px-4 py-12 md:py-16">
+      {/* 1240px, not the 1200px most sections use — the same width HowItWorks and
+          the delivery block already run at. Those extra 40px are what let the
+          longest label hold one line in the four-across layout. */}
+      <div className="mx-auto max-w-[1240px]">
+        <div className="mb-7 text-center">
+          <h2 className="text-2xl font-bold text-slate-900 md:text-[30px]">{benefits.heading}</h2>
+          <HeadingUnderline />
+        </div>
+        {/* Outer padding is deliberately small: the cards carry the breathing
+            room, so the cream reads as a frame rather than a second margin. */}
+        <div className="rounded-[20px] border border-[#f7e3b8] bg-[#fff8e7] p-3 md:p-3.5">
+          {/* 1 column on a phone, 2x2 on a tablet, 4 across on desktop. */}
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {benefits.items.map((item) => (
+              // justify-center keeps every card's block optically centred even
+              // when one label does wrap — at the 2-up tablet size, or if a
+              // future label is longer than these four.
+              <div
+                key={item.title}
+                className="flex flex-col justify-center rounded-2xl bg-white/75 px-4 py-7 text-center md:py-8"
+              >
+                {/* Steps DOWN at lg, not up. Four across gives each label about
+                    264px of text width; "Corporate Bulk Discounts" needs roughly
+                    316px at 24px, so the big size is exactly what forced the
+                    two-line wrap. 18px clears it with room to spare and still
+                    reads as the card's headline. The phone and tablet layouts are
+                    one- and two-up, have the width, and keep the larger size. */}
+                <p className="text-[22px] font-extrabold leading-tight text-[#e07000] lg:text-[18px]">
+                  {item.title}
+                </p>
+                <p className="mt-2.5 text-[13.5px] font-semibold leading-[1.5] text-slate-600">
+                  {item.text}
+                </p>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </section>
@@ -537,11 +710,118 @@ function HowItWorks({ content }) {
   );
 }
 
+/* -------------------------- S5b · SOURCING STORY ------------------------- */
+// Optional (`content.sourcing`). The answer to "how can a used laptop carry a
+// 3-year warranty?" — the one objection the guarantees themselves provoke, which
+// is why it sits directly after the premium grid and before the lead form.
+//
+// Light, not the dark panel HowItWorks uses. The section that follows it — the
+// mid-page lead form — is itself dark navy, so a dark block here would run
+// straight into it and the two would read as one long slab. The neighbours are
+// white (premium grid) and navy (mid CTA), which leaves slate-50 as the tone that
+// separates this section from both.
+//
+// Tokens are the page's existing light-section set: slate-50 panel, white cards
+// on slate-200 borders, the green eyebrow and the orange icon well the USP cards
+// already use. Nothing new is introduced.
+function SourcingStory({ content }) {
+  const sourcing = content.sourcing;
+  if (!sourcing?.cards?.length) {
+    return null;
+  }
+  return (
+    <section className="bg-slate-50 px-4 py-12 md:py-16">
+      <div className="mx-auto max-w-[1240px]">
+        <div className="mx-auto mb-9 max-w-[760px] text-center">
+          <p className="mb-3 text-xs font-extrabold uppercase tracking-[2.2px] text-[#22b34e]">
+            {sourcing.eyebrow}
+          </p>
+          <h2 className="text-2xl font-bold leading-tight text-slate-900 md:text-[30px]">
+            {sourcing.heading}
+          </h2>
+          <HeadingUnderline />
+          <p className="mx-auto mt-4 max-w-[460px] text-[15px] leading-[1.7] text-slate-600">
+            {sourcing.subheading}
+          </p>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-3">
+          {sourcing.cards.map((card) => (
+            <article
+              key={card.title}
+              className="rounded-2xl border border-slate-200 bg-white p-6 pb-7 text-center shadow-sm"
+            >
+              <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-[#ff8a00]/10 text-[#ff8a00]">
+                <FaIcon
+                  iconClassName={`fa-solid ${card.icon}`}
+                  className="text-xl"
+                  aria-hidden="true"
+                />
+              </span>
+              <h3 className="mb-2 text-base font-extrabold leading-snug text-slate-900">
+                {card.title}
+              </h3>
+              <p className="text-[13.5px] leading-[1.6] text-slate-600">{card.text}</p>
+            </article>
+          ))}
+        </div>
+
+        {sourcing.statement ? (
+          <p className="mx-auto mt-9 max-w-[820px] text-center text-[15px] font-bold leading-[1.7] text-slate-900 md:text-base">
+            {sourcing.statement}
+          </p>
+        ) : null}
+
+        {sourcing.stats?.length ? (
+          <>
+            <div className="mt-9 h-px bg-slate-200" />
+            <p className="mb-7 mt-8 text-center text-xs font-extrabold uppercase tracking-[2.2px] text-[#22b34e]">
+              {sourcing.statsEyebrow}
+            </p>
+            <div className="grid gap-7 md:grid-cols-3">
+              {sourcing.stats.map((stat) => (
+                <div key={stat.label} className="text-center">
+                  <p className="flex items-center justify-center gap-2 text-[30px] font-extrabold leading-none text-slate-900 md:text-[34px]">
+                    {stat.value}
+                    {stat.icon ? (
+                      <FaIcon
+                        iconClassName={`fa-solid ${stat.icon}`}
+                        className="text-[22px] text-[#ff8a00]"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                  </p>
+                  <p className="mt-2.5 text-[13.5px] text-slate-600">{stat.label}</p>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
 /* ---------------------------- S6 · MID CTA ------------------------------- */
+// Backdrop behind the navy CTA card. STATIC map, never interpolated — Tailwind
+// scans source text and a built-up class name is purged at build.
+//
+// "dark" is the original and stays the default: on most pages this section
+// follows a white product grid, and the near-black band is the contrast break
+// that makes the CTA land. "plain" is for a page whose preceding section is
+// already tinted, where near-black behind a navy card just reads as two muddy
+// darks stacked rather than a card on a backdrop.
+const MID_CTA_BACKDROPS = {
+  dark: "bg-[#0a0f19]",
+  plain: "bg-white",
+};
+
 function MidCta({ content }) {
   const cta = content.midCta;
   return (
-    <section className="bg-[#0a0f19] px-4 py-12 md:py-16">
+    <section
+      className={`px-4 py-12 md:py-16 ${MID_CTA_BACKDROPS[cta.backdrop] || MID_CTA_BACKDROPS.dark}`}
+    >
       <div className="mx-auto grid max-w-[1100px] items-center gap-8 rounded-3xl border border-white/10 bg-gradient-to-br from-[#0e1a2b] to-[#12243a] p-6 md:grid-cols-2 md:p-10">
         <div>
           <h2 className="text-2xl font-extrabold text-white md:text-[30px]">{cta.heading}</h2>
@@ -675,15 +955,27 @@ function DeliverySection({ content }) {
   return (
     <section id="visit-delivery" className="scroll-mt-24 bg-white px-4 py-12 md:py-16">
       <div className="mx-auto max-w-[1240px]">
+        {/* Heading and intro are independently droppable — a page can keep the
+            eyebrow alone and let the store block speak for itself. */}
         <div className="mx-auto mb-8 max-w-[890px] text-center">
-          <p className="mb-3 text-xs font-extrabold uppercase tracking-[2.2px] text-[#22b34e]">
+          <p
+            className={`text-xs font-extrabold uppercase tracking-[2.2px] text-[#22b34e] ${
+              store.heading ? "mb-3" : ""
+            }`}
+          >
             {store.eyebrow}
           </p>
-          <h2 className="text-2xl font-bold text-slate-900 md:text-[30px]">{store.heading}</h2>
-          <HeadingUnderline />
-          <p className="mx-auto mt-4 max-w-[820px] text-base leading-[1.65] text-slate-600">
-            {store.intro}
-          </p>
+          {store.heading ? (
+            <>
+              <h2 className="text-2xl font-bold text-slate-900 md:text-[30px]">{store.heading}</h2>
+              <HeadingUnderline />
+            </>
+          ) : null}
+          {store.intro ? (
+            <p className="mx-auto mt-4 max-w-[820px] text-base leading-[1.65] text-slate-600">
+              {store.intro}
+            </p>
+          ) : null}
         </div>
 
         {isOwn ? (
@@ -692,29 +984,40 @@ function DeliverySection({ content }) {
           </div>
         ) : (
           <>
-            <div className="rounded-2xl border border-[#ff8a00]/25 bg-[#ff8a00]/[0.06] p-5 md:p-6">
-              <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-start gap-3">
-                  <span className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-[#ff8a00]/15 text-[#ff8a00]">
-                    <FaIcon iconClassName="fa-solid fa-truck-fast" className="text-lg" aria-hidden="true" />
-                  </span>
-                  <p className="text-[15px] font-semibold text-slate-700">{store.coverageLine}</p>
+            {/* Coverage strip. Dropped by clearing `coverageLine`, which also
+                takes the WhatsApp button with it — the button only ever existed
+                to answer the timing claim sitting next to it. */}
+            {store.coverageLine ? (
+              <div className="rounded-2xl border border-[#ff8a00]/25 bg-[#ff8a00]/[0.06] p-5 md:p-6">
+                <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-[#ff8a00]/15 text-[#ff8a00]">
+                      <FaIcon iconClassName="fa-solid fa-truck-fast" className="text-lg" aria-hidden="true" />
+                    </span>
+                    <p className="text-[15px] font-semibold text-slate-700">{store.coverageLine}</p>
+                  </div>
+                  <a
+                    href={store.whatsappCheckHref}
+                    data-laptopex-whatsapp-link="1"
+                    target="_blank"
+                    rel="noopener"
+                    className="inline-flex h-11 flex-none items-center justify-center gap-2 rounded-lg bg-[#19d466] px-5 text-[14px] font-bold text-white transition hover:brightness-105"
+                  >
+                    <FaIcon iconClassName="fa-brands fa-whatsapp" aria-hidden="true" />
+                    {store.whatsappCheckLabel}
+                  </a>
                 </div>
-                <a
-                  href={store.whatsappCheckHref}
-                  data-laptopex-whatsapp-link="1"
-                  target="_blank"
-                  rel="noopener"
-                  className="inline-flex h-11 flex-none items-center justify-center gap-2 rounded-lg bg-[#19d466] px-5 text-[14px] font-bold text-white transition hover:brightness-105"
-                >
-                  <FaIcon iconClassName="fa-brands fa-whatsapp" aria-hidden="true" />
-                  {store.whatsappCheckLabel}
-                </a>
               </div>
-            </div>
+            ) : null}
 
-            <div className="mt-9 text-center">
-              <h3 className="text-lg font-extrabold text-slate-900">{store.nearestLabel}</h3>
+            <div className={`text-center ${store.coverageLine ? "mt-9" : ""}`}>
+              {/* Becomes the section's h2 when the section heading is dropped, so
+                  the page never has an h3 with no h2 above it in its own block. */}
+              {store.heading ? (
+                <h3 className="text-lg font-extrabold text-slate-900">{store.nearestLabel}</h3>
+              ) : (
+                <h2 className="text-lg font-extrabold text-slate-900">{store.nearestLabel}</h2>
+              )}
               <p className="mt-1.5 text-[14px] text-slate-500">
                 Reachable from most parts of {content.cityName} if you&rsquo;d like to see the laptops
                 in person first.
@@ -741,12 +1044,15 @@ function DeliverySection({ content }) {
             </div>
             <NcrDeliveryZones zones={content.deliveryZones} />
           </div>
-        ) : (
+        ) : content.localAreas?.length ? (
           <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-6">
             <h3 className="text-base font-extrabold text-slate-900">{content.areasHeading}</h3>
             <AreaChips areas={content.localAreas} />
           </div>
-        )}
+        ) : null}
+        {/* An empty `localAreas` renders nothing rather than a heading over an
+            empty box — that is how the region page drops this block and lets the
+            city-card section that follows it stand in its place. */}
       </div>
     </section>
   );
@@ -868,9 +1174,17 @@ function Brands({ content }) {
                 </h3>
               </div>
               <p className="mt-5 text-[15px] leading-[1.72] text-slate-600">{brand.text}</p>
-              <a href={brand.href} className="mt-3.5 inline-block text-[15px] font-extrabold text-[#20a943] hover:underline">
-                {brand.linkLabel} &rarr;
-              </a>
+              {/* `brands.showLinks` false drops the shop link, same as the USP
+                  cards. The card is already an <article>, not an anchor, so
+                  removing this leaves a plain card with nothing left dangling. */}
+              {brands.showLinks === false ? null : (
+                <a
+                  href={brand.href}
+                  className="mt-3.5 inline-block text-[15px] font-extrabold text-[#20a943] hover:underline"
+                >
+                  {brand.linkLabel} &rarr;
+                </a>
+              )}
             </article>
           ))}
         </div>
@@ -961,6 +1275,7 @@ function ClosingCta({ content }) {
 const DEFAULT_SECTION_ORDER = [
   "trustStrip",
   "usp",
+  "businessBenefits",
   "otherLocations",
   "workshop",
   "trendingGrid",
@@ -968,6 +1283,7 @@ const DEFAULT_SECTION_ORDER = [
   "configGuide",
   "howItWorks",
   "premiumGrid",
+  "sourcing",
   "midCta",
   "delivery",
   "happyCustomers",
@@ -992,9 +1308,13 @@ export default async function NcrCityLandingTemplate({ content }) {
   const sections = {
     trustStrip: <LpTrustStrip items={content.trustStrip} />,
     usp: <UspCards content={content} />,
+    businessBenefits: <BusinessBenefits content={content} />,
     otherLocations:
       content.showOtherLocations === false ? null : (
-        <OtherLocationsBanner currentCity={content.cityKey} />
+        <OtherLocationsBanner
+          currentCity={content.cityKey}
+          heading={content.otherLocationsHeading || undefined}
+        />
       ),
     workshop: <WorkshopStory content={content} />,
     trendingGrid: (
@@ -1018,10 +1338,14 @@ export default async function NcrCityLandingTemplate({ content }) {
         />
       </div>
     ),
+    sourcing: <SourcingStory content={content} />,
     midCta: <MidCta content={content} />,
     delivery: <DeliverySection content={content} />,
     happyCustomers: (
-      <BangaloreHappyCustomersSection priorityCity={content.happyCustomersPriorityCity} />
+      <BangaloreHappyCustomersSection
+        priorityCity={content.happyCustomersPriorityCity}
+        profileCtaLabel={content.happyCustomersCtaLabel}
+      />
     ),
     checklist: <Checklist content={content} />,
     safety: <SafetyComparison content={content} />,

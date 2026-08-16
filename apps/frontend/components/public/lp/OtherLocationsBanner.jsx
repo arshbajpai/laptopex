@@ -5,8 +5,22 @@ import FaIcon from "@/components/shared/FaIcon";
 // /lp/second-hand-laptop-* landing page. Purely static: the six cities minus
 // the current one — no geolocation, no IP detection, no visitor tracking.
 //
-// The five city tiles fill one evenly-spaced row on desktop (md+ grid); on
-// narrow screens they scroll horizontally instead of wrapping to a second row.
+// On desktop (md+ grid) the tiles fill evenly-spaced rows; on narrow screens they
+// scroll horizontally instead of wrapping.
+//
+// Column count comes from how many tiles actually render, not a fixed 5. A page
+// whose own slug is not in CITIES — the Delhi NCR region page — renders all six,
+// and a hardcoded 5 left the sixth stranded alone on a second row. Six goes to
+// 3+3; five still gets its single row.
+//
+// STATIC map, never an interpolated class name: Tailwind scans source text, so
+// `md:grid-cols-${n}` is purged at build and the grid silently collapses.
+const TILE_GRID_COLS = {
+  3: "md:grid-cols-3",
+  4: "md:grid-cols-4",
+  5: "md:grid-cols-5",
+  6: "md:grid-cols-3",
+};
 
 const CITIES = [
   { label: "Noida", slug: "noida" },
@@ -17,7 +31,12 @@ const CITIES = [
   { label: "Bangalore", slug: "bangalore" },
 ];
 
-export default function OtherLocationsBanner({ currentCity = "" }) {
+// `heading` is overridable because the default frames the tiles as "other
+// cities", which is wrong on a page whose own region is one of them.
+export default function OtherLocationsBanner({
+  currentCity = "",
+  heading = "Also Serving in Other Cities",
+}) {
   const current = String(currentCity).toLowerCase();
   const cities = CITIES.filter((city) => city.slug !== current);
 
@@ -29,13 +48,17 @@ export default function OtherLocationsBanner({ currentCity = "" }) {
             id="other-locations-heading"
             className="text-xl font-bold text-slate-900 md:text-2xl"
           >
-            Also Serving in Other Cities
+            {heading}
           </h2>
           <div className="mx-auto mt-3 h-1 w-14 rounded-full bg-[#ff8a00]" />
         </div>
 
-        {/* Flex scroller on mobile → even 5-up grid on desktop. */}
-        <ul className="hide-scrollbar flex gap-3 overflow-x-auto sm:gap-4 md:grid md:grid-cols-5 md:overflow-visible">
+        {/* Flex scroller on mobile → even grid on desktop. */}
+        <ul
+          className={`hide-scrollbar flex gap-3 overflow-x-auto sm:gap-4 md:grid md:overflow-visible ${
+            TILE_GRID_COLS[cities.length] || TILE_GRID_COLS[3]
+          }`}
+        >
           {cities.map((city) => (
             <li key={city.slug} className="flex shrink-0 basis-[44%] sm:basis-[30%] md:basis-auto">
               <a
