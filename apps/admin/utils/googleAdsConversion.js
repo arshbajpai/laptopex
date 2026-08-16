@@ -7,15 +7,22 @@ import { resolveLeadCity } from "@/utils/cityNormalizer";
 import { buildGoogleAdsSearchStreamUrl, checkGoogleAdsApiVersion } from "@/utils/googleAdsApiVersion";
 import { enqueueConversion } from "@/utils/conversionQueue";
 
-// Two independent offline conversion actions, both type UPLOAD_CLICKS.
+// Three independent offline conversion actions, all type UPLOAD_CLICKS.
 // customers/8653181901/conversionActions/7693471828 (SalesQualified_Offline_220726)
 // customers/8653181901/conversionActions/7715458957 (PotentialLead_Offline_100826)
+// customers/8653181901/conversionActions/7722847400 (WhatsApp Offline Conversion)
 //
-// They are deliberately NOT mutually exclusive. A lead can be marked Potential
-// by an agent and later reach sales_qualified, and both conversions must reach
-// Google - the second never replaces or cancels the first.
+// They are deliberately NOT mutually exclusive. A lead can be RFID-matched to a
+// WhatsApp click, then marked Potential by an agent, then reach sales_qualified,
+// and all three conversions must reach Google - a later one never replaces or
+// cancels an earlier one.
 const SALES_QUALIFIED_CONVERSION_ACTION_ID = "7693471828";
 const POTENTIAL_LEAD_CONVERSION_ACTION_ID = "7715458957";
+// Hardcoded, never resolved by name. The account still holds several REMOVED
+// actions with similar names ("WhatsApp Conversion Feb 2024",
+// "WhatsApp_Chat_140426", "Whtsapp-LaptopEx-Arsh"); a name lookup could pick any
+// of them and the upload would fail or, worse, report against a dead action.
+const WHATSAPP_MAPPED_CONVERSION_ACTION_ID = "7722847400";
 
 // Google migrated offline click-conversion import to the Data Manager API and
 // blocked new integrations on the legacy Google Ads API
@@ -32,6 +39,7 @@ const DATA_MANAGER_INGEST_ENDPOINT = "https://datamanager.googleapis.com/v1/even
 export const CONVERSION_KIND = {
   POTENTIAL_LEAD: "potential_lead",
   SALES_QUALIFIED: "sales_qualified",
+  WHATSAPP_MAPPED: "whatsapp_mapped",
 };
 
 /**
@@ -56,6 +64,24 @@ const CONVERSION_KINDS = {
       skipReason: "potentialLeadSkipReason",
       lastAttemptAt: "potentialLeadLastAttemptAt",
       attempts: "potentialLeadAttempts",
+    },
+  },
+  [CONVERSION_KIND.WHATSAPP_MAPPED]: {
+    kind: CONVERSION_KIND.WHATSAPP_MAPPED,
+    actionName: "WhatsApp Offline Conversion",
+    actionId: WHATSAPP_MAPPED_CONVERSION_ACTION_ID,
+    // The action is configured "no value" in Google Ads, so this one reports a
+    // flat zero and never consults clientType. corporateValue/standardValue are
+    // absent on purpose: fixedValue is what resolveConversionValue reads, and
+    // leaving the pair out means a future edit cannot accidentally give this
+    // conversion a bid signal it is not supposed to carry.
+    fixedValue: 0,
+    fields: {
+      sent: "whatsappMappedConversionSent",
+      sentAt: "whatsappMappedConversionSentAt",
+      skipReason: "whatsappMappedSkipReason",
+      lastAttemptAt: "whatsappMappedLastAttemptAt",
+      attempts: "whatsappMappedAttempts",
     },
   },
   [CONVERSION_KIND.SALES_QUALIFIED]: {
@@ -378,6 +404,12 @@ function alreadyUploaded(lead, kind) {
  */
 export function resolveConversionValue(lead, kind = CONVERSION_KIND.SALES_QUALIFIED) {
   const config = getKindConfig(kind);
+  // A kind may pin its value regardless of who the customer is. Checked before
+  // clientType is read at all, so a fixed-value conversion cannot drift into
+  // carrying the corporate signal.
+  if (Number.isFinite(config.fixedValue)) {
+    return { hasValue: true, value: config.fixedValue, currency: "INR", mode: "fixed" };
+  }
   const isCorporate = normalizeText(lead?.clientType).toLowerCase() === "corporate";
   return {
     hasValue: true,
@@ -951,6 +983,97 @@ export async function reportPotentialLead(leadOrId, { context = "", markedAt = n
 }
 
 /**
+ * Entry point for the WhatsApp RFID join.
+ *
+ * Fires when an agent's manually entered RFID matches a provisional lead banked
+ * at WhatsApp-click time — findMergeableLead() returning matchedOn === "rfid".
+ * NOT on a mobile or agent-window match: those merge a lead too, but they are
+ * not evidence that this particular ad click produced this particular lead,
+ * which is the only thing this conversion is allowed to claim.
+ *
+ * The click id is resolved BEFORE queueing rather than at upload time. The other
+ * two kinds discover a missing click id in the drain, which is fine for them
+ * because the lead sits there either way; here the merge is the event, and a
+ * merge that can never be uploaded should record its skip while the agent's
+ * action is still the thing being explained.
+ */
+export async function reportWhatsAppMapped(leadOrId, { context = "", mergedAt = null } = {}) {
+  try {
+    await connectToDatabase();
+    const id = leadOrId?._id || leadOrId;
+    if (!id) {
+      return { skipped: true, kind: CONVERSION_KIND.WHATSAPP_MAPPED, reason: "no_lead" };
+    }
+
+    const lead = await CrmLead.findById(id).lean();
+    if (!lead) {
+      return { skipped: true, kind: CONVERSION_KIND.WHATSAPP_MAPPED, reason: "lead_not_found" };
+    }
+
+    // Guard on the merge stamp, not only on the sent flag. The upload happens
+    // out of band, so between the merge and the drain the sent flag is still
+    // false — a second manual add re-matching the same provisional lead in that
+    // window would otherwise look like a fresh event.
+    if (lead.whatsappMappedAt || alreadyUploaded(lead, CONVERSION_KIND.WHATSAPP_MAPPED)) {
+      console.info(
+        `[google-ads-conversion] not queued kind=${CONVERSION_KIND.WHATSAPP_MAPPED} lead=${lead._id} reason=already_sent`,
+      );
+      return { queued: false, kind: CONVERSION_KIND.WHATSAPP_MAPPED, reason: "already_sent" };
+    }
+
+    // No click id anywhere in the chain: an organic WhatsApp click, not an ad
+    // one. Recorded rather than dropped, and the merge stamp is deliberately NOT
+    // written — nothing was claimed, so nothing needs guarding against.
+    const clickId = await resolveClickId(lead);
+    if (!clickId) {
+      return recordSkip(
+        lead._id,
+        "no_click_id",
+        { rfid: normalizeRfid(lead?.rfid) || "-", context },
+        CONVERSION_KIND.WHATSAPP_MAPPED,
+      );
+    }
+
+    // The merge is the event, so the merge time is the conversion time — not the
+    // original click and not the provisional lead's createdAt. Stamped once so a
+    // retry cannot drift it forward.
+    const resolved = toDate(mergedAt) || new Date();
+    await CrmLead.updateOne({ _id: lead._id }, { $set: { whatsappMappedAt: resolved } });
+    lead.whatsappMappedAt = resolved;
+
+    return await queueConversion(lead, CONVERSION_KIND.WHATSAPP_MAPPED, resolved, context);
+  } catch (error) {
+    console.error("[google-ads-conversion] unexpected failure:", error?.message || error);
+    return {
+      success: false,
+      kind: CONVERSION_KIND.WHATSAPP_MAPPED,
+      error: error?.message || "unknown_error",
+    };
+  }
+}
+
+/**
+ * An agent supplied an RFID and it matched nothing.
+ *
+ * Previously this path was completely silent: findMergeableLead() returned null,
+ * a fresh lead was created, and a mistyped or stale RFID looked identical to a
+ * WhatsApp lead that never had one. There is no lead to flag — no merge
+ * happened — so this logs only, in the same channel as every other skip, which
+ * is where anyone debugging this pipeline already looks.
+ */
+export function logWhatsAppRfidJoinFailure(rfid, { context = "" } = {}) {
+  const value = normalizeRfid(rfid);
+  if (!value) {
+    return { logged: false, reason: "no_rfid" };
+  }
+  console.warn(
+    `[google-ads-conversion] skipped kind=${CONVERSION_KIND.WHATSAPP_MAPPED} lead=- reason=whatsapp_lead_created_no_rfid_match`,
+    { rfid: value, context },
+  );
+  return { logged: true, reason: "whatsapp_lead_created_no_rfid_match", rfid: value };
+}
+
+/**
  * Phase 1 knowingly double counts a lead that fired Potential and then
  * SalesQualified, because the Data Manager API has no retraction method. This
  * marks exactly those leads at the moment it happens, so the phase 2 backfill
@@ -995,6 +1118,26 @@ async function recordPotentialLeadOverlap(lead) {
  */
 export async function uploadQueuedConversion(row) {
   await connectToDatabase();
+
+  // A queued row whose kind this process does not know must NOT be uploaded.
+  //
+  // getKindConfig() falls back to SALES_QUALIFIED for an unknown kind, which is
+  // a safe default for a direct in-process call but a dangerous one here: the
+  // queue outlives the code that wrote it. During a deploy — or a rollback — a
+  // row enqueued by a newer build can be claimed by an older one, and the
+  // fallback would upload it against the SalesQualified action, with
+  // SalesQualified's value rules, stamping SalesQualified's flags on the lead.
+  // No error anywhere. Observed exactly once, with a whatsapp_mapped row drained
+  // by a build that predated that kind.
+  //
+  // Marked skipped rather than failed: the row is not retryable by this process,
+  // and a deploy of the newer build is the fix, not a retry.
+  if (!CONVERSION_KINDS[row.conversionKind]) {
+    console.error(
+      `[google-ads-conversion] refusing queued row=${row._id} kind=${row.conversionKind} reason=unknown_conversion_kind — this build does not know that kind; deploy the build that enqueued it`,
+    );
+    return { skipped: true, reason: "unknown_conversion_kind" };
+  }
 
   const lead = await CrmLead.findById(row.leadId).lean();
   if (!lead) {

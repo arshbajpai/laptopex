@@ -140,6 +140,21 @@ const crmLeadSchema = new mongoose.Schema(
     potentialLeadSkipReason: { type: String, trim: true, default: "", index: true },
     potentialLeadLastAttemptAt: { type: Date, default: null },
     potentialLeadAttempts: { type: Number, min: 0, default: 0 },
+    // WhatsApp Offline Conversion — fires when an agent's manually entered RFID
+    // matches the provisional lead banked at click time. Its own column set for
+    // the same reason as the block above: shared state lets one conversion erase
+    // the other's failure.
+    //
+    // whatsappMappedAt IS the conversion time reported to Google (the merge
+    // moment), and it doubles as the idempotency guard. The sent flag alone
+    // cannot guard: the upload is queued and drained out of band, so between the
+    // merge and the drain the flag is still false.
+    whatsappMappedAt: { type: Date, default: null, index: true },
+    whatsappMappedConversionSent: { type: Boolean, default: false, index: true },
+    whatsappMappedConversionSentAt: { type: Date, default: null },
+    whatsappMappedSkipReason: { type: String, trim: true, default: "", index: true },
+    whatsappMappedLastAttemptAt: { type: Date, default: null },
+    whatsappMappedAttempts: { type: Number, min: 0, default: 0 },
     // The Data Manager API has no retraction method (events:ingest is its only
     // event method), so a lead that fires Potential and later SalesQualified is
     // knowingly double counted in Phase 1. This flag marks exactly those leads

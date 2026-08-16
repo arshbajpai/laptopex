@@ -3,7 +3,11 @@ import connectToDatabase from "@/lib/mongodb";
 import CrmLead from "@/models/CrmLead";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { claimProvisionalLead, createCrmLeadEntry, findMergeableLead } from "@/utils/crmLead";
-import { reportSalesQualified } from "@/utils/googleAdsConversion";
+import {
+  logWhatsAppRfidJoinFailure,
+  reportSalesQualified,
+  reportWhatsAppMapped,
+} from "@/utils/googleAdsConversion";
 import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
 import {
   CLIENT_TYPE_REQUIRED_MESSAGE,
@@ -422,6 +426,22 @@ export async function POST(request) {
         );
       }
 
+      // The RFID join succeeded: this manual entry has been tied to a specific
+      // WhatsApp ad click. Only matchedOn === "rfid" counts — a mobile or
+      // agent-window match merges a lead too, but neither is evidence that THIS
+      // click produced it, and this conversion may only claim what was proven.
+      //
+      // reportWhatsAppMapped owns its own already-sent guard and its own
+      // no_click_id skip, and it queues rather than calling Google, so this
+      // cannot delay the agent or fail their request.
+      let whatsappMappedConversion = null;
+      if (matchedOn === "rfid") {
+        whatsappMappedConversion = await reportWhatsAppMapped(mergeableLead._id, {
+          context: "crm_manual_merge_rfid",
+          mergedAt: new Date(),
+        });
+      }
+
       if (resolvedLeadStatus === "sales_qualified") {
         await reportSalesQualified(mergeableLead._id, { context: "crm_manual_merge" });
       }
@@ -431,11 +451,27 @@ export async function POST(request) {
           success: true,
           merged: true,
           matchedOn,
+          ...(whatsappMappedConversion
+            ? {
+                whatsappConversion: {
+                  queued: Boolean(whatsappMappedConversion.queued),
+                  reason: whatsappMappedConversion.reason || "",
+                },
+              }
+            : {}),
           message: `Merged into the existing lead matched on ${matchedOn}.`,
           lead: formatCrmLeadPayload(merged?.toObject?.() || merged),
         },
         { status: 200 },
       );
+    }
+
+    // An RFID was supplied and matched nothing. Previously silent — a mistyped or
+    // stale RFID was indistinguishable from a lead that never had one. The
+    // ambiguous-agent case is excluded: it is already recorded as
+    // provisionalMergeAmbiguous on the lead below.
+    if (rfid && !ambiguousAgentCandidates) {
+      logWhatsAppRfidJoinFailure(rfid, { context: "crm_manual_add" });
     }
 
     const created = await createCrmLeadEntry({

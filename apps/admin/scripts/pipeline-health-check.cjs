@@ -38,6 +38,7 @@ const T = {
   queuePendingMax: 10,
   queueOldestPendingMinutes: 60,
   minSampleForPass: 2, // n=1 is never a PASS
+  whatsappUploadRatePct: 80, // of rfid merges that actually had a click id
 };
 
 const CAMPAIGNS = [
@@ -364,18 +365,27 @@ const say = (s = "") => out.push(s);
   say(`  sent rows                  : ${sentRows.length}`);
   say(`  value distribution         : ${JSON.stringify(valueBuckets)}`);
 
-  const zeroValue = sentRows.filter((r) => !r.value || Number(r.value) === 0);
   const EXPECTED = {
     sales_qualified: { corporate: 5000, standard: 1000 },
     potential_lead: { corporate: 2000, standard: 500 },
+    // Configured "no value" in Google Ads, so zero is the CORRECT amount here,
+    // not a missing one. Without this entry the section fails permanently from
+    // the first WhatsApp conversion onward - twice over, since a kind absent
+    // from EXPECTED also counts as a rule mismatch below. A monitor that cries
+    // wolf about correct behaviour is a monitor people stop reading.
+    whatsapp_mapped: { fixed: 0 },
   };
+  const isFixedValue = (r) => Number.isFinite(EXPECTED[r.conversionKind]?.fixed);
+
+  const zeroValue = sentRows.filter((r) => !isFixedValue(r) && (!r.value || Number(r.value) === 0));
   const mismatched = sentRows.filter((r) => {
     const rule = EXPECTED[r.conversionKind];
     if (!rule) return true;
+    if (Number.isFinite(rule.fixed)) return Number(r.value) !== rule.fixed;
     const want = String(r.clientType || "").toLowerCase() === "corporate" ? rule.corporate : rule.standard;
     return Number(r.value) !== want;
   });
-  say(`  value = 0 or null          : ${zeroValue.length}   (threshold = 0)`);
+  say(`  value = 0 or null          : ${zeroValue.length}   (threshold = 0, fixed-value kinds excluded)`);
   say(`  value not matching the rule: ${mismatched.length}`);
   mismatched.slice(0, 5).forEach((r) => say(`      lead=${r.leadId} kind=${r.conversionKind} clientType=${r.clientType} value=${r.value}`));
 
@@ -569,6 +579,93 @@ const say = (s = "") => out.push(s);
   const iOk = drainCron && monitorCron && (procs.length === 0 || allOnline) && apiVersion === "v25" && missingIdx.length === 0 && !!uniqueIdx?.unique;
   record("I. Infrastructure", iOk ? "PASS" : "FAIL", `crons ${drainCron && monitorCron ? "ok" : "missing"}, ${procs.filter((p) => p.status === "online").length}/${procs.length || "?"} online, ${apiVersion}`, {
     drainCron, monitorCron, procs, apiVersion, missingIdx, queueUnique: !!uniqueIdx?.unique,
+  });
+  say("");
+
+  // ==================================================== J. WHATSAPP RFID JOIN
+  say("=".repeat(70));
+  say("J. WHATSAPP RFID JOIN - agent-entered RFID -> offline conversion");
+  say("=".repeat(70));
+
+  // The merge stamp is the event. A lead carrying it was matched on RFID and
+  // nothing else writes it, so it counts the joins exactly.
+  const waMerged = await leads
+    .find({ whatsappMappedAt: { $gte: since } })
+    .project({
+      whatsappMappedAt: 1,
+      whatsappMappedConversionSent: 1,
+      whatsappMappedSkipReason: 1,
+      gclid: 1,
+      gbraid: 1,
+      wbraid: 1,
+      attribution: 1,
+      rfid: 1,
+    })
+    .toArray();
+
+  // reportWhatsAppMapped only stamps whatsappMappedAt AFTER resolveClickId()
+  // succeeded, so every stamped lead had a click id at merge time. This
+  // re-derives it independently rather than trusting that, which is the point of
+  // a health check - if the two ever disagree the resolution chain has changed.
+  const waHasClick = waMerged.filter(
+    (l) =>
+      l.gclid || l.gbraid || l.wbraid ||
+      l.attribution?.gclid || l.attribution?.gbraid || l.attribution?.wbraid,
+  );
+  const waSent = waMerged.filter((l) => l.whatsappMappedConversionSent);
+  const waSkipped = waMerged.filter((l) => l.whatsappMappedSkipReason);
+
+  // Skips recorded WITHOUT a merge stamp: resolveClickId found nothing, so the
+  // join happened but the conversion was never claimable.
+  const waNoClickSkips = await leads.countDocuments({
+    whatsappMappedSkipReason: "no_click_id",
+    whatsappMappedLastAttemptAt: { $gte: since },
+    whatsappMappedAt: null,
+  });
+
+  const waQueue = await db
+    .collection("conversionuploadqueues")
+    .find({ conversionKind: "whatsapp_mapped", createdAt: { $gte: since } })
+    .project({ status: 1, value: 1 })
+    .toArray();
+  const waNonZero = waQueue.filter((r) => Number(r.value) !== 0);
+
+  const waUploadRate = waHasClick.length ? pct(waSent.length, waHasClick.length) : null;
+
+  say(`  rfid merges (joins)        : ${waMerged.length}`);
+  say(`  ...of which had a click id : ${waHasClick.length}`);
+  say(`  ...uploaded to Google      : ${waSent.length}`);
+  say(`  upload rate                : ${waUploadRate === null ? "n/a" : waUploadRate + "%"}   (threshold >= ${T.whatsappUploadRatePct}%)`);
+  say(`  skips on merged leads      : ${waSkipped.length}`);
+  say(`  no_click_id, never merged  : ${waNoClickSkips}`);
+  say(`  queue rows                 : ${waQueue.length}   (non-zero value: ${waNonZero.length})`);
+
+  // whatsapp_lead_created_no_rfid_match leaves no database row by design - no
+  // merge happened, so there is no lead to flag. It is a log line only; grep the
+  // pm2 log for it when this section shows an unexpectedly low join count.
+  say(`  unmatched-RFID attempts    : log-only, grep pm2 for whatsapp_lead_created_no_rfid_match`);
+
+  let jStatus;
+  if (waMerged.length === 0) {
+    jStatus = "NO DATA";
+  } else if (waHasClick.length < T.minSampleForPass) {
+    jStatus = "INSUFFICIENT DATA";
+  } else if (waNonZero.length > 0) {
+    // This conversion action is configured "no value" in Google Ads. A non-zero
+    // row means the fixedValue guard has been bypassed somewhere.
+    jStatus = "FAIL";
+  } else {
+    jStatus = waUploadRate >= T.whatsappUploadRatePct ? "PASS" : "FAIL";
+  }
+  record("J. WhatsApp RFID join", jStatus, `${waSent.length}/${waHasClick.length} of joins with a click id uploaded`, {
+    joins: waMerged.length,
+    withClickId: waHasClick.length,
+    uploaded: waSent.length,
+    uploadRate: waUploadRate,
+    skipped: waSkipped.length,
+    noClickIdNeverMerged: waNoClickSkips,
+    queueRows: waQueue.length,
+    nonZeroValueRows: waNonZero.length,
   });
   say("");
 
