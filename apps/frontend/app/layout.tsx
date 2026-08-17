@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { cache } from "react";
+import { cache, Suspense } from "react";
 import { Lato } from "next/font/google";
 import "./globals.css";
 import "./fontawesome-lite.css";
@@ -9,6 +9,7 @@ import FloatingLeadActions from "@/components/public/layout/FloatingLeadActions"
 import WhatsAppLeadClient from "@/components/public/whatsapp/WhatsAppLeadClient";
 import CallClickTrackingClient from "@/components/public/call/CallClickTrackingClient";
 import PublicTrackingClientShell from "@/components/public/layout/PublicTrackingClientShell";
+import RouteChangeTracker from "@/components/public/tracking/RouteChangeTracker";
 import DeferredClientMount from "@/components/public/layout/DeferredClientMount";
 import { PublicAdminEditProvider } from "@/components/public/admin/PublicAdminEditProvider";
 import connectToDatabase from "@/lib/mongodb";
@@ -186,6 +187,10 @@ export default async function RootLayout({
               dangerouslySetInnerHTML={{ __html: trackingBootstrapScript }}
             />
           ) : null}
+          {/* useSearchParams needs a boundary or every static page deopts to CSR. */}
+          <Suspense fallback={null}>
+            <RouteChangeTracker />
+          </Suspense>
           <WhatsAppLeadClient />
           <CallClickTrackingClient />
           <DeferredClientMount delayMs={1200}>
