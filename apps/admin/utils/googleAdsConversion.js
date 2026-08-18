@@ -5,7 +5,6 @@ import ConversionUploadQueue from "@/models/ConversionUploadQueue";
 import { normalizeText, normalizeRfid } from "@/utils/adminCrm";
 import { resolveLeadCity } from "@/utils/cityNormalizer";
 import { buildGoogleAdsSearchStreamUrl, checkGoogleAdsApiVersion } from "@/utils/googleAdsApiVersion";
-import { getGoogleAdsAccessToken as getAccessToken } from "@/utils/googleAdsAuth";
 import { enqueueConversion } from "@/utils/conversionQueue";
 
 // Three independent offline conversion actions, all type UPLOAD_CLICKS.
@@ -119,6 +118,27 @@ function formatEventTimestamp(dateInput) {
   const ss = pad(ist.getUTCSeconds());
   // RFC 3339 with explicit +05:30 offset (Data Manager API accepts non-Z offsets).
   return `${yyyy}-${mm}-${dd}T${hh}:${min}:${ss}+05:30`;
+}
+
+async function getAccessToken() {
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: normalizeText(process.env.GOOGLE_ADS_CLIENT_ID),
+      client_secret: normalizeText(process.env.GOOGLE_ADS_CLIENT_SECRET),
+      refresh_token: normalizeText(process.env.GOOGLE_ADS_REFRESH_TOKEN),
+      grant_type: "refresh_token",
+    }),
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data?.access_token) {
+    throw new Error(
+      data?.error_description || data?.error || "Failed to obtain Google OAuth access token.",
+    );
+  }
+  return data.access_token;
 }
 
 /**

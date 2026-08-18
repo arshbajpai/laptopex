@@ -4,7 +4,6 @@ import GoogleAdsCampaign from "@/models/GoogleAdsCampaign";
 import User from "@/models/User";
 import VisitorEvent from "@/models/VisitorEvent";
 import { CRM_LEAD_ASSIGNABLE_ROLE_IDS } from "@/config/user-access";
-import { syncGoogleAdsCampaigns } from "@/utils/googleAdsCampaignSync";
 
 export const CRM_LEAD_SOURCE_OPTIONS = ["form", "whatsapp", "order", "phone_call", "walk_in", "manual"];
 export const CRM_FOLLOW_UP_TYPES = ["call", "whatsapp", "meeting", "demo", "other"];
@@ -309,21 +308,6 @@ export async function enrichCrmLeadsWithVisitorAttribution(leads = []) {
   });
 }
 
-/** One lookup read: campaign id -> name, for the ids that still need one. */
-async function loadCampaignNames(campaignIds = []) {
-  if (campaignIds.length === 0) {
-    return new Map();
-  }
-  const rows = await GoogleAdsCampaign.find({ campaignId: { $in: campaignIds } })
-    .select({ campaignId: 1, campaignName: 1 })
-    .lean();
-  return new Map(
-    rows
-      .filter((row) => normalizeText(row?.campaignName))
-      .map((row) => [normalizeText(row.campaignId), normalizeText(row.campaignName)]),
-  );
-}
-
 /**
  * Fills in attribution.campaignName from the googleadscampaigns lookup.
  *
@@ -332,12 +316,6 @@ async function loadCampaignNames(campaignIds = []) {
  * stored rows, but that only fixes history - a lead created tomorrow would
  * carry an empty name again. Resolving here covers both, so the lookup stays
  * the single source of truth and there is nothing to re-run.
- *
- * An id the lookup has never seen means a campaign built after the lookup was
- * last filled, so the lookup re-syncs itself from the Google Ads API and the
- * name resolves on the same request. See googleAdsCampaignSync.js - it is
- * cooldown-guarded and never throws, so the worst case here is the bare id
- * that would have been shown anyway.
  *
  * Manually tagged traffic already puts a readable slug in utm_campaign, so a
  * non-numeric id is left exactly as it is - it IS the name.
@@ -361,18 +339,15 @@ export async function enrichCrmLeadsWithCampaignNames(leads = []) {
     return items;
   }
 
-  const nameById = await loadCampaignNames(pending);
+  const rows = await GoogleAdsCampaign.find({ campaignId: { $in: pending } })
+    .select({ campaignId: 1, campaignName: 1 })
+    .lean();
 
-  const missing = pending.filter((id) => !nameById.has(id));
-  if (missing.length > 0) {
-    const sync = await syncGoogleAdsCampaigns();
-    // Re-reading is pointless when the cooldown skipped the sync - the lookup
-    // is exactly what it was a moment ago.
-    if (sync?.ran && sync?.written > 0) {
-      (await loadCampaignNames(missing)).forEach((name, id) => nameById.set(id, name));
-    }
-  }
-
+  const nameById = new Map(
+    rows
+      .filter((row) => normalizeText(row?.campaignName))
+      .map((row) => [normalizeText(row.campaignId), normalizeText(row.campaignName)]),
+  );
   if (nameById.size === 0) {
     return items;
   }
