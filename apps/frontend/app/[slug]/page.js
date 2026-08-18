@@ -28,12 +28,7 @@ import Page from "@/models/Page";
 import { toRenderableCityPage } from "@/utils/cityPageAccess";
 import { buildCityPageStructuredDataGraph } from "@/utils/cityStructuredData";
 import { assertStaticParams, connectForStaticParams } from "@/utils/staticParamsGuard";
-import {
-  BANGALORE_CANONICAL_URL,
-  BANGALORE_META_DESCRIPTION,
-  BANGALORE_META_TITLE,
-  BANGALORE_OG_IMAGES,
-} from "@/config/bangalore-seo";
+import { BANGALORE_OG_IMAGES } from "@/config/bangalore-seo";
 import { extractPolicyHtmlFromSections } from "@/utils/legalPageContent";
 import { isStaticPolicySlug } from "@/config/static-pages-config";
 import { generatePolicySchema } from "@/utils/PolicySchema";
@@ -332,19 +327,16 @@ export async function generateMetadata({ params }) {
       globalDefaults,
     });
 
+    // Bangalore keeps a curated set of og:image files that no other city has;
+    // everything else - title, description, canonical, og:url - comes from the
+    // same seo fields as every other city page, so it is editable in the admin.
+    // It used to override the title and description from constants, which meant
+    // editing them in the CRM silently did nothing.
     if (resolved.data.slug === "second-hand-laptop-in-bangalore") {
       return {
         ...metadata,
-        title: BANGALORE_META_TITLE,
-        description: BANGALORE_META_DESCRIPTION,
-        alternates: {
-          canonical: BANGALORE_CANONICAL_URL,
-        },
         openGraph: {
           ...(metadata.openGraph || {}),
-          title: BANGALORE_META_TITLE,
-          description: BANGALORE_META_DESCRIPTION,
-          url: BANGALORE_CANONICAL_URL,
           type: "website",
           images: await getBangaloreOgImageUrls(),
         },
