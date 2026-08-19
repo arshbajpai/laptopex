@@ -13,6 +13,35 @@ function normalizeText(value) {
   return String(value || "").trim();
 }
 
+/**
+ * A WhatsApp click is not a lead.
+ *
+ * `upsertProvisionalWhatsappLead` banks a CrmLead the moment somebody taps
+ * WhatsApp, so the click id survives while it still exists. That row has no
+ * mobile number and nobody can work it; it only becomes a lead when a sales
+ * agent maps it by RFID and a number arrives, which is what clears the flag.
+ *
+ * Counting those rows as leads is not a rounding error - 421 of the last seven
+ * days' 749 rows are unmapped clicks. It also lands unevenly per agent, so a
+ * sales comparison built on the raw count is measuring how many clicks each
+ * agent was assigned, not how many leads they worked.
+ *
+ * The all-leads list has always applied this. Every other count is being
+ * brought in line with it, which is why this lives here rather than being
+ * repeated per route.
+ */
+export const REAL_LEAD_MATCH = { isProvisional: { $ne: true } };
+
+/**
+ * Adds the guard to a $match. Any `isProvisional` the caller passed is
+ * deliberately overridden - the guard is not negotiable, and a route that
+ * genuinely wants unmapped clicks (whatsapp-clicks, the journey) must query
+ * for them directly rather than talk this one out of it.
+ */
+export function withRealLeads(match = {}) {
+  return { ...match, ...REAL_LEAD_MATCH };
+}
+
 /** Statuses that mean a human has actually worked the lead. */
 export const CONTACTED_STATUSES = [
   "contacted",

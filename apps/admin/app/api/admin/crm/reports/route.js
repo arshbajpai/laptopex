@@ -9,7 +9,12 @@ import {
   normalizeText,
   toEndOfDay,
 } from "@/utils/adminCrm";
-import { buildLeadAnalyticsStages, percent as toPercent, QUALIFIED_SUM } from "@/utils/crmAnalytics";
+import {
+  buildLeadAnalyticsStages,
+  percent as toPercent,
+  QUALIFIED_SUM,
+  withRealLeads,
+} from "@/utils/crmAnalytics";
 
 function handleDatabaseError(error, fallbackMessage) {
   const isMongoSelectionError =
@@ -53,7 +58,10 @@ export async function GET(request) {
     const fromDate = explicitRange?.from || getRangeStart(range);
     const toDate = explicitRange?.to || toEndOfDay(new Date());
 
-    const leadDateMatch = { createdAt: { $gte: fromDate, $lte: toDate } };
+    // Unmapped WhatsApp clicks are assigned to an agent but cannot be worked,
+    // and they land very unevenly across the team, so counting them here would
+    // rank agents by clicks received rather than leads handled.
+    const leadDateMatch = withRealLeads({ createdAt: { $gte: fromDate, $lte: toDate } });
 
     const [salesRows, sourceRows] = await Promise.all([
       // The qualified/contacted definitions live in crmAnalytics so this report

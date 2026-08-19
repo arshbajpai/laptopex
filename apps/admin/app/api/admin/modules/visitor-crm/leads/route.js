@@ -115,7 +115,8 @@ export async function GET(request) {
     const limit = Math.min(100, normalizePage(request.nextUrl.searchParams.get("limit"), 20));
     const skip = (page - 1) * limit;
 
-    const query = {};
+    // Matches the all-leads list: an unmapped WhatsApp click is not a lead.
+    const query = withRealLeads({});
     if (source) {
       query.source = source;
     }

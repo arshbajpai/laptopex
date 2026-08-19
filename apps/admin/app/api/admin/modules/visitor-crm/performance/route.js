@@ -20,6 +20,7 @@ import {
   QUALIFIED_SUM,
   REVENUE_SUM,
   resolveCityLabel,
+  withRealLeads,
 } from "@/utils/crmAnalytics";
 
 /**
@@ -115,7 +116,9 @@ export async function GET(request) {
       salesFilter = normalizeText(auth.admin?.name);
     }
 
-    const match = { createdAt: { $gte: fromDate, $lte: toDate } };
+    // Unmapped WhatsApp clicks are excluded from every number on this page.
+    // They are reported on their own, below, as the ops queue they are.
+    const match = withRealLeads({ createdAt: { $gte: fromDate, $lte: toDate } });
     if (statusFilter) {
       match.leadStatus = statusFilter;
     }
@@ -161,7 +164,17 @@ export async function GET(request) {
       },
     };
 
-    const [facets, campaignDocs] = await Promise.all([
+    // Counted separately, never mixed into the lead totals. It is a work queue:
+    // every one of these is a click carrying ad attribution that no agent has
+    // mapped to a customer yet.
+    const unmappedClicksQuery = {
+      createdAt: { $gte: fromDate, $lte: toDate },
+      isProvisional: true,
+      provisionalArchivedAt: null,
+      ...(salesFilter ? { assignedUserName: match.assignedUserName } : {}),
+    };
+
+    const [facets, campaignDocs, unmappedClicks] = await Promise.all([
       CrmLead.aggregate([
         { $match: match },
         ...buildLeadAnalyticsStages(),
@@ -334,6 +347,7 @@ export async function GET(request) {
       GoogleAdsCampaign.find({})
         .select({ campaignId: 1, campaignName: 1, advertisingChannelType: 1, status: 1 })
         .lean(),
+      CrmLead.countDocuments(unmappedClicksQuery),
     ]);
 
     const facet = facets?.[0] || {};
@@ -367,6 +381,8 @@ export async function GET(request) {
       unpaidQualified,
       unpaidQualifiedRate: percent(unpaidQualified, unpaidLeads),
       unpaidRevenue: revenue - toNumber(summaryRow.paidRevenue),
+      // Not part of any rate above - see REAL_LEAD_MATCH.
+      unmappedClicks: toNumber(unmappedClicks),
     };
 
     const trend = (facet.trend || []).map((row) => ({

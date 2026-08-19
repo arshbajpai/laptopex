@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import CrmLead from "@/models/CrmLead";
+import { withRealLeads } from "@/utils/crmAnalytics";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
 import {
@@ -92,9 +93,11 @@ export async function GET(request) {
     const now = new Date();
     const endToday = toEndOfDay(now);
 
-    const leadMatch = {
+    // No unmapped click carries a follow-up today, but the guard belongs here
+    // so it stays that way if one ever gets one.
+    const leadMatch = withRealLeads({
       leadStatus: { $nin: EXCLUDED_LEAD_STATUSES },
-    };
+    });
     if (shouldRestrictToOwnAssignments(auth?.admin)) {
       Object.assign(leadMatch, buildOwnLeadMatch(auth.admin));
     } else if (assignedUserId) {

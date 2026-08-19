@@ -11,6 +11,7 @@ import {
   normalizeText,
   toStartOfDay,
 } from "@/utils/adminCrm";
+import { withRealLeads } from "@/utils/crmAnalytics";
 
 function toPercent(value, total) {
   if (!Number(total)) {
@@ -163,7 +164,8 @@ export async function GET(request) {
         IST_OFFSET_MINUTES * 60_000,
     );
 
-    const totalLeadsQuery = { createdAt: { $gte: rangeStart } };
+    // An unmapped WhatsApp click is not a lead - see REAL_LEAD_MATCH.
+    const totalLeadsQuery = withRealLeads({ createdAt: { $gte: rangeStart } });
 
     const [
       todayLeads,
@@ -179,23 +181,23 @@ export async function GET(request) {
       myOverdue,
       myNewAssignments,
     ] = await Promise.all([
-      CrmLead.countDocuments({ createdAt: { $gte: startToday } }),
-      CrmLead.countDocuments({ createdAt: { $gte: startWeek } }),
-      CrmLead.countDocuments({ createdAt: { $gte: startMonth } }),
+      CrmLead.countDocuments(withRealLeads({ createdAt: { $gte: startToday } })),
+      CrmLead.countDocuments(withRealLeads({ createdAt: { $gte: startWeek } })),
+      CrmLead.countDocuments(withRealLeads({ createdAt: { $gte: startMonth } })),
       CrmLead.countDocuments(totalLeadsQuery),
       CrmLead.aggregate([
-        { $match: { createdAt: { $gte: rangeStart } } },
+        { $match: withRealLeads({ createdAt: { $gte: rangeStart } }) },
         ...buildSalesQualifiedEnrichmentPipeline(),
         { $match: { isSalesQualifiedLead: true } },
         { $count: "count" },
       ]),
       CrmLead.aggregate([
-        { $match: { createdAt: { $gte: rangeStart } } },
+        { $match: withRealLeads({ createdAt: { $gte: rangeStart } }) },
         { $group: { _id: "$source", count: { $sum: 1 } } },
         { $sort: { count: -1 } },
       ]),
       CrmLead.aggregate([
-        { $match: { createdAt: { $gte: rangeStart } } },
+        { $match: withRealLeads({ createdAt: { $gte: rangeStart } }) },
         ...buildSalesQualifiedEnrichmentPipeline(),
         {
           $group: {
@@ -224,10 +226,10 @@ export async function GET(request) {
         { $sort: { leadsAssigned: -1 } },
       ]),
       CrmLead.aggregate([
-        { $match: { createdAt: { $gte: rangeStart } } },
+        { $match: withRealLeads({ createdAt: { $gte: rangeStart } }) },
         { $group: { _id: "$leadStatus", count: { $sum: 1 } } },
       ]),
-      countFollowUpBuckets({}),
+      countFollowUpBuckets(withRealLeads({})),
       CrmLead.countDocuments({
         assignedUserId: auth.admin.id,
         followUps: {
@@ -246,10 +248,9 @@ export async function GET(request) {
           },
         },
       }),
-      CrmLead.countDocuments({
-        assignedUserId: auth.admin.id,
-        createdAt: { $gte: startToday },
-      }),
+      CrmLead.countDocuments(
+        withRealLeads({ assignedUserId: auth.admin.id, createdAt: { $gte: startToday } }),
+      ),
     ]);
 
     const salesQualifiedLeads = Number(salesQualifiedRows?.[0]?.count) || 0;

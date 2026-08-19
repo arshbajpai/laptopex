@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import CrmLead from "@/models/CrmLead";
+import { withRealLeads } from "@/utils/crmAnalytics";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
 import { canAccessCrm, canManageCrmAssignments } from "@/config/user-access";
 import {
@@ -105,9 +106,11 @@ export async function GET(request) {
       .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0));
     const statusKeys = pipelineStatuses.map((item) => item.key);
 
-    const query = {
+    // Unmapped WhatsApp clicks all sit at "not_contacted" and would fill that
+    // column with cards nobody can act on - they have no name and no number.
+    const query = withRealLeads({
       leadStatus: { $in: statusKeys.length > 0 ? statusKeys : [crmConfig?.defaults?.status || "new"] },
-    };
+    });
     if (source) {
       query.source = source;
     }

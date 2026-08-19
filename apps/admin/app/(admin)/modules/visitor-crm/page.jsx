@@ -644,6 +644,34 @@ export default function VisitorCrmPage() {
             />
           </div>
 
+          {/* Counted apart from every number above. A tapped WhatsApp button is
+              not a lead until an agent maps it by RFID and a number arrives, so
+              including these would inflate volume and depress every win rate. */}
+          {summary.unmappedClicks > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <div className="flex items-center gap-3">
+                <span className="text-xl font-bold text-amber-700">
+                  {formatNumber(summary.unmappedClicks)}
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-amber-900">
+                    unmapped WhatsApp clicks in this range
+                  </p>
+                  <p className="text-xs text-amber-700">
+                    Not counted as leads anywhere on this page. Each one carries ad attribution and
+                    becomes a lead once sales maps it by RFID.
+                  </p>
+                </div>
+              </div>
+              <a
+                href="/crm/whatsapp-leads"
+                className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
+              >
+                Open WhatsApp leads
+              </a>
+            </div>
+          ) : null}
+
           <Card
             title="Lead flow over time"
             subtitle="Daily leads against the sales that came out of them."
