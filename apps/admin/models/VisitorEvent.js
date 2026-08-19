@@ -59,6 +59,34 @@ const visitorAttributionSchema = new mongoose.Schema(
   { _id: false, strict: true },
 );
 
+/**
+ * The click identity carried forward from earlier visits.
+ *
+ * `attribution` above is what THIS visit actually carried; this is what the
+ * visitor is still credited to. A visitor who arrives on a Search ad and comes
+ * back organically gets attribution.trafficType "organic" with carried.gclid
+ * still holding the ad click, so the journey stays honest while the conversion
+ * still reaches the campaign that paid for it. A later ad click overwrites
+ * these, which is what makes the newest campaign win.
+ */
+const carriedAttributionSchema = new mongoose.Schema(
+  {
+    gclid: { type: String, trim: true, default: "" },
+    gbraid: { type: String, trim: true, default: "" },
+    wbraid: { type: String, trim: true, default: "" },
+    msclkid: { type: String, trim: true, default: "" },
+    campaignId: { type: String, trim: true, default: "" },
+    utmSource: { type: String, trim: true, default: "" },
+    utmMedium: { type: String, trim: true, default: "" },
+    utmCampaign: { type: String, trim: true, default: "" },
+    trafficType: { type: String, trim: true, default: "" },
+    isPaid: { type: Boolean, default: false },
+    landingPage: { type: String, trim: true, default: "" },
+    referrerUrl: { type: String, trim: true, default: "" },
+  },
+  { _id: false, strict: true },
+);
+
 const visitorLocationSchema = new mongoose.Schema(
   {
     city: { type: String, trim: true, default: "" },
@@ -99,6 +127,7 @@ const visitorEventSchema = new mongoose.Schema(
     durationMs: { type: Number, min: 0, default: 0 },
     scrollDepth: { type: Number, min: 0, max: 100, default: 0 },
     attribution: { type: visitorAttributionSchema, default: () => ({}) },
+    carried: { type: carriedAttributionSchema, default: () => ({}) },
     location: { type: visitorLocationSchema, default: () => ({}) },
     visitor: { type: visitorDeviceSchema, default: () => ({}) },
     metadata: { type: mongoose.Schema.Types.Mixed, default: {} },
@@ -111,6 +140,9 @@ const visitorEventSchema = new mongoose.Schema(
 
 visitorEventSchema.index({ eventType: 1, eventAt: -1 });
 visitorEventSchema.index({ rfid: 1, eventType: 1, eventAt: -1 });
+// Serves both the journey timeline (one visitor, every event, in order) and the
+// last-touch click lookup, which sorts the same key the other way.
+visitorEventSchema.index({ rfid: 1, eventAt: -1 });
 visitorEventSchema.index({ eventType: 1, "metadata.whatsappCountable": 1, eventAt: -1 });
 visitorEventSchema.index({ pagePath: 1, eventAt: -1 });
 visitorEventSchema.index({ "metadata.productSlug": 1, eventAt: -1 });

@@ -114,6 +114,12 @@ function normalizeEvent(raw = {}) {
     utmContent: normalizedUtm.content || null,
     // Carried through verbatim so the Mongo-compat writer can persist them.
     clickIds,
+    // This visit's own source, untouched. Passed straight through rather than
+    // re-normalized here: re-reading click ids off pagePath is exactly what the
+    // carried block above already does, and doing it again would collapse the
+    // two back into one. Absent on events from an older bundle, and the writer
+    // falls back to the carried block for those.
+    visit: raw.visit && typeof raw.visit === "object" ? raw.visit : null,
     campaignId,
     landingPageUrl: normalizeText(raw.landingPageUrl || raw.landing_page_url).slice(0, 1000),
     trafficType: classification.trafficType || "direct",
@@ -328,7 +334,14 @@ process.on("SIGTERM", () => {
   shutdownRequested = true;
 });
 
-run().catch((error) => {
-  console.error("[tracking-worker] fatal error:", error);
-  process.exit(1);
-});
+// Guarded so the module can be required by the regression harness without
+// opening an SQS poller and a Postgres pool. pm2 runs this file directly
+// (`node scripts/workers/tracking-sqs-worker.cjs`), so the guard is true there.
+if (require.main === module) {
+  run().catch((error) => {
+    console.error("[tracking-worker] fatal error:", error);
+    process.exit(1);
+  });
+}
+
+module.exports = { __testables: { normalizeEvent } };

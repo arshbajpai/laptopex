@@ -369,6 +369,73 @@ function windowStart(days = PROVISIONAL_LEAD_WINDOW_DAYS) {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 }
 
+/** gclid > gbraid > wbraid, the same priority Google itself applies. */
+const LEAD_CLICK_ID_KEYS = ["gclid", "gbraid", "wbraid"];
+
+function pickLeadClickId(source = {}) {
+  for (const key of LEAD_CLICK_ID_KEYS) {
+    const value = normalizeText(source?.[key]);
+    if (value) {
+      return { type: key, value };
+    }
+  }
+  return null;
+}
+
+/** True once this lead's sale has been reported to Google under some click id. */
+function hasReportedConversion(lead = {}) {
+  return Boolean(lead?.googleConversionSent || lead?.googleOfflineConversionSent);
+}
+
+/**
+ * Merges a fresh attribution reading into a stored lead.
+ *
+ * Two different rules, because the fields answer two different questions:
+ *
+ *  - Descriptive fields stay FIRST touch. A blank is filled, a value is kept.
+ *  - The click identity is LAST touch. If the visitor comes back through a
+ *    different ad, that campaign is the one that paid for the sale and the one
+ *    the conversion has to reach. A return visit with no click id at all
+ *    (organic, direct) changes nothing, so the original ad keeps the credit.
+ *
+ * When the click identity does move, the whole attribution block moves with it.
+ * Replacing gclid alone would leave the new click sitting next to the old
+ * campaign name, medium and landing page - a row that describes no real visit.
+ *
+ * Nothing is touched once the conversion has already been uploaded: the stored
+ * click id is then the receipt for what Google was actually sent.
+ */
+function mergeLeadAttribution(existing = {}, incoming = {}) {
+  const incomingClick = pickLeadClickId(incoming);
+  const existingClick = pickLeadClickId({
+    gclid: existing?.gclid || existing?.attribution?.gclid,
+    gbraid: existing?.gbraid || existing?.attribution?.gbraid,
+    wbraid: existing?.wbraid || existing?.attribution?.wbraid,
+  });
+
+  if (
+    incomingClick &&
+    incomingClick.value !== existingClick?.value &&
+    !hasReportedConversion(existing)
+  ) {
+    const patch = {};
+    Object.entries(incoming).forEach(([key, value]) => {
+      patch[`attribution.${key}`] = value;
+    });
+    // The losing identifiers are cleared, not left behind. Google accepts one
+    // click id per event and picks by priority, so a stale gclid would outrank
+    // a fresh gbraid and send the conversion to the wrong campaign.
+    LEAD_CLICK_ID_KEYS.forEach((key) => {
+      patch[key] = key === incomingClick.type ? incomingClick.value : "";
+      patch[`attribution.${key}`] = key === incomingClick.type ? incomingClick.value : "";
+    });
+    patch.attributionUpdatedAt = new Date();
+    return patch;
+  }
+
+  return fillEmptyAttribution(existing, incoming);
+}
+
 /**
  * Fills only the fields that are still empty on the stored lead. First touch
  * wins: an attribution value already on the record is never overwritten.
@@ -441,7 +508,7 @@ export async function upsertProvisionalWhatsappLead({
     .lean();
 
   if (existing?._id) {
-    const patch = fillEmptyAttribution(existing, normalizedAttribution);
+    const patch = mergeLeadAttribution(existing, normalizedAttribution);
     if (Object.keys(patch).length > 0) {
       await CrmLead.updateOne({ _id: existing._id }, { $set: patch });
       return { enriched: true, leadId: existing._id.toString(), fields: Object.keys(patch) };
@@ -638,8 +705,9 @@ export async function claimProvisionalLead({
     lastStatusUpdatedAt: new Date(),
   };
 
-  // Attribution captured at click time outranks whatever the manual form sends.
-  Object.assign(set, fillEmptyAttribution(existing, normalizeAttribution(attribution)));
+  // Attribution captured at click time outranks whatever the manual form sends,
+  // except for a newer click id - see mergeLeadAttribution().
+  Object.assign(set, mergeLeadAttribution(existing, normalizeAttribution(attribution)));
 
   await CrmLead.updateOne(
     { _id: id },

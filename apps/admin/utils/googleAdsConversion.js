@@ -159,12 +159,74 @@ export function pickClickId(source = {}) {
 }
 
 /**
- * A WhatsApp/Call CrmLead is often created manually by sales staff long after
- * the click, so the identifier may only exist on the VisitorEvent. Resolution
- * order: lead columns -> lead attribution -> VisitorEvent by rfid -> by
- * sessionId. Nothing is ever guessed; absence returns null.
+ * Which click paid for this sale.
+ *
+ * Last touch, bounded by the conversion time. The visitor's own event history
+ * is consulted first because it is the only record that keeps moving: a lead
+ * row is a snapshot of the visit that created it, while the events know that
+ * the same visitor came back through a different campaign last week. Bounding
+ * on conversionAt is what keeps it honest in the other direction - a click that
+ * happened AFTER the sale did not cause it, and Google rejects a conversion
+ * older than its own click anyway.
+ *
+ * `carried` is preferred over `attribution` within a matched event. Both are
+ * present on paid landings and identical there; on an organic return visit only
+ * `carried` still holds the earlier ad click, which is exactly the case this
+ * has to keep crediting.
+ *
+ * The lead's own columns are the fallback, for WhatsApp and phone leads typed
+ * in by an agent days later with no matching events. Nothing is ever guessed;
+ * absence returns null.
+ *
+ * Exported for the regression harness, on the same reasoning as
+ * buildIngestRequestBody: which click a conversion is attributed to is the
+ * decision most worth asserting, and asserting it must not require calling
+ * Google.
  */
-async function resolveClickId(lead) {
+export async function resolveClickId(lead, { conversionAt = null } = {}) {
+  const rfid = normalizeRfid(lead?.rfid);
+  const sessionId = normalizeText(lead?.sessionId);
+  const matchers = [];
+  if (rfid) {
+    matchers.push({ rfid });
+  }
+  if (sessionId) {
+    matchers.push({ sessionId });
+  }
+
+  if (matchers.length > 0) {
+    const upperBound = toDate(conversionAt);
+    const event = await VisitorEvent.findOne({
+      $and: [
+        matchers.length === 1 ? matchers[0] : { $or: matchers },
+        {
+          $or: [
+            { "carried.gclid": { $nin: ["", null] } },
+            { "carried.gbraid": { $nin: ["", null] } },
+            { "carried.wbraid": { $nin: ["", null] } },
+            { "attribution.gclid": { $nin: ["", null] } },
+            { "attribution.gbraid": { $nin: ["", null] } },
+            { "attribution.wbraid": { $nin: ["", null] } },
+          ],
+        },
+        ...(upperBound ? [{ eventAt: { $lte: upperBound } }] : []),
+      ],
+    })
+      .sort({ eventAt: -1 })
+      .select(
+        "attribution.gclid attribution.gbraid attribution.wbraid " +
+          "carried.gclid carried.gbraid carried.wbraid eventAt rfid sessionId",
+      )
+      .lean();
+
+    const fromEvent = pickClickId(event?.carried) || pickClickId(event?.attribution);
+    if (fromEvent) {
+      // eventAt is needed to prove a createdAt-as-qualification time is after
+      // the click before it can be used.
+      return { ...fromEvent, source: "visitor_event_last_touch", eventAt: event?.eventAt || null };
+    }
+  }
+
   const direct = pickClickId(lead);
   if (direct) {
     return { ...direct, source: "lead" };
@@ -175,42 +237,63 @@ async function resolveClickId(lead) {
     return { ...fromAttribution, source: "lead.attribution" };
   }
 
-  const rfid = normalizeRfid(lead?.rfid);
-  const sessionId = normalizeText(lead?.sessionId);
-  const matchers = [];
-  if (rfid) {
-    matchers.push({ rfid });
-  }
-  if (sessionId) {
-    matchers.push({ sessionId });
-  }
-  if (matchers.length === 0) {
+  return null;
+}
+
+/**
+ * One sale, one conversion.
+ *
+ * An order qualifies its own CrmLead and every earlier form/WhatsApp lead for
+ * the same visitor, and each of those used to report independently. The
+ * transactionId sent to Google is the lead id, so Google saw them as unrelated
+ * events and counted every one - the same purchase paid for twice, and when the
+ * visitor had switched campaigns in between, once to each campaign.
+ *
+ * Matching on the order number rather than on rfid or mobile is deliberate: it
+ * is an exact statement that two rows describe one purchase, so a genuine
+ * repeat customer still reports a second sale.
+ *
+ * permanent_failed and skipped rows do NOT suppress a sibling. Those will never
+ * reach Google, and a sibling that can is the only remaining way to report a
+ * sale that really happened.
+ */
+async function findSiblingConversionForSameOrder(lead, kind) {
+  const orderNumber = normalizeText(lead?.conversion?.orderNumber);
+  if (!orderNumber) {
     return null;
   }
 
-  const event = await VisitorEvent.findOne({
-    $and: [
-      matchers.length === 1 ? matchers[0] : { $or: matchers },
-      {
-        $or: [
-          { "attribution.gclid": { $nin: ["", null] } },
-          { "attribution.gbraid": { $nin: ["", null] } },
-          { "attribution.wbraid": { $nin: ["", null] } },
-        ],
-      },
-    ],
+  const siblings = await CrmLead.find({
+    _id: { $ne: lead._id },
+    "conversion.orderNumber": orderNumber,
   })
-    .sort({ eventAt: -1 })
-    .select("attribution.gclid attribution.gbraid attribution.wbraid rfid sessionId")
+    .select("_id googleConversionSent googleOfflineConversionSent")
     .lean();
 
-  const fromEvent = pickClickId(event?.attribution);
-  if (fromEvent) {
-    // eventAt is needed to prove a createdAt-as-qualification time is after
-    // the click before it can be used.
-    return { ...fromEvent, source: "visitor_event", eventAt: event?.eventAt || null };
+  if (siblings.length === 0) {
+    return null;
   }
-  return null;
+
+  if (kind === CONVERSION_KIND.SALES_QUALIFIED) {
+    // Covers the July/August rows uploaded by hand, which have the sent flags
+    // but no queue row behind them.
+    const alreadySent = siblings.find(
+      (item) => item.googleConversionSent || item.googleOfflineConversionSent,
+    );
+    if (alreadySent) {
+      return { leadId: alreadySent._id, status: "sent" };
+    }
+  }
+
+  const queued = await ConversionUploadQueue.findOne({
+    leadId: { $in: siblings.map((item) => item._id) },
+    conversionKind: kind,
+    status: { $in: ["pending", "sent", "failed"] },
+  })
+    .select("leadId status")
+    .lean();
+
+  return queued || null;
 }
 
 /** Earliest click event for this lead, used to validate the conversion time. */
@@ -603,7 +686,18 @@ export async function sendGoogleAdsConversion(
 
   await connectToDatabase();
 
-  const clickId = await resolveClickId(lead);
+  // Bound the last-touch lookup before the conversion time is finally resolved.
+  // A queued row carries the time it was judged at, which is the normal path;
+  // the stamped qualifiedAt covers a direct in-process call. Absent both, the
+  // lookup runs unbounded, which is the behaviour this replaced.
+  const conversionAtHint =
+    toDate(conversionDateTimeOverride) ||
+    toDate(lead?.qualifiedAt) ||
+    toDate(lead?.potentialLeadMarkedAt) ||
+    toDate(lead?.conversion?.convertedAt) ||
+    null;
+
+  const clickId = await resolveClickId(lead, { conversionAt: conversionAtHint });
   if (!clickId) {
     // No click identifier anywhere: this lead did not originate from an ad.
     // Never invent one - an unattributable conversion must stay unuploaded.
@@ -916,6 +1010,21 @@ export async function reportSalesQualified(leadOrId, { context = "" } = {}) {
         `[google-ads-conversion] refused kind=sales_qualified lead=${lead._id} reason=order_cancelled`,
       );
       return { skipped: true, reason: "order_cancelled" };
+    }
+
+    // One sale, one conversion. See findSiblingConversionForSameOrder().
+    const sibling = await findSiblingConversionForSameOrder(lead, CONVERSION_KIND.SALES_QUALIFIED);
+    if (sibling) {
+      console.info(
+        `[google-ads-conversion] not queued kind=sales_qualified lead=${lead._id} ` +
+          `reason=same_order_already_reported by=${sibling.leadId} status=${sibling.status}`,
+      );
+      return {
+        queued: false,
+        kind: CONVERSION_KIND.SALES_QUALIFIED,
+        reason: "same_order_already_reported",
+        reportedByLeadId: sibling.leadId?.toString?.() || "",
+      };
     }
 
     // Stamp the conversion time once, at the moment we first see it qualified.

@@ -71,7 +71,10 @@ export default function AdminHappyCustomersPage() {
   const [pageSize, setPageSize] = useState(20);
   const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [cityOptions, setCityOptions] = useState([]);
-  const [previewItem, setPreviewItem] = useState(null);
+  // The preview is tracked by id, not by a copy of the row, so Prev/Next can
+  // walk the list and so an inline edit behind the modal stays reflected in it.
+  const [previewId, setPreviewId] = useState("");
+  const [downloadingId, setDownloadingId] = useState("");
 
   const isEditing = Boolean(editingId);
 
@@ -79,6 +82,67 @@ export default function AdminHappyCustomersPage() {
     () => [...feeds].sort((a, b) => toNumber(a.displayOrder) - toNumber(b.displayOrder)),
     [feeds],
   );
+
+  // Navigation is over the rows currently on screen. Reaching past either end
+  // would mean fetching another page mid-modal, so the arrows stop there.
+  const previewIndex = previewId ? sortedFeeds.findIndex((item) => item.id === previewId) : -1;
+  const previewItem = previewIndex >= 0 ? sortedFeeds[previewIndex] : null;
+
+  // A row can vanish under the modal — deleted, or filtered out by a reload. If
+  // the id no longer resolves, close rather than leave an empty dialog open.
+  useEffect(() => {
+    if (previewId && previewIndex < 0) {
+      setPreviewId("");
+    }
+  }, [previewId, previewIndex]);
+
+  function showPreviewAt(nextIndex) {
+    const target = sortedFeeds[nextIndex];
+    if (target) {
+      setPreviewId(target.id);
+    }
+  }
+
+  /**
+   * Downloads through our own origin: the images sit on S3, where the anchor
+   * `download` attribute is ignored, so a plain link would open the image
+   * instead of saving it. Errors land in the page banner rather than replacing
+   * the modal with a JSON body.
+   */
+  async function handleDownload(item) {
+    if (!item?.id || downloadingId) {
+      return;
+    }
+    setDownloadingId(item.id);
+    setError("");
+    try {
+      const response = await fetch(`/api/admin/modules/happy-customers/${item.id}/download`, {
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        setError(payload?.message || "Failed to download the image.");
+        return;
+      }
+
+      const disposition = response.headers.get("content-disposition") || "";
+      const fileName = disposition.match(/filename="([^"]+)"/)?.[1] || "happy-customer.webp";
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch {
+      setError("Failed to download the image.");
+    } finally {
+      setDownloadingId("");
+    }
+  }
 
   // Absolute index of the first row on this page. Drag-to-reorder sends it so
   // positions are written relative to the whole collection, not the page.
@@ -736,7 +800,7 @@ export default function AdminHappyCustomersPage() {
                           handler on the <img>, so it is keyboard reachable. */}
                       <button
                         type="button"
-                        onClick={() => setPreviewItem(item)}
+                        onClick={() => setPreviewId(item.id)}
                         className="block rounded-md ring-offset-2 transition hover:opacity-80 focus:outline-none focus:ring-2 focus:ring-slate-400"
                         title="Click to view full image"
                       >
@@ -918,18 +982,25 @@ export default function AdminHappyCustomersPage() {
         </p>
       ) : null}
 
-      {/* Full-image preview. Backdrop click and Escape both close it; the inner
-          panel stops propagation so clicking the photo itself does not. */}
+      {/* Full-image preview with gallery navigation. Backdrop click and Escape
+          close it; the arrow keys step through the page without closing. The
+          inner panel stops propagation so clicking the photo does not close. */}
       {previewItem ? (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Customer image preview"
           tabIndex={-1}
-          onClick={() => setPreviewItem(null)}
+          onClick={() => setPreviewId("")}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
-              setPreviewItem(null);
+              setPreviewId("");
+            } else if (event.key === "ArrowLeft") {
+              event.preventDefault();
+              showPreviewAt(previewIndex - 1);
+            } else if (event.key === "ArrowRight") {
+              event.preventDefault();
+              showPreviewAt(previewIndex + 1);
             }
           }}
           ref={(node) => node?.focus()}
@@ -949,22 +1020,63 @@ export default function AdminHappyCustomersPage() {
                   {previewItem.laptopModel ? ` · ${previewItem.laptopModel}` : ""}
                 </p>
               </div>
+              <div className="flex flex-none items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleDownload(previewItem)}
+                  disabled={downloadingId === previewItem.id}
+                  className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {downloadingId === previewItem.id ? "Downloading..." : "Download"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewId("")}
+                  className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            <div className="relative">
+              <img
+                src={previewItem.imagePath || previewItem.thumbnailPath}
+                alt={previewItem.altText || previewItem.caption || "Customer image"}
+                className="mx-auto max-h-[70vh] w-auto rounded-lg object-contain"
+              />
+              {/* Overlaid on the image so the arrows sit where the eye already
+                  is, instead of below the fold on a tall photo. */}
               <button
                 type="button"
-                onClick={() => setPreviewItem(null)}
-                className="flex-none rounded-md border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                onClick={() => showPreviewAt(previewIndex - 1)}
+                disabled={previewIndex <= 0}
+                aria-label="Previous image"
+                className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 px-3 py-2 text-lg font-semibold text-slate-700 shadow transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-30"
               >
-                Close
+                &#8249;
+              </button>
+              <button
+                type="button"
+                onClick={() => showPreviewAt(previewIndex + 1)}
+                disabled={previewIndex >= sortedFeeds.length - 1}
+                aria-label="Next image"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 px-3 py-2 text-lg font-semibold text-slate-700 shadow transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-30"
+              >
+                &#8250;
               </button>
             </div>
-            <img
-              src={previewItem.imagePath || previewItem.thumbnailPath}
-              alt={previewItem.altText || previewItem.caption || "Customer image"}
-              className="mx-auto max-h-[70vh] w-auto rounded-lg object-contain"
-            />
+
             {previewItem.caption ? (
               <p className="mt-3 text-sm text-slate-600">{previewItem.caption}</p>
             ) : null}
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs text-slate-500">
+              <span>
+                Image {previewIndex + 1} of {sortedFeeds.length} on this page
+              </span>
+              <span>Use &larr; &rarr; keys to move, Esc to close</span>
+            </div>
           </div>
         </div>
       ) : null}

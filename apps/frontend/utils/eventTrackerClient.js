@@ -83,6 +83,28 @@ function buildEventPayload(eventType, payload = {}) {
       adGroupId: normalizeText(attribution?.adGroupId || ""),
     },
     landingPageUrl: normalizeText(attribution?.landingPageUrl || ""),
+    // How the visitor arrived THIS time, unmerged. Everything above is the
+    // carried-forward block that decides which campaign gets paid; this is what
+    // the journey reads. Sent on the queue path too, because that is the path
+    // production actually runs - the direct endpoint is the fallback.
+    visit: {
+      utmSource: normalizeText(attribution?.visit?.utmSource || ""),
+      utmMedium: normalizeText(attribution?.visit?.utmMedium || ""),
+      utmCampaign: normalizeText(attribution?.visit?.utmCampaign || ""),
+      utmTerm: normalizeText(attribution?.visit?.utmTerm || ""),
+      utmContent: normalizeText(attribution?.visit?.utmContent || ""),
+      utmId: normalizeText(attribution?.visit?.utmId || ""),
+      gclid: normalizeText(attribution?.visit?.gclid || ""),
+      gbraid: normalizeText(attribution?.visit?.gbraid || ""),
+      wbraid: normalizeText(attribution?.visit?.wbraid || ""),
+      msclkid: normalizeText(attribution?.visit?.msclkid || ""),
+      srsltid: normalizeText(attribution?.visit?.srsltid || ""),
+      gadCampaignId: normalizeText(attribution?.visit?.gadCampaignId || ""),
+      gadSource: normalizeText(attribution?.visit?.gadSource || ""),
+      adGroupId: normalizeText(attribution?.visit?.adGroupId || ""),
+      referrerUrl: normalizeText(attribution?.visit?.referrerUrl || ""),
+      landingPageUrl: normalizeText(attribution?.visit?.landingPageUrl || ""),
+    },
     timestamp: new Date().toISOString(),
     metadata: {
       ...(payload.metadata && typeof payload.metadata === "object" ? payload.metadata : {}),

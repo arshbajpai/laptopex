@@ -116,6 +116,9 @@ const crmLeadSchema = new mongoose.Schema(
     gclid: { type: String, trim: true, default: "" },
     gbraid: { type: String, trim: true, default: "" },
     wbraid: { type: String, trim: true, default: "" },
+    // Stamped when a later ad click replaced the stored click identity. Blank on
+    // a lead whose attribution never moved off its first touch.
+    attributionUpdatedAt: { type: Date, default: null },
     googleConversionSent: { type: Boolean, default: false },
     googleConversionSentAt: { type: Date, default: null },
     googleOfflineConversionSent: { type: Boolean, default: false },

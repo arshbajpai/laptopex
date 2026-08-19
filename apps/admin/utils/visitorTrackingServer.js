@@ -230,6 +230,24 @@ function sanitizeMetadataForStorage(value) {
   return output;
 }
 
+/** Compact form of the carried block that rides along on every stored event. */
+function buildCarriedAttribution(attribution = {}) {
+  return {
+    gclid: normalizeText(attribution?.gclid),
+    gbraid: normalizeText(attribution?.gbraid),
+    wbraid: normalizeText(attribution?.wbraid),
+    msclkid: normalizeText(attribution?.msclkid),
+    campaignId: normalizeText(attribution?.campaignId),
+    utmSource: normalizeText(attribution?.utmSource),
+    utmMedium: normalizeText(attribution?.utmMedium),
+    utmCampaign: normalizeText(attribution?.utmCampaign),
+    trafficType: normalizeText(attribution?.trafficType),
+    isPaid: Boolean(attribution?.isPaid),
+    landingPage: normalizeText(attribution?.landingPage),
+    referrerUrl: normalizeText(attribution?.referrerUrl),
+  };
+}
+
 export function normalizeTrackingPayload(payload = {}, request) {
   const pageUrl = normalizeUrl(payload?.pageUrl || payload?.page_url);
   const pathFromUrl = normalizePagePath(pageUrl);
@@ -237,7 +255,9 @@ export function normalizeTrackingPayload(payload = {}, request) {
   const referrerUrl = normalizeUrl(
     payload?.referrerUrl || payload?.referrer_url || payload?.referrer || request.headers.get("referer"),
   );
-  const attribution = normalizeAttributionPayload(
+  // Carried forward across visits: this is what decides which campaign gets
+  // paid, and it is what CRM leads are stamped with.
+  const carriedAttribution = normalizeAttributionPayload(
     {
       ...(payload?.attribution || {}),
       ...(payload?.tracking || {}),
@@ -246,6 +266,24 @@ export function normalizeTrackingPayload(payload = {}, request) {
     },
     pageUrl,
   );
+
+  // How the visitor actually arrived THIS time. Sent by the client as its own
+  // block; older clients and server-side callers do not send it, and for those
+  // the carried block is the only thing available - the previous behaviour.
+  const visitPayload = payload?.visitTracking || payload?.visit_tracking || null;
+  const attribution = visitPayload
+    ? normalizeAttributionPayload(
+        {
+          ...visitPayload,
+          pageUrl,
+          // Deliberately not falling back to the carried referrer: an empty
+          // referrer on a repeat visit is a real signal (direct), not a gap to
+          // be filled from the first visit.
+          referrerUrl: normalizeUrl(visitPayload?.referrerUrl || visitPayload?.referrer_url),
+        },
+        pageUrl,
+      )
+    : carriedAttribution;
   const timestamp = normalizeDate(payload?.timestamp);
   const durationMs = normalizeInteger(payload?.durationMs || payload?.duration_ms, 0, 0, 600000);
   const scrollDepth = normalizeInteger(payload?.scrollDepth || payload?.scroll_depth, 0, 0, 100);
@@ -265,10 +303,12 @@ export function normalizeTrackingPayload(payload = {}, request) {
     eventAt: timestamp,
     durationMs,
     scrollDepth,
-    attribution: {
-      ...attribution,
-      referrerUrl,
-    },
+    // No referrerUrl override here: normalizeAttributionPayload already resolved
+    // it from the right source for each block, and forcing the request-level one
+    // back in would overwrite this visit's real referrer with the carried one.
+    attribution,
+    carriedAttribution,
+    carried: buildCarriedAttribution(carriedAttribution),
     location,
     visitor: {
       ipAddress: normalizeText(getRequestIp(request)),
@@ -420,6 +460,7 @@ export async function recordVisitorEvent({
     durationMs: normalized.durationMs,
     scrollDepth: normalized.scrollDepth,
     attribution: normalized.attribution,
+    carried: normalized.carried,
     location: normalized.location,
     visitor: normalized.visitor,
     metadata: sanitizeMetadataForStorage(eventMetadata),
@@ -446,13 +487,22 @@ export async function recordVisitorEvent({
   };
 }
 
+/**
+ * A CRM lead is stamped with the CARRIED block, not this visit's own.
+ *
+ * The lead exists to be credited to a campaign, and a visitor who first arrived
+ * on an ad still belongs to that ad when they come back organically to convert.
+ * The per-visit truth is not lost - it stays on the VisitorEvent rows, which is
+ * what the journey reads.
+ */
 export function normalizeCrmTrackingContext(raw = {}, request) {
   const normalized = normalizeTrackingPayload(raw, request);
   return {
     rfid: normalized.rfid,
     sessionId: normalized.sessionId,
     pageUrl: normalized.pageUrl,
-    attribution: normalized.attribution,
+    attribution: normalized.carriedAttribution,
+    visitAttribution: normalized.attribution,
     location: normalized.location,
     visitor: normalized.visitor,
   };

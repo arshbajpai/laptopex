@@ -135,6 +135,49 @@ function normalizeAttribution(event = {}) {
   };
 }
 
+/**
+ * This visit's own attribution, from the `visit` block the client sends.
+ *
+ * The queue path is what production runs, so without this the per-visit split
+ * would exist only on the direct endpoint and every repeat visit would keep
+ * reading as paid. An event from an older bundle carries no `visit` block; it
+ * falls back to the carried attribution, which is what it always did.
+ */
+function normalizeVisitAttribution(event = {}) {
+  const visit = event?.visit && typeof event.visit === "object" ? event.visit : null;
+  if (!visit) {
+    return null;
+  }
+  return normalizeAttribution({
+    utm: visit,
+    ...visit,
+    referrer: normalizeText(visit.referrer || visit.referrerUrl),
+    landingPageUrl: normalizeText(visit.landingPageUrl),
+    // Blank on purpose: classification must read the click ids the client put in
+    // the visit block, never re-read them off the landing path.
+    pagePath: "",
+    pageUrl: "",
+  });
+}
+
+/** The compact carried-forward block the journey and conversions both read. */
+function buildCarriedAttribution(attribution = {}) {
+  return {
+    gclid: normalizeText(attribution.gclid),
+    gbraid: normalizeText(attribution.gbraid),
+    wbraid: normalizeText(attribution.wbraid),
+    msclkid: normalizeText(attribution.msclkid),
+    campaignId: normalizeText(attribution.campaignId),
+    utmSource: normalizeText(attribution.utmSource),
+    utmMedium: normalizeText(attribution.utmMedium),
+    utmCampaign: normalizeText(attribution.utmCampaign),
+    trafficType: normalizeText(attribution.trafficType),
+    isPaid: Boolean(attribution.isPaid),
+    landingPage: normalizeText(attribution.landingPage),
+    referrerUrl: normalizeText(attribution.referrerUrl),
+  };
+}
+
 function normalizeVisitor(metadata = {}) {
   const visitor = metadata?.visitor && typeof metadata.visitor === "object" ? metadata.visitor : {};
   return {
@@ -168,6 +211,8 @@ function mapEventType(eventType) {
 function normalizeEventDoc(event = {}) {
   const metadata = event?.metadata && typeof event.metadata === "object" ? event.metadata : {};
   const eventType = mapEventType(event.eventType);
+  const carriedAttribution = normalizeAttribution(event);
+  const visitAttribution = normalizeVisitAttribution(event);
 
   return {
     rfid: normalizeText(metadata.rfid).toUpperCase(),
@@ -179,7 +224,8 @@ function normalizeEventDoc(event = {}) {
     pageTitle: normalizeText(metadata.pageTitle),
     durationMs: Math.max(0, Number(event.durationMs || metadata.durationMs || 0)) || 0,
     scrollDepth: Math.max(0, Math.min(100, Number(metadata.scrollDepth || 0))) || 0,
-    attribution: normalizeAttribution(event),
+    attribution: visitAttribution || carriedAttribution,
+    carried: buildCarriedAttribution(carriedAttribution),
     location: normalizeLocation(metadata),
     visitor: normalizeVisitor(metadata),
     metadata,
@@ -262,4 +308,12 @@ async function writeTrackingEventsToMongoCompat(events = []) {
 module.exports = {
   isMongoCompatEnabled,
   writeTrackingEventsToMongoCompat,
+  // Exposed so the harness can assert the document this writer produces without
+  // needing a Mongo connection.
+  __testables: {
+    normalizeEventDoc,
+    normalizeAttribution,
+    normalizeVisitAttribution,
+    buildCarriedAttribution,
+  },
 };

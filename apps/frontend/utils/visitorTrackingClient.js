@@ -135,6 +135,46 @@ export function markVisitorSessionStarted() {
   return true;
 }
 
+/**
+ * What THIS visit actually carried - read from the current URL and the real
+ * document.referrer only, with nothing merged in from storage.
+ *
+ * Kept separate from the carried-forward block below because the two answer
+ * different questions. "Which campaign should be paid for the sale?" is a
+ * carried-forward question: a visitor who arrives on an ad and returns
+ * organically still belongs to that ad. "How did this visitor arrive this
+ * time?" is a per-visit question, and merging the two is what made every
+ * repeat visit look paid.
+ */
+function readCurrentVisitAttribution() {
+  if (!isBrowser()) {
+    return {};
+  }
+
+  const params = new URL(window.location.href).searchParams;
+  return {
+    utmSource: normalizeText(params.get("utm_source")).toLowerCase(),
+    utmMedium: normalizeText(params.get("utm_medium")).toLowerCase(),
+    utmCampaign: normalizeText(params.get("utm_campaign")).toLowerCase(),
+    utmTerm: normalizeText(params.get("utm_term")).toLowerCase(),
+    utmContent: normalizeText(params.get("utm_content")).toLowerCase(),
+    // Click identifiers are case-sensitive - never lowercased.
+    gclid: normalizeText(params.get("gclid")),
+    gbraid: normalizeText(params.get("gbraid")),
+    wbraid: normalizeText(params.get("wbraid")),
+    msclkid: normalizeText(params.get("msclkid")),
+    srsltid: normalizeText(params.get("srsltid")),
+    utmId: normalizeText(params.get("utm_id")),
+    gadCampaignId: normalizeText(params.get("gad_campaignid")),
+    gadSource: normalizeText(params.get("gad_source")),
+    adGroupId: normalizeText(params.get("adgroupid")),
+    // The real referrer and the page actually landed on this time, not the
+    // first-ever ones held in storage.
+    referrerUrl: normalizeUrl(document.referrer),
+    landingPageUrl: normalizeUrl(window.location.href),
+  };
+}
+
 export function captureAttributionFromPage() {
   if (!isBrowser()) {
     return {};
@@ -166,8 +206,10 @@ export function captureAttributionFromPage() {
     lastPageUrl: currentUrl,
   };
 
+  // Only the carried block is persisted. `visit` is derived fresh every call -
+  // storing it would make it carried-forward too, which is the exact bug.
   writeAttributionStorage(merged);
-  return merged;
+  return { ...merged, visit: readCurrentVisitAttribution() };
 }
 
 export function getVisitorTrackingContext() {
@@ -202,6 +244,28 @@ export function getVisitorTrackingContext() {
       adGroupId: attribution?.adGroupId || "",
       landingPageUrl: attribution?.landingPageUrl || "",
       referrerUrl: attribution?.referrerUrl || "",
+    },
+    // This visit's own, unmerged source. The server stores it as the event's
+    // attribution so the journey shows how the visitor really arrived each
+    // time, while `tracking` above stays the carried-forward block that decides
+    // which campaign gets paid.
+    visitTracking: {
+      utmSource: attribution?.visit?.utmSource || "",
+      utmMedium: attribution?.visit?.utmMedium || "",
+      utmCampaign: attribution?.visit?.utmCampaign || "",
+      utmTerm: attribution?.visit?.utmTerm || "",
+      utmContent: attribution?.visit?.utmContent || "",
+      gclid: attribution?.visit?.gclid || "",
+      gbraid: attribution?.visit?.gbraid || "",
+      wbraid: attribution?.visit?.wbraid || "",
+      msclkid: attribution?.visit?.msclkid || "",
+      srsltid: attribution?.visit?.srsltid || "",
+      utmId: attribution?.visit?.utmId || "",
+      gadCampaignId: attribution?.visit?.gadCampaignId || "",
+      gadSource: attribution?.visit?.gadSource || "",
+      adGroupId: attribution?.visit?.adGroupId || "",
+      landingPageUrl: attribution?.visit?.landingPageUrl || "",
+      referrerUrl: attribution?.visit?.referrerUrl || "",
     },
   };
 }

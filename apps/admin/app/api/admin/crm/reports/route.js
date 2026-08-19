@@ -9,13 +9,7 @@ import {
   normalizeText,
   toEndOfDay,
 } from "@/utils/adminCrm";
-
-function toPercent(value, total) {
-  if (!Number(total)) {
-    return 0;
-  }
-  return Number(((Number(value) / Number(total)) * 100).toFixed(1));
-}
+import { buildLeadAnalyticsStages, percent as toPercent, QUALIFIED_SUM } from "@/utils/crmAnalytics";
 
 function handleDatabaseError(error, fallbackMessage) {
   const isMongoSelectionError =
@@ -62,127 +56,17 @@ export async function GET(request) {
     const leadDateMatch = { createdAt: { $gte: fromDate, $lte: toDate } };
 
     const [salesRows, sourceRows] = await Promise.all([
+      // The qualified/contacted definitions live in crmAnalytics so this report
+      // and the CRM performance report can never drift apart on what a sale is.
       CrmLead.aggregate([
         { $match: leadDateMatch },
-        {
-          $addFields: {
-            normalizedSource: { $toLower: { $ifNull: ["$source", ""] } },
-            normalizedLeadStatus: { $toLower: { $ifNull: ["$leadStatus", ""] } },
-            normalizedConversionType: {
-              $toLower: { $ifNull: ["$conversion.conversionType", ""] },
-            },
-            sourceRefOrderId: {
-              $cond: [
-                {
-                  $regexMatch: {
-                    input: { $ifNull: ["$sourceRefId", ""] },
-                    regex: /^[a-fA-F0-9]{24}$/,
-                  },
-                },
-                { $toObjectId: "$sourceRefId" },
-                null,
-              ],
-            },
-          },
-        },
-        {
-          $lookup: {
-            from: "orders",
-            let: {
-              conversionOrderId: "$conversion.orderId",
-              sourceOrderId: "$sourceRefOrderId",
-            },
-            pipeline: [
-              {
-                $match: {
-                  $expr: {
-                    $or: [
-                      { $eq: ["$_id", "$$conversionOrderId"] },
-                      { $eq: ["$_id", "$$sourceOrderId"] },
-                    ],
-                  },
-                },
-              },
-              { $project: { _id: 1, orderStatus: 1 } },
-              { $limit: 1 },
-            ],
-            as: "linkedOrderDocs",
-          },
-        },
-        {
-          $addFields: {
-            linkedOrderStatus: {
-              $toLower: {
-                $ifNull: [{ $first: "$linkedOrderDocs.orderStatus" }, ""],
-              },
-            },
-            isOrderRelatedLead: {
-              $or: [
-                { $eq: ["$normalizedSource", "order"] },
-                { $eq: ["$normalizedConversionType", "order"] },
-              ],
-            },
-            isSalesQualifiedStatus: {
-              $or: [
-                { $eq: ["$normalizedLeadStatus", "sales_qualified"] },
-                { $eq: ["$normalizedLeadStatus", "converted"] },
-              ],
-            },
-          },
-        },
+        ...buildLeadAnalyticsStages(),
         {
           $group: {
             _id: "$assignedUserName",
             leadsAssigned: { $sum: 1 },
-            leadsContacted: {
-              $sum: {
-                $cond: [
-                  {
-                    $in: [
-                      "$normalizedLeadStatus",
-                      [
-                        "contacted",
-                        "interested",
-                        "follow_up",
-                        "negotiation",
-                        "sales_qualified",
-                        "converted",
-                        "not_interested",
-                        "lost",
-                      ],
-                    ],
-                  },
-                  1,
-                  0,
-                ],
-              },
-            },
-            salesQualified: {
-              $sum: {
-                $cond: [
-                  {
-                    $or: [
-                      {
-                        $and: [
-                          { $eq: ["$isOrderRelatedLead", true] },
-                          { $ne: ["$linkedOrderStatus", ""] },
-                          { $ne: ["$linkedOrderStatus", "pending"] },
-                          { $ne: ["$linkedOrderStatus", "cancelled"] },
-                        ],
-                      },
-                      {
-                        $and: [
-                          { $eq: ["$isOrderRelatedLead", false] },
-                          { $eq: ["$isSalesQualifiedStatus", true] },
-                        ],
-                      },
-                    ],
-                  },
-                  1,
-                  0,
-                ],
-              },
-            },
+            leadsContacted: { $sum: { $cond: ["$isContactedLead", 1, 0] } },
+            salesQualified: QUALIFIED_SUM,
           },
         },
         { $sort: { leadsAssigned: -1 } },

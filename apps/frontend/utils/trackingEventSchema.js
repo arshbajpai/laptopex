@@ -194,6 +194,24 @@ export function validateAndNormalizeEvent(raw = {}, context = {}) {
   const utm = normalizeUtm(raw?.utm || raw?.tracking || {});
   const clickIds = normalizeClickIds(raw?.clickIds || raw?.tracking || raw?.utm || {}, pagePath);
 
+  // This visit's own source, kept separate from the carried block above.
+  //
+  // Deliberately NOT falling back to pagePath for the click ids: a repeat
+  // visitor lands on a URL with no gclid, and reading one off the path would
+  // reintroduce exactly the merge this field exists to undo. An older bundle
+  // that sends no `visit` block yields an empty one, and the worker then falls
+  // back to the carried values - the previous behaviour, not a broken row.
+  const visitRaw = raw?.visit && typeof raw.visit === "object" ? raw.visit : null;
+  const visit = visitRaw
+    ? {
+        ...normalizeUtm(visitRaw),
+        ...normalizeClickIds(visitRaw, ""),
+        referrer: normalizeReferrer(visitRaw?.referrerUrl || visitRaw?.referrer),
+        landingPageUrl: normalizeShortText(visitRaw?.landingPageUrl, 1000),
+        present: true,
+      }
+    : null;
+
   const normalized = {
     eventId: normalizeEventId(raw?.eventId || raw?.event_id),
     sessionId,
@@ -210,6 +228,7 @@ export function validateAndNormalizeEvent(raw = {}, context = {}) {
       gadCampaignId: clickIds.gadCampaignId,
     }),
     landingPageUrl: normalizeShortText(raw?.landingPageUrl || raw?.landing_page_url, 1000),
+    ...(visit ? { visit } : {}),
     timestamp: toIsoString(raw?.timestamp),
     metadata: sanitizeMetadata(raw?.metadata || {}),
   };
