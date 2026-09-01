@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ensureRfidCookie } from "@/utils/rfidClient";
 import { getVisitorTrackingContext } from "@/utils/visitorTrackingClient";
-import { executeRecaptcha } from "@/utils/recaptchaClient";
+import { executeRecaptcha, preloadRecaptcha } from "@/utils/recaptchaClient";
 import {
   fetchFormConfiguration,
   getDefaultFormConfiguration,
@@ -59,6 +59,10 @@ export default function ContactFormClient({ source = "contact-page", formKey = "
     () => (Array.isArray(config?.fields) ? config.fields.filter((field) => field.enabled !== false) : []),
     [config?.fields],
   );
+
+  useEffect(() => {
+    preloadRecaptcha();
+  }, []);
 
   useEffect(() => {
     let mounted = true;

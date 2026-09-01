@@ -5,7 +5,7 @@ import {
   fetchFormConfiguration,
   getDefaultFormConfiguration,
 } from "@/utils/formConfigurationClient";
-import { executeRecaptcha } from "@/utils/recaptchaClient";
+import { executeRecaptcha, preloadRecaptcha } from "@/utils/recaptchaClient";
 import {
   SUPPORT_CITIES_BY_STATE,
   SUPPORT_STATE_OPTIONS,
@@ -100,6 +100,29 @@ function getFieldConfig(formConfig, key) {
   return (formConfig?.fields || []).find((field) => field.key === key) || null;
 }
 
+/**
+ * Sends a captcha-protected request, minting a fresh token once more if the
+ * server says the first one was stale. A ticket with attachments can take
+ * longer to upload than the two minutes a token stays valid, and the visitor
+ * should not have to retype the form because of that.
+ */
+async function submitWithCaptcha(action, sendRequest) {
+  let result = null;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const recaptchaToken = await executeRecaptcha(action);
+    const response = await sendRequest(recaptchaToken);
+    const payload = await response.json().catch(() => ({}));
+    result = { response, payload };
+
+    if (payload?.code !== "captcha_verification_failed" || payload?.retryable !== true) {
+      break;
+    }
+  }
+
+  return result;
+}
+
 const INITIAL_RAISE_FORM = {
   name: "",
   email: "",
@@ -164,6 +187,13 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
   const [closingTicket, setClosingTicket] = useState(false);
   const [replyError, setReplyError] = useState("");
   const [replySuccess, setReplySuccess] = useState("");
+
+  useEffect(() => {
+    // Warm reCAPTCHA up while the visitor fills the form. v3 scores on what it
+    // observes during the visit, so loading it only at submit time makes real
+    // people look like bots.
+    preloadRecaptcha();
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -249,24 +279,28 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
     setSubmittingRaise(true);
 
     try {
-      const recaptchaToken = await executeRecaptcha("support_ticket_create");
-      const formData = new FormData();
-      Object.entries(raiseForm).forEach(([key, value]) => {
-        formData.append(key, normalizeText(value));
-      });
+      const { response, payload } = await submitWithCaptcha(
+        "support_ticket_create",
+        (recaptchaToken) => {
+          const formData = new FormData();
+          Object.entries(raiseForm).forEach(([key, value]) => {
+            formData.append(key, normalizeText(value));
+          });
 
-      if (typeof window !== "undefined") {
-        formData.append("pageUrl", window.location.href);
-      }
+          if (typeof window !== "undefined") {
+            formData.append("pageUrl", window.location.href);
+          }
 
-      raiseAttachments.forEach((file) => formData.append("attachments", file));
-      formData.append("recaptchaToken", recaptchaToken);
+          raiseAttachments.forEach((file) => formData.append("attachments", file));
+          formData.append("recaptchaToken", recaptchaToken);
 
-      const response = await fetch("/api/support/tickets", {
-        method: "POST",
-        body: formData,
-      });
-      const payload = await response.json().catch(() => ({}));
+          return fetch("/api/support/tickets", {
+            method: "POST",
+            body: formData,
+          });
+        },
+      );
+
       if (!response.ok || !payload?.success) {
         setRaiseError(payload?.message || "Failed to create support ticket.");
         return;
@@ -341,20 +375,23 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
     setSubmittingReply(true);
 
     try {
-      const recaptchaToken = await executeRecaptcha("support_ticket_reply");
-      const formData = new FormData();
-      formData.append("ticketNumber", trackedTicket.ticketNumber);
-      formData.append("email", trackForm.email);
-      formData.append("name", normalizeText(replyForm.name));
-      formData.append("message", normalizeText(replyForm.message));
-      replyAttachments.forEach((file) => formData.append("attachments", file));
-      formData.append("recaptchaToken", recaptchaToken);
+      const { response, payload } = await submitWithCaptcha(
+        "support_ticket_reply",
+        (recaptchaToken) => {
+          const formData = new FormData();
+          formData.append("ticketNumber", trackedTicket.ticketNumber);
+          formData.append("email", trackForm.email);
+          formData.append("name", normalizeText(replyForm.name));
+          formData.append("message", normalizeText(replyForm.message));
+          replyAttachments.forEach((file) => formData.append("attachments", file));
+          formData.append("recaptchaToken", recaptchaToken);
 
-      const response = await fetch("/api/support/tickets/reply", {
-        method: "POST",
-        body: formData,
-      });
-      const payload = await response.json().catch(() => ({}));
+          return fetch("/api/support/tickets/reply", {
+            method: "POST",
+            body: formData,
+          });
+        },
+      );
       if (!response.ok || !payload?.success) {
         setReplyError(payload?.message || "Failed to submit reply.");
         return;
@@ -381,19 +418,20 @@ export default function SupportDeskClient({ supportSettings, supportPhone, suppo
     setClosingTicket(true);
 
     try {
-      const recaptchaToken = await executeRecaptcha("support_ticket_close");
-      const response = await fetch("/api/support/tickets/close", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ticketNumber: trackedTicket.ticketNumber,
-          email: normalizeText(trackForm.email),
-          name: normalizeText(replyForm.name || trackedTicket?.customer?.name),
-          recaptchaToken,
-        }),
-      });
-
-      const payload = await response.json().catch(() => ({}));
+      const { response, payload } = await submitWithCaptcha(
+        "support_ticket_close",
+        (recaptchaToken) =>
+          fetch("/api/support/tickets/close", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ticketNumber: trackedTicket.ticketNumber,
+              email: normalizeText(trackForm.email),
+              name: normalizeText(replyForm.name || trackedTicket?.customer?.name),
+              recaptchaToken,
+            }),
+          }),
+      );
       if (!response.ok || !payload?.success) {
         setReplyError(payload?.message || "Failed to close ticket.");
         return;

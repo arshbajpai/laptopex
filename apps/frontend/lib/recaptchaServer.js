@@ -6,6 +6,10 @@ import { getRequestIp } from "@/utils/requestIp";
 const RECAPTCHA_VERIFY_URL = "https://www.google.com/recaptcha/api/siteverify";
 const DEFAULT_MIN_SCORE = 0.3;
 const STORED_SECRET_CACHE_MS = 60_000;
+// A v3 token is only valid for two minutes and for a single verification, so a
+// slow attachment upload can outlive it. Those rejections say nothing about the
+// visitor, so the client is allowed to mint a fresh token and try once more.
+const RETRYABLE_ERROR_CODES = new Set(["timeout-or-duplicate", "browser-error"]);
 let storedSecretCache = { value: "", loadedAt: 0 };
 
 function normalizeText(value) {
@@ -85,41 +89,69 @@ function parseMinScore(value) {
   return Math.min(1, Math.max(0, parsed));
 }
 
-function buildCaptchaErrorResponse(message, status = 400) {
+function buildCaptchaErrorResponse(message, status = 400, { retryable = false } = {}) {
   return NextResponse.json(
     {
       success: false,
       message,
       code: "captcha_verification_failed",
+      retryable,
     },
     { status },
   );
+}
+
+function buildAssessment(overrides = {}) {
+  return {
+    response: null,
+    verified: false,
+    skipped: false,
+    score: null,
+    lowScore: false,
+    hostname: "",
+    errorCodes: [],
+    ...overrides,
+  };
 }
 
 export async function isRecaptchaEnforced() {
   return Boolean(await resolveRecaptchaSecret()) || !isRecaptchaBypassAllowed();
 }
 
-export async function verifyRecaptchaToken({
+/**
+ * Verifies a reCAPTCHA v3 token and reports what Google said about it.
+ *
+ * Set `blockOnLowScore` to false for flows where turning a real person away is
+ * worse than letting a low-scoring submission through — the score still comes
+ * back on the assessment so the caller can record it.
+ */
+export async function assessRecaptchaToken({
   request,
   token,
   action = "",
   minScore = process.env.RECAPTCHA_MIN_SCORE,
+  blockOnLowScore = true,
 }) {
   const secret = await resolveRecaptchaSecret();
   if (!secret) {
     if (!isRecaptchaBypassAllowed()) {
-      return buildCaptchaErrorResponse(
-        "Captcha is unavailable due to server configuration. Please try again later.",
-        503,
-      );
+      return buildAssessment({
+        response: buildCaptchaErrorResponse(
+          "Captcha is unavailable due to server configuration. Please try again later.",
+          503,
+        ),
+      });
     }
-    return null;
+    return buildAssessment({ skipped: true });
   }
 
   const normalizedToken = normalizeText(token);
   if (!normalizedToken) {
-    return buildCaptchaErrorResponse("Captcha verification is required.");
+    return buildAssessment({
+      response: buildCaptchaErrorResponse("Captcha verification is required.", 400, {
+        retryable: true,
+      }),
+    });
   }
 
   try {
@@ -142,38 +174,89 @@ export async function verifyRecaptchaToken({
     });
 
     if (!response.ok) {
-      return buildCaptchaErrorResponse(
-        "Captcha service is temporarily unavailable. Please try again.",
-        502,
-      );
+      return buildAssessment({
+        response: buildCaptchaErrorResponse(
+          "Captcha service is temporarily unavailable. Please try again.",
+          502,
+          { retryable: true },
+        ),
+      });
     }
 
     const data = await response.json().catch(() => ({}));
+    const errorCodes = Array.isArray(data?.["error-codes"]) ? data["error-codes"] : [];
+    const hostname = normalizeText(data?.hostname);
+
     if (!data?.success) {
-      console.warn("[recaptcha] verification failed", {
-        action,
-        errors: Array.isArray(data?.["error-codes"]) ? data["error-codes"] : [],
-        hostname: data?.hostname || "",
+      const retryable = errorCodes.some((code) => RETRYABLE_ERROR_CODES.has(code));
+      console.warn("[recaptcha] verification failed", { action, errors: errorCodes, hostname });
+      return buildAssessment({
+        errorCodes,
+        hostname,
+        response: buildCaptchaErrorResponse(
+          retryable
+            ? "Captcha check expired. Please submit again."
+            : "Captcha verification failed. Please try again.",
+          400,
+          { retryable },
+        ),
       });
-      return buildCaptchaErrorResponse("Captcha verification failed. Please try again.");
     }
 
     const expectedAction = normalizeText(action);
     const returnedAction = normalizeText(data?.action);
     if (expectedAction && returnedAction && returnedAction !== expectedAction) {
-      return buildCaptchaErrorResponse("Captcha verification failed due to invalid action.");
+      console.warn("[recaptcha] action mismatch", {
+        action: expectedAction,
+        returnedAction,
+        hostname,
+      });
+      return buildAssessment({
+        errorCodes,
+        hostname,
+        response: buildCaptchaErrorResponse("Captcha verification failed due to invalid action."),
+      });
     }
 
     const requiredMinScore = parseMinScore(minScore);
-    if (typeof data?.score === "number" && data.score < requiredMinScore) {
-      return buildCaptchaErrorResponse("Captcha score is too low. Please try again.");
+    const score = typeof data?.score === "number" ? data.score : null;
+    const lowScore = score !== null && score < requiredMinScore;
+
+    if (lowScore) {
+      console.warn("[recaptcha] low score", {
+        action,
+        score,
+        requiredMinScore,
+        hostname,
+        blocked: blockOnLowScore,
+      });
+
+      if (blockOnLowScore) {
+        return buildAssessment({
+          score,
+          lowScore,
+          hostname,
+          errorCodes,
+          response: buildCaptchaErrorResponse("Captcha score is too low. Please try again.", 400, {
+            retryable: true,
+          }),
+        });
+      }
     }
 
-    return null;
+    return buildAssessment({ verified: true, score, lowScore, hostname, errorCodes });
   } catch {
-    return buildCaptchaErrorResponse(
-      "Captcha verification failed due to network error. Please try again.",
-      502,
-    );
+    return buildAssessment({
+      response: buildCaptchaErrorResponse(
+        "Captcha verification failed due to network error. Please try again.",
+        502,
+        { retryable: true },
+      ),
+    });
   }
+}
+
+export async function verifyRecaptchaToken(options) {
+  const assessment = await assessRecaptchaToken(options);
+  return assessment.response;
 }

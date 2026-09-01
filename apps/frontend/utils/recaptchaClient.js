@@ -1,6 +1,7 @@
 const RECAPTCHA_SCRIPT_ID = "laptopex-recaptcha-v3-script";
 const RECAPTCHA_FALLBACK_CONTAINER_ID = "laptopex-recaptcha-v2-fallback";
 const DEFAULT_TIMEOUT_MS = 10000;
+let recaptchaLoadPromise = null;
 
 function normalizeText(value) {
   return typeof value === "string" ? value.trim() : "";
@@ -125,6 +126,40 @@ async function ensureRecaptchaLoaded(siteKey, timeoutMs) {
   await waitForGrecaptchaReady(timeoutMs);
 }
 
+function loadRecaptchaOnce(siteKey, timeoutMs) {
+  if (!recaptchaLoadPromise) {
+    recaptchaLoadPromise = ensureRecaptchaLoaded(siteKey, timeoutMs).catch((error) => {
+      recaptchaLoadPromise = null;
+      throw error;
+    });
+  }
+
+  return recaptchaLoadPromise;
+}
+
+/**
+ * Loads reCAPTCHA ahead of the submit click.
+ *
+ * v3 scores a visitor from what it observes while they are on the page, so a
+ * script that only arrives at submit time leaves Google with nothing to go on
+ * and real people get scored as bots. Call this when a form mounts.
+ */
+export function preloadRecaptcha(options = {}) {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  const siteKey = normalizeText(options?.siteKey) || getRecaptchaSiteKey();
+  if (!siteKey) {
+    return;
+  }
+
+  const timeoutMs = Number(options?.timeoutMs) > 0 ? Number(options.timeoutMs) : DEFAULT_TIMEOUT_MS;
+  loadRecaptchaOnce(siteKey, timeoutMs).catch(() => {
+    // Best effort only — executeRecaptcha loads it again at submit time.
+  });
+}
+
 function executeInvisibleRecaptcha(grecaptcha, siteKey, timeoutMs) {
   if (typeof grecaptcha.render !== "function") {
     throw new Error("Captcha could not be completed. Please refresh the page and try again.");
@@ -190,7 +225,7 @@ export async function executeRecaptcha(action = "submit", options = {}) {
   }
 
   const timeoutMs = Number(options?.timeoutMs) > 0 ? Number(options.timeoutMs) : DEFAULT_TIMEOUT_MS;
-  await ensureRecaptchaLoaded(siteKey, timeoutMs);
+  await loadRecaptchaOnce(siteKey, timeoutMs);
 
   const grecaptcha = getGrecaptcha();
   if (!grecaptcha) {

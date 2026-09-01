@@ -18,7 +18,7 @@ import {
   serializeSupportTicket,
 } from "@/utils/supportTicket";
 import { sendSupportCustomerReplyAdminEmail } from "@/utils/supportTicketEmail";
-import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
+import { assessRecaptchaToken } from "@/lib/recaptchaServer";
 
 const SUPPORT_UPLOAD_FOLDER = "support/replies";
 
@@ -123,13 +123,14 @@ export async function POST(request) {
       );
     }
 
-    const captchaError = await verifyRecaptchaToken({
+    const captcha = await assessRecaptchaToken({
       request,
       token: recaptchaToken,
       action: "support_ticket_reply",
+      blockOnLowScore: false,
     });
-    if (captchaError) {
-      return captchaError;
+    if (captcha.response) {
+      return captcha.response;
     }
 
     if (!ticketNumber) {

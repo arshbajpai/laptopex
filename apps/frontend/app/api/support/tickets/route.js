@@ -22,7 +22,7 @@ import {
 import { SUPPORT_TICKET_STATUS } from "@/models/SupportTicket";
 import { ROLE_IDS } from "@/config/user-access";
 import { sendSupportTicketCreatedEmails } from "@/utils/supportTicketEmail";
-import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
+import { assessRecaptchaToken } from "@/lib/recaptchaServer";
 import { normalizePincode } from "@/utils/checkoutRules";
 
 const ALLOWED_STATUS_IN_PUBLIC_TRACK = new Set(SUPPORT_TICKET_STATUS);
@@ -253,13 +253,17 @@ export async function POST(request) {
       );
     }
 
-    const captchaError = await verifyRecaptchaToken({
+    // A customer with a broken laptop must always be able to reach us, so a weak
+    // captcha score flags the ticket instead of turning them away. The token
+    // still has to be genuine, and the rate limiter above still applies.
+    const captcha = await assessRecaptchaToken({
       request,
       token: recaptchaToken,
       action: "support_ticket_create",
+      blockOnLowScore: false,
     });
-    if (captchaError) {
-      return captchaError;
+    if (captcha.response) {
+      return captcha.response;
     }
 
     if (!name) {
@@ -347,6 +351,8 @@ export async function POST(request) {
       metadata: {
         issueCategory,
         clientSource: "support-page",
+        captchaScore: captcha.score,
+        captchaLowScore: captcha.lowScore,
       },
     });
 

@@ -13,7 +13,7 @@ import {
   serializeSupportTicket,
 } from "@/utils/supportTicket";
 import { sendSupportCustomerTicketClosedEmail } from "@/utils/supportTicketEmail";
-import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
+import { assessRecaptchaToken } from "@/lib/recaptchaServer";
 
 export async function POST(request) {
   try {
@@ -39,13 +39,14 @@ export async function POST(request) {
       );
     }
 
-    const captchaError = await verifyRecaptchaToken({
+    const captcha = await assessRecaptchaToken({
       request,
       token: recaptchaToken,
       action: "support_ticket_close",
+      blockOnLowScore: false,
     });
-    if (captchaError) {
-      return captchaError;
+    if (captcha.response) {
+      return captcha.response;
     }
 
     if (!ticketNumber) {
