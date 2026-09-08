@@ -38,9 +38,16 @@ export const CONSENT_STATES = [CONSENT_GRANTED, CONSENT_DENIED, CONSENT_UNKNOWN]
  * click apart from a decision made on someone's behalf.
  */
 export const CONSENT_BASIS = {
-  BANNER: "banner_explicit",
+  // Implied by use of the site, disclosed by the standing footer notice and the
+  // privacy policy. This is what a web lead carries.
+  SITE_NOTICE: "site_notice_implied",
+  // An agent asked on a call and recorded the answer. The manual-entry path has
+  // no site visit behind it, so the notice cannot speak for it.
   AGENT: "agent_confirmed_on_call",
-  IMPLIED_PRE_BANNER: "implied_privacy_policy_pre_banner",
+  // Kept for rows written while the site briefly ran an explicit opt-in banner.
+  BANNER: "banner_explicit",
+  // Leads captured before any notice existed, sent under the privacy policy.
+  IMPLIED_PRE_NOTICE: "implied_privacy_policy_pre_notice",
   NONE: "",
 };
 
@@ -55,11 +62,17 @@ export function normalizeConsentState(value) {
  *   g - 1 granted, 0 denied
  *   t - when they answered, ISO
  */
-export function serializeConsentCookie({ granted, policyVersion = CONSENT_POLICY_VERSION, at = null } = {}) {
+export function serializeConsentCookie({
+  granted,
+  policyVersion = CONSENT_POLICY_VERSION,
+  at = null,
+  basis = CONSENT_BASIS.SITE_NOTICE,
+} = {}) {
   return JSON.stringify({
     v: policyVersion,
     g: granted ? 1 : 0,
     t: (at instanceof Date ? at : new Date()).toISOString(),
+    b: basis,
   });
 }
 
@@ -96,13 +109,16 @@ export function parseConsentCookie(raw) {
   const at = parsed.t ? new Date(parsed.t) : null;
 
   return {
-    // The banner asks one question and both Google signals follow from it.
-    // Splitting them would mean asking two, which nobody would read.
+    // One notice covers both Google signals; they are never split, because
+    // there is only ever one thing being disclosed.
     adUserDataConsent: granted ? CONSENT_GRANTED : CONSENT_DENIED,
     adPersonalizationConsent: granted ? CONSENT_GRANTED : CONSENT_DENIED,
     consentTimestamp: at && !Number.isNaN(at.getTime()) ? at : null,
     consentPolicyVersion: String(parsed.v || ""),
-    consentBasis: CONSENT_BASIS.BANNER,
+    // The cookie says which basis produced it. Older cookies written by the
+    // opt-in banner carry no `b` and are still banner_explicit - rewriting them
+    // as site_notice_implied would misdescribe a click somebody actually made.
+    consentBasis: String(parsed.b || CONSENT_BASIS.BANNER),
   };
 }
 

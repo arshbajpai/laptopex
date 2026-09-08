@@ -22,7 +22,7 @@ import {
   normalizeSeoIntegrations,
 } from "@/utils/seoIntegrations";
 import { getGlobalSeoDefaults } from "@/utils/globalSeo";
-import ConsentBanner from "@/components/public/consent/ConsentBanner";
+import ConsentNotice from "@/components/public/consent/ConsentNotice";
 import { buildConsentModeScript } from "@/utils/consentMode";
 
 const lato = Lato({
@@ -209,7 +209,7 @@ export default async function RootLayout({
             <FloatingLeadActions />
           </DeferredClientMount>
           <LeadCapturePopup />
-          <ConsentBanner />
+          <ConsentNotice />
         </PublicAdminEditProvider>
       </body>
     </html>
