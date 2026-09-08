@@ -7,6 +7,7 @@ import { resolveLeadCity } from "@/utils/cityNormalizer";
 import { buildGoogleAdsSearchStreamUrl, checkGoogleAdsApiVersion } from "@/utils/googleAdsApiVersion";
 import { enqueueConversion } from "@/utils/conversionQueue";
 import { buildUserIdentifiers } from "@/utils/identifierHashing";
+import { resolveCustomVariableId } from "@/config/conversion-custom-variables";
 import { allowsAdUserData, normalizeConsentState } from "@/utils/consentState";
 
 // Three independent offline conversion actions, all type UPLOAD_CLICKS.
@@ -857,7 +858,33 @@ export function buildIngestRequestBody({
   const conversionValue = snapshot
     ? { value: snapshot.value, currency: snapshot.currency || "INR" }
     : resolveConversionValue(lead, kind);
-  const customVariables = snapshot?.customVariables || buildCustomVariables(lead);
+
+  // Names are the currency everywhere in this codebase - on the lead, on the
+  // queue row, in the health check. They are translated to numeric ids here, at
+  // the last possible moment, because that is the only place the wire format
+  // needs them. Doing it earlier would mean a stored id going stale if a
+  // variable is ever recreated in the Google Ads UI.
+  //
+  // Deliberately fail-open. A variable with no id, or with no value, is dropped
+  // and the conversion goes without it: losing a reporting dimension is a much
+  // smaller loss than losing the conversion, and an empty string here is the
+  // same class of bug that broke the user identifiers.
+  const customVariables = (snapshot?.customVariables || buildCustomVariables(lead))
+    .map((item) => {
+      const id = resolveCustomVariableId(item?.variable);
+      const value = normalizeText(item?.value);
+      if (!id) {
+        console.warn(
+          `[google-ads-conversion] custom variable "${item?.variable}" has no configured id - sending the conversion without it`,
+        );
+        return null;
+      }
+      if (!value) {
+        return null;
+      }
+      return { variable: id, value };
+    })
+    .filter(Boolean);
 
   const sendsUserData = Boolean(consentGranted && userIdentifiers.length);
 
@@ -930,7 +957,7 @@ export function buildIngestRequestBody({
               },
             }
           : {}),
-        customVariables,
+        ...(customVariables.length ? { customVariables } : {}),
       },
     ],
   };
