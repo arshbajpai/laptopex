@@ -124,7 +124,7 @@ export async function claimDueConversions(limit = 25) {
   return claimed;
 }
 
-export async function markConversionSent(rowId, { requestId = "" } = {}) {
+export async function markConversionSent(rowId, { requestId = "", fieldWarnings = [] } = {}) {
   await ConversionUploadQueue.updateOne(
     { _id: rowId },
     {
@@ -133,6 +133,9 @@ export async function markConversionSent(rowId, { requestId = "" } = {}) {
         sentAt: new Date(),
         lastError: "",
         requestId,
+        // A successful upload can still be quietly wrong. Recorded on the row
+        // so the health check can count them.
+        fieldWarnings: Array.isArray(fieldWarnings) ? fieldWarnings : [],
       },
     },
   );

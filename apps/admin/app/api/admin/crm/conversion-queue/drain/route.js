@@ -100,7 +100,16 @@ export async function POST(request) {
       }
 
       if (result?.success) {
-        await markConversionSent(row._id, { requestId: result.requestId || "" });
+        await markConversionSent(row._id, {
+          requestId: result.requestId || "",
+          fieldWarnings: result.fieldWarnings || [],
+        });
+        if (result.fieldWarnings?.length) {
+          console.warn(
+            `[conversion-queue] sent WITH WARNINGS lead=${row.leadId} kind=${row.conversionKind}: ` +
+              result.fieldWarnings.join(" | "),
+          );
+        }
         summary.sent += 1;
         details.push({ leadId: String(row.leadId), kind: row.conversionKind, outcome: "sent" });
         continue;

@@ -1029,6 +1029,11 @@ async function finalizeIngestResponse({
     customVariableStatus,
     actionId,
     requestId: data?.requestId,
+    // Flattened to strings so they can be stored and grepped without a schema
+    // for Google's warning shape.
+    fieldWarnings: Array.isArray(data?.fieldWarnings)
+      ? data.fieldWarnings.map((w) => `${w?.field || "?"}: ${w?.description || "?"}`)
+      : [],
     response: data,
   };
 }
