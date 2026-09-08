@@ -191,7 +191,84 @@ test("7. empty identifier fields are stripped, never sent blank", () => {
   assert.ok(!/:\s*""/.test(serialized), "no empty-string value may appear anywhere in the payload");
 });
 
-test("8. destinations block is untouched", () => {
+test("8. custom variables are sent as numeric ids, not names", () => {
+  // Google's own contract calls CustomVariable.variable "the name of the custom
+  // variable", but sending a name returns "String is not a valid number." on
+  // every ingest and the variable never arrives. Established empirically by
+  // scripts/probe-custom-variable-shape.mjs. This pins the shape that produced
+  // zero warnings.
+  const body = buildIngestRequestBody({ ...BASE, clickId: CLICK, userIdentifiers: [], consentGranted: false });
+  const vars = body.events[0].customVariables;
+  assert.strictEqual(vars.length, 3);
+  vars.forEach((v) => {
+    assert.ok(/^\d+$/.test(v.variable), `variable must be a numeric id, got "${v.variable}"`);
+    assert.ok(v.value, "value must not be empty");
+  });
+  assert.deepStrictEqual(
+    vars.map((v) => v.variable),
+    ["27493833", "27366760", "27493836"],
+    "client_type, lead_source, city ids",
+  );
+});
+
+test("9. an unmapped variable is dropped, the conversion still goes", () => {
+  // Fail-open. A reporting dimension is worth less than the conversion.
+  const body = buildIngestRequestBody({
+    ...BASE,
+    clickId: CLICK,
+    userIdentifiers: [],
+    consentGranted: false,
+    snapshot: {
+      ...BASE.snapshot,
+      customVariables: [
+        { variable: "client_type", value: "corporate" },
+        { variable: "a_variable_nobody_configured", value: "x" },
+        { variable: "city", value: "delhi" },
+      ],
+    },
+  });
+  const event = body.events[0];
+  assert.strictEqual(event.customVariables.length, 2, "the unmapped one is dropped");
+  assert.deepStrictEqual(event.customVariables.map((v) => v.variable), ["27493833", "27493836"]);
+  assert.strictEqual(event.conversionValue, 500, "the conversion itself is unaffected");
+  assert.ok(event.adIdentifiers.gclid, "and still carries its click id");
+});
+
+test("10. an empty value is dropped rather than sent blank", () => {
+  const body = buildIngestRequestBody({
+    ...BASE,
+    clickId: CLICK,
+    userIdentifiers: [],
+    consentGranted: false,
+    snapshot: {
+      ...BASE.snapshot,
+      customVariables: [
+        { variable: "client_type", value: "corporate" },
+        { variable: "city", value: "" },
+        { variable: "lead_source", value: "   " },
+      ],
+    },
+  });
+  const event = body.events[0];
+  assert.strictEqual(event.customVariables.length, 1);
+  assert.strictEqual(event.customVariables[0].variable, "27493833");
+  assert.ok(!/:\s*""/.test(JSON.stringify(body)), "no empty-string value anywhere in the payload");
+});
+
+test("11. every variable unmapped means no customVariables key at all", () => {
+  const body = buildIngestRequestBody({
+    ...BASE,
+    clickId: CLICK,
+    userIdentifiers: [],
+    consentGranted: false,
+    snapshot: { ...BASE.snapshot, customVariables: [{ variable: "nope", value: "x" }] },
+  });
+  const event = body.events[0];
+  assert.ok(!("customVariables" in event), "an empty array must not be sent");
+  assert.strictEqual(event.conversionValue, 500, "the conversion still goes");
+});
+
+test("12. destinations block is untouched", () => {
   const body = buildIngestRequestBody({ ...BASE, clickId: CLICK, userIdentifiers: [], consentGranted: false });
   assert.deepStrictEqual(body.destinations, [
     {
