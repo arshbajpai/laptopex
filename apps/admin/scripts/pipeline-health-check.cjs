@@ -39,6 +39,16 @@ const T = {
   queueOldestPendingMinutes: 60,
   minSampleForPass: 2, // n=1 is never a PASS
   whatsappUploadRatePct: 80, // of rfid merges that actually had a click id
+  // Fixed, not derived from --days. The liveness question is "is the pipeline
+  // being fed right now", and a 7-day default window would have kept answering
+  // yes for most of the week the PotentialLead button went unused.
+  // --liveness-hours overrides it, which is also how the FAIL path gets
+  // exercised on a healthy system without waiting two days for one.
+  livenessHours: (() => {
+    const i = process.argv.indexOf("--liveness-hours");
+    const n = i > -1 ? Number(process.argv[i + 1]) : 48;
+    return Number.isFinite(n) && n > 0 ? n : 48;
+  })(),
 };
 
 const CAMPAIGNS = [
@@ -115,9 +125,24 @@ const say = (s = "") => out.push(s);
   const leads = db.collection("crmleads");
   const queue = db.collection("conversionuploadqueues");
 
+  // When the attribution fix went live. Printed on every run so a reader always
+  // knows which side of the fix the numbers below sit on - the same marker
+  // monitor-attribution-capture.cjs judges its post-deploy window against.
+  const markerEnv = process.env.ATTRIBUTION_FIX_DEPLOYED_AT || env.ATTRIBUTION_FIX_DEPLOYED_AT || "";
+  const markerDoc = await db
+    .collection("systemconfigs")
+    .findOne({ key: "ATTRIBUTION_FIX_DEPLOYED_AT" })
+    .catch(() => null);
+
   say(`LaptopEx conversion pipeline health check`);
   say(`window : last ${DAYS} day(s)  (since ${since.toISOString()})`);
   say(`now    : ${new Date().toISOString()}`);
+  say(`ATTRIBUTION_FIX_DEPLOYED_AT`);
+  say(`  env  : ${markerEnv || "NOT SET"}`);
+  say(`  db   : ${markerDoc?.value || "NOT SET"}${markerDoc?.note ? `   (${markerDoc.note})` : ""}`);
+  if (markerEnv && markerDoc?.value && new Date(markerEnv).getTime() !== new Date(markerDoc.value).getTime()) {
+    say(`  ** env and db markers disagree - monitor-attribution-capture.cjs reads the env one **`);
+  }
   say("");
 
   // ============================================================= A. CAPTURE
@@ -669,6 +694,71 @@ const say = (s = "") => out.push(s);
   });
   say("");
 
+  // ================================================ K. PIPELINE LIVENESS
+  say("=".repeat(70));
+  say(`K. PIPELINE LIVENESS - is anything still being marked? (last ${T.livenessHours}h)`);
+  say("=".repeat(70));
+
+  // The failure this section exists for: between 29 Aug and 8 Sep 2026 agents
+  // kept tagging leads `potential` while nobody pressed the button, so 35
+  // conversions were never queued. Every other section stayed green throughout
+  // - a queue with nothing in it drains perfectly. Only the absence of new
+  // marks would have shown it, and nothing was counting that.
+  const liveSince = new Date(Date.now() - T.livenessHours * 3600000);
+
+  const plRecent = await leads.countDocuments({ potentialLeadMarkedAt: { $gte: liveSince } });
+  const sqRecent = await leads.countDocuments({
+    leadStatus: "sales_qualified",
+    lastStatusUpdatedAt: { $gte: liveSince },
+  });
+  // The upstream supply, so "0 marks" can be told apart from "0 leads to mark".
+  const leadsRecent = await leads.countDocuments({
+    createdAt: { $gte: liveSince },
+    isProvisional: { $ne: true },
+  });
+  const taggedRecent = await leads.countDocuments({
+    shortNotes: "potential",
+    createdAt: { $gte: liveSince },
+  });
+
+  say(`  real leads created         : ${leadsRecent}`);
+  say(`  tagged "potential"         : ${taggedRecent}`);
+  say(`  PotentialLead marked       : ${plRecent}   (threshold > 0)`);
+  say(`  SalesQualified reached     : ${sqRecent}   (threshold > 0, warn only)`);
+
+  // Leads carrying the short note but never marked. A standing backlog here is
+  // the exact shape of the original break, so it is surfaced even when the
+  // count above is non-zero.
+  const taggedUnmarked = await leads.countDocuments({
+    shortNotes: "potential",
+    potentialLeadMarkedAt: null,
+    potentialLeadConversionSent: { $ne: true },
+  });
+  say(`  tagged but never marked    : ${taggedUnmarked}   (all-time backlog)`);
+
+  const kFailures = [];
+  if (plRecent === 0) {
+    kFailures.push(
+      `no PotentialLead has been marked in ${T.livenessHours}h` +
+        (leadsRecent > 0 ? ` while ${leadsRecent} real lead(s) were created` : ""),
+    );
+  }
+  let kStatus;
+  if (plRecent === 0) {
+    kStatus = "FAIL";
+    say(`  ** FAIL: PotentialLead marking has stopped **`);
+  } else if (sqRecent === 0) {
+    kStatus = "WARN";
+    say(`  ** WARN: no lead reached sales_qualified in ${T.livenessHours}h **`);
+  } else {
+    kStatus = "PASS";
+  }
+  record("K. Pipeline liveness", kStatus, `${plRecent} PotentialLead, ${sqRecent} SalesQualified in ${T.livenessHours}h`, {
+    windowHours: T.livenessHours, potentialLeadMarked: plRecent, salesQualified: sqRecent,
+    realLeadsCreated: leadsRecent, taggedPotential: taggedRecent, taggedButNeverMarked: taggedUnmarked,
+  });
+  say("");
+
   // ==================================================== SUMMARY
   say("=".repeat(70));
   say("SUMMARY");
@@ -677,16 +767,90 @@ const say = (s = "") => out.push(s);
   say("");
 
   const fails = results.filter((r) => r.status === "FAIL");
+  const warns = results.filter((r) => r.status === "WARN");
   const noData = results.filter((r) => r.status === "NO DATA" || r.status === "INSUFFICIENT DATA");
+  const passes = results.length - fails.length - warns.length - noData.length;
   const verdict = fails.length === 0 ? (noData.length > 2 ? "DEGRADED" : "HEALTHY") : fails.length >= 3 ? "BROKEN" : "DEGRADED";
-  say(`  VERDICT: ${verdict}   (${fails.length} FAIL, ${noData.length} NO DATA, ${results.length - fails.length - noData.length} PASS)`);
+  say(`  VERDICT: ${verdict}   (${fails.length} FAIL, ${warns.length} WARN, ${noData.length} NO DATA, ${passes} PASS)`);
+  say("");
+
+  // Named explicitly rather than left to be inferred from the table. A cron log
+  // is read in a hurry, usually by someone who has just been told something is
+  // wrong, and "which check" is the first question.
+  if (fails.length || warns.length) {
+    say("=".repeat(70));
+    say("WHAT FAILED");
+    say("=".repeat(70));
+    fails.forEach((r) => say(`  FAIL  ${r.section} - ${r.headline}`));
+    kFailures.forEach((reason) => say(`        -> ${reason}`));
+    warns.forEach((r) => say(`  WARN  ${r.section} - ${r.headline}`));
+    say("");
+  }
+
+  // ---------------------------------------------------------------- alerting
+  //
+  // What already exists in this repo: a non-zero exit code plus stderr, which
+  // is how monitor-attribution-capture.cjs signals, and SMTP through
+  // utils/emailSender.js (enabled, smtp.hostinger.com, from hello@laptopex.com).
+  // There is no Slack or webhook integration anywhere.
+  //
+  // Both are used. The exit code is the guarantee - it needs no configuration
+  // and cannot fail. The email is opt-in via PIPELINE_HEALTH_ALERT_EMAIL and is
+  // deliberately best-effort: a monitor that dies because its mailer is down
+  // reports nothing at all, which is the failure mode this whole script exists
+  // to remove.
+  const alertTo = process.env.PIPELINE_HEALTH_ALERT_EMAIL || env.PIPELINE_HEALTH_ALERT_EMAIL || "";
+  let alertResult = { sent: false, reason: "not attempted" };
+  if (fails.length && !process.argv.includes("--no-email")) {
+    if (!alertTo) {
+      alertResult = { sent: false, reason: "PIPELINE_HEALTH_ALERT_EMAIL is not set" };
+    } else {
+      try {
+        const smtp = await db
+          .collection("settings")
+          .findOne({}, { projection: { smtpEnabled: 1, smtpHost: 1, smtpPort: 1, smtpSecure: 1, smtpUsername: 1, smtpPassword: 1, smtpFromName: 1, smtpFromEmail: 1, smtpReplyToEmail: 1 } });
+        const { sendEmail } = await import(
+          `file://${path.join(ROOT, "utils", "emailSender.js").replace(/\\/g, "/")}`
+        );
+        alertResult = await sendEmail(
+          {
+            to: alertTo,
+            subject: `[LaptopEx] conversion pipeline ${verdict} - ${fails.length} check(s) failing`,
+            text: out.join("\n"),
+          },
+          {
+            // Passed in from the raw driver connection this script already holds,
+            // so emailSender never opens its own mongoose connection.
+            transportConfig: smtp
+              ? {
+                  enabled: smtp.smtpEnabled, host: smtp.smtpHost, port: smtp.smtpPort,
+                  secure: smtp.smtpSecure, username: smtp.smtpUsername, password: smtp.smtpPassword,
+                  fromName: smtp.smtpFromName, fromEmail: smtp.smtpFromEmail,
+                  replyToEmail: smtp.smtpReplyToEmail,
+                }
+              : null,
+          },
+        );
+      } catch (error) {
+        alertResult = { sent: false, reason: error?.message || "send failed" };
+      }
+    }
+    say(`  alert email: ${alertResult.sent ? `sent to ${alertTo}` : `NOT SENT (${alertResult.reason})`}`);
+    say("");
+  }
 
   await client.close();
 
   if (JSON_OUT) {
-    console.log(JSON.stringify({ window: { days: DAYS, since: since.toISOString() }, verdict, results }, null, 2));
+    console.log(JSON.stringify({ window: { days: DAYS, since: since.toISOString() }, verdict, results, failedChecks: fails.map((r) => r.section), alert: alertResult }, null, 2));
   } else {
     console.log(out.join("\n"));
+  }
+  // stderr as well as stdout: cron redirects stdout to a log nobody opens until
+  // something is already wrong, and stderr is what surfaces first.
+  if (fails.length) {
+    console.error(`\n[pipeline-health] ${verdict}: ${fails.map((r) => r.section).join(", ")} failing.`);
+    kFailures.forEach((reason) => console.error(`[pipeline-health] ${reason}`));
   }
   process.exit(fails.length ? 1 : 0);
 })().catch((e) => {
