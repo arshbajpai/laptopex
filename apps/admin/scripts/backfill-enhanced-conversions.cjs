@@ -23,9 +23,9 @@
  * re-derives a bucket, and refuses to run if the file's counts do not match
  * what the analysis recorded.
  *
- * These leads predate the consent banner. They are marked
- * consentBasis="implied_privacy_policy_pre_banner" so a later audit can find
- * this batch and tell it apart from a lead that actually clicked "I Agree".
+ * These leads predate the site notice. They are marked
+ * consentBasis="implied_privacy_policy_pre_notice" so a later audit can find
+ * this batch and tell it apart from a lead captured while the notice was up.
  *
  * Mechanism: the skipped rows are flipped back to `pending` with their hashed
  * identifiers snapshotted, and the ordinary drain uploads them. No upload code
@@ -57,7 +57,9 @@ const RUN_LOG = argValue("--run-log", "");
 
 const SEND_BUCKETS = new Set(["A", "C"]);
 const CONTEXT = "enhanced_conversions_backfill_2026_09";
-const CONSENT_BASIS = "implied_privacy_policy_pre_banner";
+// Overridable so the same script can serve batches with different bases; the
+// default names the situation these 66 rows are actually in.
+const CONSENT_BASIS = argValue("--consent-basis", "implied_privacy_policy_pre_notice");
 
 /**
  * What the source analysis recorded. A mismatch means the file is not the one

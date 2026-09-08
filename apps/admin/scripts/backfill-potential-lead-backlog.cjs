@@ -62,6 +62,22 @@ const ONLY = argValue("--only", "")
 const CSV_PATH = argValue("--csv", "/tmp/pl_pending_enhanced_conversions.csv");
 const RUN_LOG = argValue("--run-log", "");
 
+/**
+ * Enhanced-conversions mode.
+ *
+ * Without it this script refuses every lead that has no click id, which was
+ * correct while a click id was the only thing Google could match on: marking
+ * one would have parked a permanently skipped queue row that the unique index
+ * then made unrecoverable.
+ *
+ * That constraint is gone. A lead with a hashable phone or email and granted
+ * consent is now uploadable, so with --enhanced those leads are included and
+ * their consent is stamped with --consent-basis first. The default is
+ * unchanged, so an ordinary run behaves exactly as it did.
+ */
+const ENHANCED = process.argv.includes("--enhanced");
+const CONSENT_BASIS_ARG = argValue("--consent-basis", "implied_privacy_policy");
+
 const CONTEXT = "backlog_backfill_2026_09";
 const KIND = "potential_lead";
 
@@ -173,6 +189,8 @@ function resolveAgentTagTime(lead) {
     buildCustomVariables,
     CONVERSION_KIND,
   } = await import("@/utils/googleAdsConversion");
+  const { buildUserIdentifiers } = await import("@/utils/identifierHashing");
+  const { normalizeConsentState } = await import("@/utils/consentState");
 
   await connectToDatabase();
   const mongoose = (await import("mongoose")).default;
@@ -232,6 +250,8 @@ function resolveAgentTagTime(lead) {
       clickIdType: "",
       clickIdSource: "",
       hasClickId: false,
+      identifierKinds: "",
+      needsConsentStamp: false,
       clickAt: null,
       clickAtKnown: false,
       value: null,
@@ -295,10 +315,26 @@ function resolveAgentTagTime(lead) {
     }
 
     if (!clickId) {
-      row.action = "SKIP";
-      row.reason = "no_click_id";
-      rows.push(row);
-      continue;
+      // Without --enhanced this is where an unattributable lead stops, exactly
+      // as before. With it, a hashable contact detail is a second way for
+      // Google to match the conversion, so the lead is no longer a dead end.
+      const identifiers = ENHANCED ? buildUserIdentifiers(lead) : [];
+      if (identifiers.length === 0) {
+        row.action = "SKIP";
+        row.reason = ENHANCED ? "no_identifiers_at_all" : "no_click_id";
+        rows.push(row);
+        continue;
+      }
+      if (normalizeConsentState(lead.adUserDataConsent) === "denied") {
+        row.action = "SKIP";
+        row.reason = "lead_declined_consent";
+        rows.push(row);
+        continue;
+      }
+      row.identifierKinds = identifiers
+        .map((item) => (item.hashedPhoneNumber ? "phone" : "email"))
+        .join("+");
+      row.needsConsentStamp = true;
     }
 
     // 5. tag time must be after the click. Google rejects a conversion older
@@ -310,7 +346,7 @@ function resolveAgentTagTime(lead) {
     //    When the click came off the lead's own columns there is no event to
     //    date it by; the earliest click event for the same visitor is the
     //    closest thing, and its absence is reported rather than assumed away.
-    let clickAt = clickId.eventAt || null;
+    let clickAt = clickId?.eventAt || null;
     if (!clickAt) {
       const earliest = await VisitorEvent.findOne({
         $and: [
@@ -377,7 +413,7 @@ function resolveAgentTagTime(lead) {
   say(
     pad("lead_id", 26) +
       pad("agent_tag_time", 20) +
-      pad("click", 8) +
+      pad("click/ids", 12) +
       pad("click_date", 20) +
       pad("clientType", 14) +
       pad("value", 7) +
@@ -389,7 +425,7 @@ function resolveAgentTagTime(lead) {
     say(
       pad(r.leadId, 26) +
         pad(ist(r.tagTime), 20) +
-        pad(r.clickIdType || "-", 8) +
+        pad(r.clickIdType || r.identifierKinds || "-", 12) +
         pad(r.clickAt ? ist(r.clickAt) : r.action === "WILL_MARK" ? "UNKNOWN" : "-", 20) +
         pad(r.clientType, 14) +
         pad(r.value === null ? "-" : r.value, 7) +
@@ -511,6 +547,25 @@ function resolveAgentTagTime(lead) {
 
     let result;
     try {
+      // Stamped BEFORE reportPotentialLead, because queueConversion reads the
+      // lead's consent to decide whether to snapshot hashed identifiers onto
+      // the queue row. Stamping afterwards would enqueue a row with an empty
+      // identifier array and the drain would skip it again.
+      if (r.needsConsentStamp) {
+        await CrmLead.updateOne(
+          { _id: r.leadId },
+          {
+            $set: {
+              adUserDataConsent: "granted",
+              adPersonalizationConsent: "granted",
+              consentTimestamp: new Date(),
+              consentBasis: CONSENT_BASIS_ARG,
+              consentPolicyVersion: "pre_notice",
+            },
+          },
+        );
+      }
+
       result = await reportPotentialLead(r.leadId, {
         context: CONTEXT,
         markedAt: r.tagTime,
