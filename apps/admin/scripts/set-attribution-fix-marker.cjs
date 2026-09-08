@@ -96,16 +96,24 @@ function toIstIso(date) {
     status: "sent",
   });
 
+  const existing = await configs.findOne({ key: KEY });
+
+  // Overridable, because the note is the one field that goes stale: it
+  // describes what a particular deploy did, and re-running the script for a
+  // later deploy would otherwise silently reassert an older description.
+  const note =
+    argValue("--note", "") ||
+    existing?.note ||
+    "PL backlog backfill + pipeline-liveness health-check cron";
+
   const doc = {
     key: KEY,
     value,
-    note: "PL backlog backfill + health-check cron + enhanced conversions",
+    note,
     backfilled_lead_count: backfilled,
     backfill_date_range: "2026-08-29 to 2026-09-08",
     updatedAt: new Date(),
   };
-
-  const existing = await configs.findOne({ key: KEY });
 
   console.log(`database          : ${db.databaseName}`);
   console.log(`mode              : ${EXECUTE ? "EXECUTE" : "DRY RUN"}`);
