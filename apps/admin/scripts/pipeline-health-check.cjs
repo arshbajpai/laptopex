@@ -414,10 +414,24 @@ const say = (s = "") => out.push(s);
   say(`  value not matching the rule: ${mismatched.length}`);
   mismatched.slice(0, 5).forEach((r) => say(`      lead=${r.leadId} kind=${r.conversionKind} clientType=${r.clientType} value=${r.value}`));
 
+  // Google can accept an upload and still say something about it. Every
+  // conversion sent before 9 Sep 2026 carried three warnings reporting that the
+  // custom variables were malformed, and the segmentation silently never
+  // arrived - nothing was reading the response past its status code.
+  const warned = sentRows.filter((r) => Array.isArray(r.fieldWarnings) && r.fieldWarnings.length > 0);
+  const warningKinds = warned
+    .flatMap((r) => r.fieldWarnings)
+    .reduce((m, w) => { const k = String(w).slice(0, 80); m[k] = (m[k] || 0) + 1; return m; }, {});
+  say(`  sent WITH warnings         : ${warned.length}/${sentRows.length}   (threshold = 0)`);
+  Object.entries(warningKinds).slice(0, 5).forEach(([w, n]) => say(`      ${n}x  ${w}`));
+  if (warned.length === 0) {
+    say(`      (rows uploaded before warning capture shipped have none recorded)`);
+  }
+
   let fStatus;
   if (sentRows.length === 0) fStatus = "NO DATA";
-  else fStatus = zeroValue.length === 0 && mismatched.length === 0 ? "PASS" : "FAIL";
-  record("F. Value correctness", fStatus, `${sentRows.length} sent, ${zeroValue.length} zero-value, ${mismatched.length} rule mismatches`, { valueBuckets, zero: zeroValue.length, mismatched: mismatched.length });
+  else fStatus = zeroValue.length === 0 && mismatched.length === 0 && warned.length === 0 ? "PASS" : "FAIL";
+  record("F. Value correctness", fStatus, `${sentRows.length} sent, ${zeroValue.length} zero-value, ${mismatched.length} rule mismatches, ${warned.length} with warnings`, { valueBuckets, zero: zeroValue.length, mismatched: mismatched.length, warned: warned.length, warningKinds });
   say("");
 
   // ============================================== G. CUSTOM VARIABLES

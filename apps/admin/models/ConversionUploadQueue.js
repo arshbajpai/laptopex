@@ -79,6 +79,12 @@ const conversionUploadQueueSchema = new mongoose.Schema(
     lastAttemptAt: { type: Date, default: null },
     sentAt: { type: Date, default: null },
     requestId: { type: String, trim: true, default: "" },
+    // Warnings Google returned on an ACCEPTED upload. Persisted because a
+    // warning is the only signal for data that is quietly not arriving: every
+    // conversion this pipeline ever sent carried three of them, saying the
+    // custom variables were malformed, and nothing was looking. An empty array
+    // is the healthy state and is what makes the unhealthy one visible.
+    fieldWarnings: { type: [String], default: [] },
     // Which code path created this row, for auditing.
     context: { type: String, trim: true, default: "" },
   },
