@@ -331,9 +331,7 @@ function resolveAgentTagTime(lead) {
         rows.push(row);
         continue;
       }
-      row.identifierKinds = identifiers
-        .map((item) => (item.hashedPhoneNumber ? "phone" : "email"))
-        .join("+");
+      row.identifierKinds = identifiers.map((item) => (item.phoneNumber ? "phone" : "email")).join("+");
       row.needsConsentStamp = true;
     }
 

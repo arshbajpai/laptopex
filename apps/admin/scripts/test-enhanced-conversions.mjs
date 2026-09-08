@@ -161,7 +161,37 @@ test("6. event field names match the Data Manager API contract", () => {
   assert.ok(["CONSENT_GRANTED", "CONSENT_DENIED", "CONSENT_STATUS_UNSPECIFIED"].includes(event.consent.adUserData));
 });
 
-test("7. destinations block is untouched", () => {
+test("7. empty identifier fields are stripped, never sent blank", () => {
+  // Mongoose returns a stored snapshot with every schema field present, so a
+  // phone-only row reads back as { phoneNumber: "<hash>", emailAddress: "" }.
+  // Sending that puts an empty string where Google expects a SHA-256 digest.
+  const body = buildIngestRequestBody({
+    ...BASE,
+    clickId: null,
+    consentGranted: true,
+    snapshot: {
+      ...BASE.snapshot,
+      adUserDataConsent: "granted",
+      userIdentifiers: [
+        { phoneNumber: "a".repeat(64), emailAddress: "" },
+        { phoneNumber: "", emailAddress: "b".repeat(64) },
+        { phoneNumber: "", emailAddress: "" },
+      ],
+    },
+    userIdentifiers: [
+      { phoneNumber: "a".repeat(64) },
+      { emailAddress: "b".repeat(64) },
+    ],
+  });
+  const ids = body.events[0].userData.userIdentifiers;
+  assert.strictEqual(ids.length, 2, "the all-empty identifier must be dropped");
+  assert.deepStrictEqual(Object.keys(ids[0]), ["phoneNumber"]);
+  assert.deepStrictEqual(Object.keys(ids[1]), ["emailAddress"]);
+  const serialized = JSON.stringify(body);
+  assert.ok(!/:\s*""/.test(serialized), "no empty-string value may appear anywhere in the payload");
+});
+
+test("8. destinations block is untouched", () => {
   const body = buildIngestRequestBody({ ...BASE, clickId: CLICK, userIdentifiers: [], consentGranted: false });
   assert.deepStrictEqual(body.destinations, [
     {
