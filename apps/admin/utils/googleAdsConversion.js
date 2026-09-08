@@ -6,6 +6,8 @@ import { normalizeText, normalizeRfid } from "@/utils/adminCrm";
 import { resolveLeadCity } from "@/utils/cityNormalizer";
 import { buildGoogleAdsSearchStreamUrl, checkGoogleAdsApiVersion } from "@/utils/googleAdsApiVersion";
 import { enqueueConversion } from "@/utils/conversionQueue";
+import { buildUserIdentifiers } from "@/utils/identifierHashing";
+import { allowsAdUserData, normalizeConsentState } from "@/utils/consentState";
 
 // Three independent offline conversion actions, all type UPLOAD_CLICKS.
 // customers/8653181901/conversionActions/7693471828 (SalesQualified_Offline_220726)
@@ -698,13 +700,42 @@ export async function sendGoogleAdsConversion(
     null;
 
   const clickId = await resolveClickId(lead, { conversionAt: conversionAtHint });
-  if (!clickId) {
-    // No click identifier anywhere: this lead did not originate from an ad.
-    // Never invent one - an unattributable conversion must stay unuploaded.
-    return recordSkip(lead._id, "no_click_id", {}, config.kind);
+
+  // Enhanced Conversions. Purely additive: a lead WITH a click id takes exactly
+  // the path it always took, and only gains hashed identifiers when consent was
+  // actually granted. What changes is that a lead WITHOUT one is no longer
+  // automatically unreachable - the phone_call path has 2.5% click-id coverage,
+  // so those conversions were being dropped rather than measured.
+  //
+  // The queue snapshot wins over re-deriving, for the same reason the value and
+  // custom variables do: the conversion was judged once, on the data as it stood
+  // then, and a retry must not quietly send something else.
+  const snapshotIdentifiers = Array.isArray(snapshot?.userIdentifiers)
+    ? snapshot.userIdentifiers.filter((item) => item?.hashedPhoneNumber || item?.hashedEmail)
+    : null;
+  const consentGranted = snapshot
+    ? normalizeConsentState(snapshot.adUserDataConsent) === "granted"
+    : allowsAdUserData(lead);
+  const userIdentifiers = !consentGranted
+    ? []
+    : snapshotIdentifiers && snapshotIdentifiers.length
+      ? snapshotIdentifiers
+      : buildUserIdentifiers(lead);
+
+  if (!clickId && userIdentifiers.length === 0) {
+    // Nothing Google could match this to. The two cases are recorded apart
+    // because they need different fixes: one is a tracking gap, the other is a
+    // consent gap, and a single reason string would hide which.
+    const hasContactDetail = Boolean(normalizeText(lead?.mobile) || normalizeText(lead?.email));
+    return recordSkip(
+      lead._id,
+      hasContactDetail ? "no_click_id_no_consent" : "no_identifiers_at_all",
+      {},
+      config.kind,
+    );
   }
 
-  const clickEventAt = clickId.eventAt || (await findEarliestClickEventAt(lead));
+  const clickEventAt = clickId?.eventAt || (await findEarliestClickEventAt(lead));
   // A queued row already resolved its conversion time at enqueue. Re-deriving
   // it on a retry could move it, so the stored value wins.
   const resolved = conversionDateTimeOverride
@@ -721,7 +752,7 @@ export async function sendGoogleAdsConversion(
         : config.kind === CONVERSION_KIND.POTENTIAL_LEAD
           ? "no_potential_lead_at"
           : "no_qualified_at";
-    return recordSkip(lead._id, reason, { clickIdType: clickId.type }, config.kind);
+    return recordSkip(lead._id, reason, { clickIdType: clickId?.type || "none" }, config.kind);
   }
 
   const customerId = normalizeText(process.env.GOOGLE_ADS_CUSTOMER_ID);
@@ -756,6 +787,8 @@ export async function sendGoogleAdsConversion(
     actionId,
     kind: config.kind,
     snapshot,
+    userIdentifiers,
+    consentGranted,
   });
 
   let response;
@@ -805,6 +838,10 @@ export function buildIngestRequestBody({
   // recomputing, so that editing a lead's client type afterwards cannot change
   // the value of a judgement that was already made.
   snapshot = null,
+  // Hashed contact details and the consent that permits them. Both already
+  // resolved by the caller; an empty array here means click-id only.
+  userIdentifiers = [],
+  consentGranted = false,
 }) {
   const conversionValue = snapshot
     ? { value: snapshot.value, currency: snapshot.currency || "INR" }
@@ -848,9 +885,28 @@ export function buildIngestRequestBody({
         currency: conversionValue.currency,
         eventSource: "WEB",
         // Exactly one of gclid / gbraid / wbraid, whichever the click carried.
-        adIdentifiers: {
-          [clickId.type]: clickId.value,
-        },
+        // Omitted entirely when there is none, which is the Enhanced Conversions
+        // case - the event is then matched on the hashed identifiers below.
+        ...(clickId
+          ? {
+              adIdentifiers: {
+                [clickId.type]: clickId.value,
+              },
+            }
+          : {}),
+        // Sent alongside the click id when both exist, because Google matches on
+        // either and two chances beat one. Present ONLY when consent was
+        // granted, so a conversion for a lead without consent is byte-identical
+        // to what this function has always produced.
+        ...(consentGranted && userIdentifiers.length
+          ? {
+              userIdentifiers,
+              consent: {
+                adUserData: "CONSENT_GRANTED",
+                adPersonalization: "CONSENT_GRANTED",
+              },
+            }
+          : {}),
         customVariables,
       },
     ],
@@ -885,7 +941,10 @@ async function finalizeIngestResponse({
   const now = new Date();
   const update = {
     $set: {
-      [clickId.type]: clickId.value,
+      // Only when there was a click id. An Enhanced Conversions upload matched
+      // on a hashed number learns nothing about which click paid for it, and
+      // writing a blank one would erase a value another path may have found.
+      ...(clickId ? { [clickId.type]: clickId.value } : {}),
       [config.fields.sent]: true,
       [config.fields.sentAt]: now,
       [config.fields.skipReason]: "",
@@ -908,8 +967,8 @@ async function finalizeIngestResponse({
   return {
     success: true,
     kind: config.kind,
-    clickIdType: clickId.type,
-    clickIdSource: clickId.source,
+    clickIdType: clickId?.type || "",
+    clickIdSource: clickId?.source || "enhanced_conversion",
     conversionDateTime: conversionDateTime.toISOString(),
     conversionTimeSource,
     // Kept under the old key so existing callers and logs keep reading.
@@ -951,6 +1010,17 @@ async function queueConversion(lead, kind, conversionAt, context) {
     return accumulator;
   }, {});
 
+  // Enhanced Conversions, added alongside the click id rather than instead of
+  // it. Hashed here, at enqueue, so the digest matches the contact detail the
+  // lead had when the conversion was judged - see the schema comment on
+  // ConversionUploadQueue.userIdentifiers.
+  //
+  // Gated on consent, and only "granted" opens the gate. A lead whose consent
+  // is unknown or denied produces an empty array and therefore a queue row
+  // byte-identical to what this code has always written.
+  const consentGranted = allowsAdUserData(lead);
+  const userIdentifiers = consentGranted ? buildUserIdentifiers(lead) : [];
+
   const result = await enqueueConversion({
     leadId: lead._id,
     conversionKind: config.kind,
@@ -962,6 +1032,10 @@ async function queueConversion(lead, kind, conversionAt, context) {
     leadSource: byName.lead_source,
     city: byName.city,
     context,
+    userIdentifiers,
+    adUserDataConsent: normalizeConsentState(lead?.adUserDataConsent),
+    adPersonalizationConsent: normalizeConsentState(lead?.adPersonalizationConsent),
+    consentBasis: String(lead?.consentBasis || ""),
   });
 
   if (result.queued) {
@@ -1259,6 +1333,11 @@ export async function uploadQueuedConversion(row) {
     snapshot: {
       value: row.value,
       currency: row.currency || "INR",
+      // Carried verbatim from the row. Re-hashing from the lead here would
+      // defeat the point of snapshotting at enqueue.
+      userIdentifiers: Array.isArray(row.userIdentifiers) ? row.userIdentifiers : [],
+      adUserDataConsent: row.adUserDataConsent || "unknown",
+      adPersonalizationConsent: row.adPersonalizationConsent || "unknown",
       customVariables: [
         { variable: "client_type", value: normalizeText(row.clientType) || "not_specified" },
         { variable: "lead_source", value: normalizeText(row.leadSource) || "unknown" },

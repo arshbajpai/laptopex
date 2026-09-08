@@ -46,6 +46,29 @@ const conversionUploadQueueSchema = new mongoose.Schema(
     leadSource: { type: String, trim: true, default: "" },
     city: { type: String, trim: true, default: "unknown" },
 
+    // Hashed at enqueue, never re-derived. A retry three days later must send
+    // the digest of the number the lead had when the conversion was judged; if
+    // an agent corrects a typo in the meantime, re-hashing would change what
+    // Google is asked to match and the retry would silently stop matching.
+    // Empty array = this conversion is click-id only, exactly as before.
+    userIdentifiers: {
+      type: [
+        new mongoose.Schema(
+          {
+            hashedPhoneNumber: { type: String, trim: true, default: "" },
+            hashedEmail: { type: String, trim: true, default: "" },
+          },
+          { _id: false, strict: true },
+        ),
+      ],
+      default: [],
+    },
+    // The consent that was true when the data was collected, snapshotted for
+    // the same reason. Only "granted" ever produces userIdentifiers above.
+    adUserDataConsent: { type: String, trim: true, default: "unknown" },
+    adPersonalizationConsent: { type: String, trim: true, default: "unknown" },
+    consentBasis: { type: String, trim: true, default: "" },
+
     status: { type: String, enum: CONVERSION_QUEUE_STATUS, default: "pending", index: true },
     attemptCount: { type: Number, min: 0, default: 0 },
     // Drives the backoff. A row is only claimable once this passes.

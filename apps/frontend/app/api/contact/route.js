@@ -8,6 +8,7 @@ import { assignNextFormLead } from "@/utils/formSubmissionDistribution";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
 import { createCrmLeadEntry } from "@/utils/crmLead";
+import { readConsentFromRequest } from "@/utils/consentState";
 import { normalizeCrmTrackingContext, recordVisitorEvent } from "@/utils/visitorTrackingServer";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
 import {
@@ -394,6 +395,10 @@ export async function POST(request) {
     try {
       await createCrmLeadEntry({
         source: "form",
+        // Read from the request cookie, not from the posted body: the body is
+        // attacker-controlled and consent is the one field where being talked
+        // into a "yes" would matter.
+        consent: readConsentFromRequest(request),
         sourceRefId: createdLead?._id?.toString?.() || "",
         leadAssignmentId: assignment?.leadAssignmentId || "",
         rfid: trackingContext.rfid || rfid,

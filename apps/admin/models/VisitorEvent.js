@@ -128,6 +128,27 @@ const visitorEventSchema = new mongoose.Schema(
     scrollDepth: { type: Number, min: 0, max: 100, default: 0 },
     attribution: { type: visitorAttributionSchema, default: () => ({}) },
     carried: { type: carriedAttributionSchema, default: () => ({}) },
+
+    // Consent state at the moment the event fired.
+    //
+    // Events, not just leads, because a provisional WhatsApp lead is created
+    // from a click and has no form submission to carry an answer. Without this
+    // the only rows that could ever be attributed by hashed identifiers would
+    // be the ones that already had a click id, which is the wrong way round.
+    // "unknown" means the banner had not been answered yet, not refused.
+    adUserDataConsent: {
+      type: String,
+      trim: true,
+      enum: ["granted", "denied", "unknown"],
+      default: "unknown",
+    },
+    adPersonalizationConsent: {
+      type: String,
+      trim: true,
+      enum: ["granted", "denied", "unknown"],
+      default: "unknown",
+    },
+    consentPolicyVersion: { type: String, trim: true, default: "" },
     location: { type: visitorLocationSchema, default: () => ({}) },
     visitor: { type: visitorDeviceSchema, default: () => ({}) },
     metadata: { type: mongoose.Schema.Types.Mixed, default: {} },

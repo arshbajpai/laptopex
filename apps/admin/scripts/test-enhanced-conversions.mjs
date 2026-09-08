@@ -1,0 +1,151 @@
+/**
+ * Asserts that Enhanced Conversions were added without changing what a
+ * click-id conversion sends.
+ *
+ * The whole risk of this change is regression, not the new feature: conversions
+ * are uploading correctly today, and a lead that carries a gclid must produce
+ * the exact same request body it produced before userIdentifiers existed. Case 1
+ * is that assertion, spelled out field by field rather than by snapshot, so a
+ * failure names the field that moved.
+ *
+ * Run from apps/admin:
+ *   node --import ./scripts/test-alias-loader.mjs scripts/test-enhanced-conversions.mjs
+ *
+ * No database and no network - buildIngestRequestBody is pure.
+ */
+import assert from "node:assert";
+
+const { buildIngestRequestBody } = await import("@/utils/googleAdsConversion");
+const { buildUserIdentifiers, hashPhone, hashEmail } = await import("@/utils/identifierHashing");
+
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+  try {
+    fn();
+    passed += 1;
+    console.log(`  PASS  ${name}`);
+  } catch (error) {
+    failed += 1;
+    console.error(`  FAIL  ${name}\n        ${error.message}`);
+  }
+}
+
+const LEAD = {
+  _id: { toString: () => "6a9024eb85647691a305cc02" },
+  mobile: "919876543210",
+  email: "buyer@example.com",
+  clientType: "individual",
+  source: "form",
+  location: { city: "Bangalore" },
+};
+
+const BASE = {
+  lead: LEAD,
+  conversionDateTime: new Date("2026-08-29T08:45:28.634Z"),
+  customerId: "8653181901",
+  managerCustomerId: "1234567890",
+  actionId: "7715458957",
+  kind: "potential_lead",
+  snapshot: {
+    value: 500,
+    currency: "INR",
+    customVariables: [
+      { variable: "client_type", value: "individual" },
+      { variable: "lead_source", value: "form" },
+      { variable: "city", value: "bangalore" },
+    ],
+  },
+};
+
+const CLICK = { type: "gclid", value: "Cj0KCQjw_TEST" };
+
+console.log("\nEnhanced Conversions - request body\n");
+
+test("1. click id + NO consent sends exactly what it always sent", () => {
+  const body = buildIngestRequestBody({ ...BASE, clickId: CLICK, userIdentifiers: [], consentGranted: false });
+  const event = body.events[0];
+
+  assert.deepStrictEqual(event.adIdentifiers, { gclid: "Cj0KCQjw_TEST" }, "adIdentifiers changed");
+  assert.ok(!("userIdentifiers" in event), "userIdentifiers must be absent without consent");
+  assert.ok(!("consent" in event), "consent must be absent without consent");
+
+  // The full field set, so an added key is caught rather than tolerated.
+  assert.deepStrictEqual(
+    Object.keys(event).sort(),
+    ["adIdentifiers", "conversionValue", "currency", "customVariables", "eventSource", "eventTimestamp", "transactionId"],
+    "the event gained or lost a field",
+  );
+  assert.strictEqual(event.conversionValue, 500);
+  assert.strictEqual(event.currency, "INR");
+  assert.strictEqual(event.transactionId, "6a9024eb85647691a305cc02");
+  assert.strictEqual(event.eventTimestamp, "2026-08-29T14:15:28+05:30");
+});
+
+test("2. click id + consent sends BOTH identifier kinds", () => {
+  const identifiers = buildUserIdentifiers(LEAD);
+  const body = buildIngestRequestBody({ ...BASE, clickId: CLICK, userIdentifiers: identifiers, consentGranted: true });
+  const event = body.events[0];
+
+  assert.deepStrictEqual(event.adIdentifiers, { gclid: "Cj0KCQjw_TEST" }, "click id must survive");
+  assert.strictEqual(event.userIdentifiers.length, 2);
+  assert.strictEqual(event.userIdentifiers[0].hashedPhoneNumber, hashPhone("919876543210"));
+  assert.strictEqual(event.userIdentifiers[1].hashedEmail, hashEmail("buyer@example.com"));
+  assert.deepStrictEqual(event.consent, {
+    adUserData: "CONSENT_GRANTED",
+    adPersonalization: "CONSENT_GRANTED",
+  });
+});
+
+test("3. no click id + consent sends userIdentifiers and NO adIdentifiers", () => {
+  const body = buildIngestRequestBody({
+    ...BASE,
+    clickId: null,
+    userIdentifiers: buildUserIdentifiers(LEAD),
+    consentGranted: true,
+  });
+  const event = body.events[0];
+
+  assert.ok(!("adIdentifiers" in event), "adIdentifiers must be omitted, not sent empty");
+  assert.strictEqual(event.userIdentifiers.length, 2);
+  assert.ok(event.consent, "consent must accompany user identifiers");
+});
+
+test("4. identifiers present but consent false sends neither", () => {
+  const body = buildIngestRequestBody({
+    ...BASE,
+    clickId: CLICK,
+    userIdentifiers: buildUserIdentifiers(LEAD),
+    consentGranted: false,
+  });
+  const event = body.events[0];
+  assert.ok(!("userIdentifiers" in event), "consent false must veto the identifiers");
+  assert.ok(!("consent" in event));
+});
+
+test("5. no raw contact detail appears anywhere in the payload", () => {
+  const body = buildIngestRequestBody({
+    ...BASE,
+    clickId: CLICK,
+    userIdentifiers: buildUserIdentifiers(LEAD),
+    consentGranted: true,
+  });
+  const serialized = JSON.stringify(body);
+  assert.ok(!serialized.includes("9876543210"), "raw phone number leaked into the payload");
+  assert.ok(!serialized.includes("buyer@example.com"), "raw email leaked into the payload");
+});
+
+test("6. destinations block is untouched", () => {
+  const body = buildIngestRequestBody({ ...BASE, clickId: CLICK, userIdentifiers: [], consentGranted: false });
+  assert.deepStrictEqual(body.destinations, [
+    {
+      loginAccount: { accountType: "GOOGLE_ADS", accountId: "1234567890" },
+      operatingAccount: { accountType: "GOOGLE_ADS", accountId: "8653181901" },
+      productDestinationId: "7715458957",
+    },
+  ]);
+});
+
+console.log(`\n${passed} passed, ${failed} failed\n`);
+process.exit(failed ? 1 : 0);

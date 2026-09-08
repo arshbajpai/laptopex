@@ -22,6 +22,8 @@ import {
   normalizeSeoIntegrations,
 } from "@/utils/seoIntegrations";
 import { getGlobalSeoDefaults } from "@/utils/globalSeo";
+import ConsentBanner from "@/components/public/consent/ConsentBanner";
+import { buildConsentModeScript } from "@/utils/consentMode";
 
 const lato = Lato({
   subsets: ["latin"],
@@ -135,6 +137,16 @@ export default async function RootLayout({
   return (
     <html lang="en">
       <head>
+        {/*
+          First thing in <head>, ahead of every other script on the page.
+          Consent Mode only takes effect if its `default` is already in
+          dataLayer when the GTM container initialises, and the container is
+          loaded from the bottom of <body> on window.load.
+        */}
+        <script
+          id="laptopex-consent-mode-default"
+          dangerouslySetInnerHTML={{ __html: buildConsentModeScript() }}
+        />
         <link rel="preconnect" href="https://in-maa-1.linodeobjects.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="//in-maa-1.linodeobjects.com" />
         <link rel="dns-prefetch" href="//www.google.com" />
@@ -197,6 +209,7 @@ export default async function RootLayout({
             <FloatingLeadActions />
           </DeferredClientMount>
           <LeadCapturePopup />
+          <ConsentBanner />
         </PublicAdminEditProvider>
       </body>
     </html>

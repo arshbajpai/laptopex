@@ -8,6 +8,7 @@ import {
 } from "@/utils/trackingEventSchema";
 import { enqueueTrackingEvents } from "@/lib/trackingSqsQueue";
 import { isTrackingIpExcluded } from "@/utils/trackingIpExclusions";
+import { readConsentFromRequest } from "@/utils/consentState";
 
 const MAX_EVENTS_PER_REQUEST = 25;
 
@@ -71,6 +72,11 @@ export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
     const rawEvents = normalizeTrackPayload(body).slice(0, MAX_EVENTS_PER_REQUEST);
+    // Read once per request, not per event - it is the same cookie for all of
+    // them, and parsing it in the loop would be work repeated up to
+    // MAX_EVENTS_PER_REQUEST times for one answer.
+    const requestConsent = readConsentFromRequest(request);
+
     const validEvents = [];
     let rejected = 0;
 
@@ -78,6 +84,7 @@ export async function POST(request) {
       const normalized = validateAndNormalizeEvent(rawEvent, {
         ipAddress,
         userAgent,
+        consent: requestConsent,
       });
       if (!normalized.valid) {
         rejected += 1;

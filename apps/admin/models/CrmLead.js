@@ -179,6 +179,38 @@ const crmLeadSchema = new mongoose.Schema(
     // Archived, never deleted - the attribution history has to survive.
     provisionalArchivedAt: { type: Date, default: null, index: true },
     sessionId: { type: String, trim: true, default: "", index: true },
+
+    // What this person agreed to at the moment the lead was captured.
+    //
+    // Stored per lead, not read live from a cookie at upload time: the upload
+    // happens minutes to days later, from a cron on a different machine, and by
+    // then the browser that gave the answer is long gone. A conversion has to
+    // carry the consent that existed when the data was collected.
+    //
+    // "unknown" is the default and is a real third state - a lead typed in by
+    // an agent, or captured before the banner shipped, never answered the
+    // question. Only "granted" unlocks sending hashed identifiers to Google.
+    adUserDataConsent: {
+      type: String,
+      trim: true,
+      enum: ["granted", "denied", "unknown"],
+      default: "unknown",
+      index: true,
+    },
+    adPersonalizationConsent: {
+      type: String,
+      trim: true,
+      enum: ["granted", "denied", "unknown"],
+      default: "unknown",
+    },
+    consentTimestamp: { type: Date, default: null },
+    consentPolicyVersion: { type: String, trim: true, default: "" },
+    // banner_explicit | agent_confirmed_on_call | implied_privacy_policy_pre_banner
+    // Kept so an audit can separate a banner click from a decision made on
+    // someone's behalf, which is the distinction that matters if it is ever
+    // questioned.
+    consentBasis: { type: String, trim: true, default: "", index: true },
+
     name: { type: String, trim: true, default: "" },
     mobile: { type: String, trim: true, default: "", index: true },
     email: { type: String, trim: true, lowercase: true, default: "", index: true },

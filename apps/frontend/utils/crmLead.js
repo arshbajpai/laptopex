@@ -12,6 +12,7 @@ import {
   normalizeRfid as normalizeOwnershipRfid,
 } from "@/utils/rfidOwnership";
 import { enforceRfidOwnerAcrossLeads } from "@/utils/rfidOwnershipCleanup";
+import { toLeadConsentFields } from "@/utils/consentState";
 import { reportSalesQualified } from "@/utils/googleAdsConversion";
 
 function normalizeText(value) {
@@ -269,6 +270,7 @@ export async function createCrmLeadEntry({
   leadStatus = "",
   conversion = {},
   metadata = {},
+  consent = {},
 } = {}) {
   const crmConfig = await getCrmConfig();
   const requestedStatus = normalizeText(leadStatus).toLowerCase();
@@ -323,6 +325,9 @@ export async function createCrmLeadEntry({
     gbraid: normalizedAttribution.gbraid,
     wbraid: normalizedAttribution.wbraid,
     sessionId: normalizeText(sessionId),
+    // Snapshotted at capture time. See the schema comment on adUserDataConsent -
+    // the browser that answered is gone by the time the conversion uploads.
+    ...toLeadConsentFields(consent),
     name: normalizeText(name),
     mobile: normalizePhone(mobile),
     email: normalizeEmail(email),
@@ -489,6 +494,7 @@ export async function upsertProvisionalWhatsappLead({
   assignedUserName = "",
   assignedUserPhone = "",
   metadata = {},
+  consent = {},
 } = {}) {
   const normalizedRfid = normalizeRfid(rfid);
   if (!normalizedRfid) {
@@ -526,6 +532,7 @@ export async function upsertProvisionalWhatsappLead({
     sourceRefId: `wa-click-${normalizedRfid}-${Date.now()}`,
     rfid: normalizedRfid,
     sessionId: normalizeText(sessionId),
+    ...toLeadConsentFields(consent),
     gclid: normalizedAttribution.gclid,
     gbraid: normalizedAttribution.gbraid,
     wbraid: normalizedAttribution.wbraid,
@@ -660,6 +667,7 @@ export async function claimProvisionalLead({
   assignedUserPhone = "",
   attribution = {},
   metadata = {},
+  consent = {},
   claimedByName = "",
 } = {}) {
   const id = toObjectId(leadId);
@@ -694,6 +702,9 @@ export async function claimProvisionalLead({
     // that somehow arrives without one leaves the lead out of the queue.
     isProvisional: !normalizePhone(mobile) && !normalizePhone(existing?.mobile),
     provisionalArchivedAt: null,
+    // Only when the agent collected an answer; an empty object leaves whatever
+    // the click-time banner already stored on this row untouched.
+    ...(consent && Object.keys(consent).length ? toLeadConsentFields(consent) : {}),
     "metadata.provisional": false,
     "metadata.claimedFromProvisional": true,
     ...Object.fromEntries(
@@ -744,6 +755,7 @@ export async function upsertOrderCrmLead({
   location = {},
   attribution = {},
   metadata = {},
+  consent = {},
 } = {}) {
   const normalizedRfid = normalizeRfid(rfid);
   let assignee = await resolveOwnedAssignee({ rfid: normalizedRfid, source: "order" });
@@ -798,6 +810,7 @@ export async function upsertOrderCrmLead({
         gbraid: normalizedAttribution.gbraid,
         wbraid: normalizedAttribution.wbraid,
         sessionId: normalizeText(sessionId),
+        ...toLeadConsentFields(consent),
         name: normalizeText(name),
         mobile: normalizePhone(mobile),
         email: normalizeEmail(email),
