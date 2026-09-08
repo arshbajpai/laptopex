@@ -294,9 +294,7 @@ function pad(v, w) {
       continue;
     }
     item.identifiers = identifiers;
-    item.identifierKinds = identifiers
-      .map((i) => (i.hashedPhoneNumber ? "phone" : "email"))
-      .join("+");
+    item.identifierKinds = identifiers.map((i) => (i.phoneNumber ? "phone" : "email")).join("+");
 
     // A lead that already answered the banner keeps its own answer; the implied
     // basis is only for rows that never had one.

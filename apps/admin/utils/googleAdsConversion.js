@@ -710,8 +710,19 @@ export async function sendGoogleAdsConversion(
   // The queue snapshot wins over re-deriving, for the same reason the value and
   // custom variables do: the conversion was judged once, on the data as it stood
   // then, and a retry must not quietly send something else.
+  // Empty keys are stripped, not merely ignored. A UserIdentifier is "a single
+  // identifier for the user", and the stored snapshot comes back from mongoose
+  // with every schema field present - so a phone-only row reads as
+  // { phoneNumber: "<hash>", emailAddress: "" } and would put an empty string
+  // where Google expects a SHA-256 digest.
+  const cleanIdentifier = (item) => {
+    const out = {};
+    if (normalizeText(item?.phoneNumber)) out.phoneNumber = normalizeText(item.phoneNumber);
+    if (normalizeText(item?.emailAddress)) out.emailAddress = normalizeText(item.emailAddress);
+    return out;
+  };
   const snapshotIdentifiers = Array.isArray(snapshot?.userIdentifiers)
-    ? snapshot.userIdentifiers.filter((item) => item?.phoneNumber || item?.emailAddress)
+    ? snapshot.userIdentifiers.map(cleanIdentifier).filter((item) => Object.keys(item).length > 0)
     : null;
   const consentGranted = snapshot
     ? normalizeConsentState(snapshot.adUserDataConsent) === "granted"
@@ -720,7 +731,7 @@ export async function sendGoogleAdsConversion(
     ? []
     : snapshotIdentifiers && snapshotIdentifiers.length
       ? snapshotIdentifiers
-      : buildUserIdentifiers(lead);
+      : buildUserIdentifiers(lead).map(cleanIdentifier).filter((item) => Object.keys(item).length > 0);
 
   if (!clickId && userIdentifiers.length === 0) {
     // Nothing Google could match this to. The two cases are recorded apart
