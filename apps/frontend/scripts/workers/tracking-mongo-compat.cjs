@@ -123,6 +123,10 @@ function normalizeAttribution(event = {}) {
     gclid: clickIds.gclid,
     gbraid: clickIds.gbraid,
     wbraid: clickIds.wbraid,
+    adUserDataConsent: normalizeText(event.consent && event.consent.adUserDataConsent) || "unknown",
+    adPersonalizationConsent:
+      normalizeText(event.consent && event.consent.adPersonalizationConsent) || "unknown",
+    consentPolicyVersion: normalizeText(event.consent && event.consent.consentPolicyVersion),
     msclkid: clickIds.msclkid,
     srsltid: clickIds.srsltid,
     gadCampaignId: clickIds.gadCampaignId,

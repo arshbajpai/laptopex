@@ -250,5 +250,17 @@ export function validateAndNormalizeEvent(raw = {}, context = {}) {
     };
   }
 
+  // Consent, injected server-side from the request cookie exactly like
+  // ipAddress and userAgent above. Never read from the posted body: the body is
+  // client-supplied and consent is the one field where a forged "yes" matters.
+  if (context?.consent) {
+    normalized.consent = {
+      adUserDataConsent: normalizeShortText(context.consent.adUserDataConsent, 16) || "unknown",
+      adPersonalizationConsent:
+        normalizeShortText(context.consent.adPersonalizationConsent, 16) || "unknown",
+      consentPolicyVersion: normalizeShortText(context.consent.consentPolicyVersion, 32),
+    };
+  }
+
   return { valid: true, event: normalized };
 }

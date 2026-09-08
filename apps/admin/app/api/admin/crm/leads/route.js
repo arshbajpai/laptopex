@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import CrmLead from "@/models/CrmLead";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
+import { CONSENT_BASIS, CONSENT_POLICY_VERSION, normalizeConsentState } from "@/utils/consentState";
 import { claimProvisionalLead, createCrmLeadEntry, findMergeableLead } from "@/utils/crmLead";
 import {
   logWhatsAppRfidJoinFailure,
@@ -330,6 +331,21 @@ export async function POST(request) {
     const leadStatus = normalizeLeadStatus(body?.leadStatus);
     const leadQuality = normalizeLeadQuality(body?.leadQuality);
     const clientTypeInput = normalizeCrmKey(body?.clientType);
+
+    // Consent, as the agent heard it on the call. Defaults to "unknown", never
+    // to granted: a lead typed in from a phone call has answered nothing unless
+    // the agent says otherwise, and only the agent was on that call.
+    const agentConsentState = normalizeConsentState(body?.adConsent);
+    const manualConsent =
+      agentConsentState === "unknown"
+        ? {}
+        : {
+            adUserDataConsent: agentConsentState,
+            adPersonalizationConsent: agentConsentState,
+            consentTimestamp: new Date(),
+            consentPolicyVersion: CONSENT_POLICY_VERSION,
+            consentBasis: CONSENT_BASIS.AGENT,
+          };
     const assignedUserIdInput = normalizeText(body?.assignedUserId || body?.assignedSalesUserId);
 
     if (!name) {
@@ -407,6 +423,9 @@ export async function POST(request) {
         assignedUserPhone: selectedAssignee?.phone || "",
         attribution: { utmSource, utmMedium, utmCampaign: campaign, utmTerm },
         metadata: { createdByAdminId: auth.admin.id, manualEntry: true },
+        // A provisional lead banked at click time may already carry a banner
+        // answer. Only overwrite it when the agent actually collected one.
+        consent: manualConsent,
         claimedByName: auth.admin.name,
       });
 
@@ -479,6 +498,7 @@ export async function POST(request) {
       sourceRefId: `manual-${Date.now()}`,
       rfid,
       sessionId,
+      consent: manualConsent,
       name,
       mobile,
       email,

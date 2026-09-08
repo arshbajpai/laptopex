@@ -9,6 +9,7 @@ import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
 import { normalizeCrmTrackingContext, recordVisitorEvent } from "@/utils/visitorTrackingServer";
 import { upsertProvisionalWhatsappLead } from "@/utils/crmLead";
+import { readConsentFromRequest } from "@/utils/consentState";
 
 function normalizeText(value) {
   return String(value || "").trim();
@@ -119,6 +120,7 @@ export async function POST(request) {
       // exists. Without this the lead only appears if an agent types it in
       // later, which historically happened for about 1 click in 4.
       await upsertProvisionalWhatsappLead({
+        consent: readConsentFromRequest(request),
         rfid: trackingContext.rfid || rfid,
         sessionId: trackingContext.sessionId,
         pageUrl: trackingContext.pageUrl || pageUrl,

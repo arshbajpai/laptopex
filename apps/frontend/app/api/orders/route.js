@@ -11,6 +11,7 @@ import { initiatePhonePePayment } from "@/utils/phonepe";
 import { createCustomerAccountIfNeeded } from "@/utils/customerAccount";
 import { getCustomerFromRequest } from "@/utils/customerAuth";
 import { markRelatedLeadsConverted, upsertOrderCrmLead } from "@/utils/crmLead";
+import { readConsentFromRequest } from "@/utils/consentState";
 import { sendOrderConfirmationEmails } from "@/utils/orderNotificationEmail";
 import { normalizeCrmTrackingContext, recordVisitorEvent } from "@/utils/visitorTrackingServer";
 import { getSiteBaseUrl } from "@/utils/siteBaseUrl";
@@ -728,6 +729,7 @@ export async function POST(request) {
     async function persistCrmConversion() {
       try {
         await upsertOrderCrmLead({
+          consent: readConsentFromRequest(request),
           orderId: order?._id?.toString?.() || "",
           orderNumber: order.orderNumber,
           orderValue: order.totalAmount,

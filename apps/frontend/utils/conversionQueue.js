@@ -40,6 +40,10 @@ export async function enqueueConversion({
   leadSource = "",
   city = "unknown",
   context = "",
+  userIdentifiers = [],
+  adUserDataConsent = "unknown",
+  adPersonalizationConsent = "unknown",
+  consentBasis = "",
 } = {}) {
   if (!leadId || !conversionKind || !conversionAt) {
     return { queued: false, reason: "invalid_enqueue_input" };
@@ -67,6 +71,10 @@ export async function enqueueConversion({
       leadSource,
       city,
       context,
+      userIdentifiers: Array.isArray(userIdentifiers) ? userIdentifiers : [],
+      adUserDataConsent,
+      adPersonalizationConsent,
+      consentBasis,
       status: "pending",
       nextAttemptAt: new Date(),
     });

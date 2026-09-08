@@ -114,6 +114,10 @@ function normalizeEvent(raw = {}) {
     utmContent: normalizedUtm.content || null,
     // Carried through verbatim so the Mongo-compat writer can persist them.
     clickIds,
+    // Same reasoning as clickIds: stamped server-side at /api/track and passed
+    // through untouched. Absent on events from a bundle older than the consent
+    // banner, and the writer defaults those to "unknown".
+    consent: raw.consent && typeof raw.consent === "object" ? raw.consent : null,
     // This visit's own source, untouched. Passed straight through rather than
     // re-normalized here: re-reading click ids off pagePath is exactly what the
     // carried block above already does, and doing it again would collapse the
