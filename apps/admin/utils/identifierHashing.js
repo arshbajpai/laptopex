@@ -88,14 +88,18 @@ export function hashEmail(value) {
 export function buildUserIdentifiers(lead = {}) {
   const identifiers = [];
 
+  // Field names are the Data Manager API's, taken from its own discovery
+  // document rather than from the Google Ads API, which calls the same things
+  // hashedPhoneNumber and hashedEmail. Sending those names is rejected outright:
+  //   Invalid JSON payload received. Unknown name "userIdentifiers" ...
   const phone = hashPhone(lead?.mobile);
   if (phone) {
-    identifiers.push({ hashedPhoneNumber: phone });
+    identifiers.push({ phoneNumber: phone });
   }
 
   const email = hashEmail(lead?.email);
   if (email) {
-    identifiers.push({ hashedEmail: email });
+    identifiers.push({ emailAddress: email });
   }
 
   return identifiers;

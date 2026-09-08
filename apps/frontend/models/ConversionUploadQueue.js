@@ -55,8 +55,10 @@ const conversionUploadQueueSchema = new mongoose.Schema(
       type: [
         new mongoose.Schema(
           {
-            hashedPhoneNumber: { type: String, trim: true, default: "" },
-            hashedEmail: { type: String, trim: true, default: "" },
+            // Data Manager API field names, stored in the shape the request
+            // body wants so nothing has to translate them at upload time.
+            phoneNumber: { type: String, trim: true, default: "" },
+            emailAddress: { type: String, trim: true, default: "" },
           },
           { _id: false, strict: true },
         ),

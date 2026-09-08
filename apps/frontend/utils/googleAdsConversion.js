@@ -679,7 +679,7 @@ export async function sendGoogleAdsConversion(
   // custom variables do: the conversion was judged once, on the data as it stood
   // then, and a retry must not quietly send something else.
   const snapshotIdentifiers = Array.isArray(snapshot?.userIdentifiers)
-    ? snapshot.userIdentifiers.filter((item) => item?.hashedPhoneNumber || item?.hashedEmail)
+    ? snapshot.userIdentifiers.filter((item) => item?.phoneNumber || item?.emailAddress)
     : null;
   const consentGranted = snapshot
     ? normalizeConsentState(snapshot.adUserDataConsent) === "granted"
@@ -866,9 +866,14 @@ export function buildIngestRequestBody({
         // either and two chances beat one. Present ONLY when consent was
         // granted, so a conversion for a lead without consent is byte-identical
         // to what this function has always produced.
+        //
+        // Shape is the Data Manager API's Event.userData, not the Google Ads
+        // API's flat userIdentifiers. Sending the flat form is rejected with
+        // "Unknown name userIdentifiers at events[0]" - the identifiers have to
+        // be nested one level down.
         ...(consentGranted && userIdentifiers.length
           ? {
-              userIdentifiers,
+              userData: { userIdentifiers },
               consent: {
                 adUserData: "CONSENT_GRANTED",
                 adPersonalization: "CONSENT_GRANTED",
