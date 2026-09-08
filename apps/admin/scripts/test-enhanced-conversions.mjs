@@ -89,9 +89,15 @@ test("2. click id + consent sends BOTH identifier kinds", () => {
   const event = body.events[0];
 
   assert.deepStrictEqual(event.adIdentifiers, { gclid: "Cj0KCQjw_TEST" }, "click id must survive");
-  assert.strictEqual(event.userIdentifiers.length, 2);
-  assert.strictEqual(event.userIdentifiers[0].hashedPhoneNumber, hashPhone("919876543210"));
-  assert.strictEqual(event.userIdentifiers[1].hashedEmail, hashEmail("buyer@example.com"));
+  // Event.userData.userIdentifiers[], with the Data Manager API's own field
+  // names. An earlier version sent a flat `userIdentifiers` with the Google Ads
+  // API's names and every upload was rejected with "Unknown name
+  // userIdentifiers at events[0]". These assertions are that bug's tombstone.
+  assert.ok(event.userData, "identifiers must be nested under userData");
+  assert.ok(!("userIdentifiers" in event), "userIdentifiers must NOT be a top-level event field");
+  assert.strictEqual(event.userData.userIdentifiers.length, 2);
+  assert.strictEqual(event.userData.userIdentifiers[0].phoneNumber, hashPhone("919876543210"));
+  assert.strictEqual(event.userData.userIdentifiers[1].emailAddress, hashEmail("buyer@example.com"));
   assert.deepStrictEqual(event.consent, {
     adUserData: "CONSENT_GRANTED",
     adPersonalization: "CONSENT_GRANTED",
@@ -108,7 +114,7 @@ test("3. no click id + consent sends userIdentifiers and NO adIdentifiers", () =
   const event = body.events[0];
 
   assert.ok(!("adIdentifiers" in event), "adIdentifiers must be omitted, not sent empty");
-  assert.strictEqual(event.userIdentifiers.length, 2);
+  assert.strictEqual(event.userData.userIdentifiers.length, 2);
   assert.ok(event.consent, "consent must accompany user identifiers");
 });
 
@@ -120,7 +126,7 @@ test("4. identifiers present but consent false sends neither", () => {
     consentGranted: false,
   });
   const event = body.events[0];
-  assert.ok(!("userIdentifiers" in event), "consent false must veto the identifiers");
+  assert.ok(!("userData" in event), "consent false must veto the identifiers");
   assert.ok(!("consent" in event));
 });
 
@@ -136,7 +142,26 @@ test("5. no raw contact detail appears anywhere in the payload", () => {
   assert.ok(!serialized.includes("buyer@example.com"), "raw email leaked into the payload");
 });
 
-test("6. destinations block is untouched", () => {
+test("6. event field names match the Data Manager API contract", () => {
+  // Every name here comes from https://datamanager.googleapis.com/$discovery/rest?version=v1
+  // (schemas Event, UserData, UserIdentifier, Consent). The API rejects the
+  // whole request on an unknown field, so a rename is a total outage for these
+  // uploads, not a degraded one.
+  const body = buildIngestRequestBody({
+    ...BASE,
+    clickId: null,
+    userIdentifiers: buildUserIdentifiers(LEAD),
+    consentGranted: true,
+  });
+  const event = body.events[0];
+  assert.ok(Array.isArray(event.userData.userIdentifiers));
+  const keys = event.userData.userIdentifiers.flatMap((i) => Object.keys(i)).sort();
+  assert.deepStrictEqual(keys, ["emailAddress", "phoneNumber"]);
+  assert.deepStrictEqual(Object.keys(event.consent).sort(), ["adPersonalization", "adUserData"]);
+  assert.ok(["CONSENT_GRANTED", "CONSENT_DENIED", "CONSENT_STATUS_UNSPECIFIED"].includes(event.consent.adUserData));
+});
+
+test("7. destinations block is untouched", () => {
   const body = buildIngestRequestBody({ ...BASE, clickId: CLICK, userIdentifiers: [], consentGranted: false });
   assert.deepStrictEqual(body.destinations, [
     {
