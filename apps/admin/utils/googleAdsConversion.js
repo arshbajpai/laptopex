@@ -859,7 +859,14 @@ export function buildIngestRequestBody({
     : resolveConversionValue(lead, kind);
   const customVariables = snapshot?.customVariables || buildCustomVariables(lead);
 
+  const sendsUserData = Boolean(consentGranted && userIdentifiers.length);
+
   return {
+    // Required whenever the request carries UserData, and ignored otherwise -
+    // the API rejects a UserData upload without it, with a bare "There was a
+    // problem with the request." and no field path to point at. HEX because
+    // hashPhone/hashEmail produce hex digests.
+    ...(sendsUserData ? { encoding: "HEX" } : {}),
     destinations: [
       {
         // Access is inherited via the MCC hierarchy (bajpaiarsh7@gmail.com has
