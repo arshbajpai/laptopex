@@ -18,8 +18,31 @@ export const dynamic = "force-dynamic";
  * skip/failure columns got overwritten the first time round.
  */
 
-const CONVERSION_KINDS = ["potential_lead", "sales_qualified"];
+/**
+ * Must stay in step with CONVERSION_KIND in utils/googleAdsConversion.js. A
+ * kind missing from this list is silently unfilterable: buildQueueMatch drops
+ * the unknown value and the route then answers "all types" instead of the one
+ * that was asked for. whatsapp_mapped was missing here and its rows showed in
+ * the table with no way to select them.
+ */
+const CONVERSION_KINDS = ["potential_lead", "sales_qualified", "whatsapp_mapped"];
 const CLIENT_TYPES = ["individual", "corporate", "not_specified"];
+
+/**
+ * Multi-value filters arrive as a comma separated list. Unknown values are
+ * dropped rather than passed to Mongo, and an all-unknown list is treated as
+ * "no filter" - the same thing an empty param already meant.
+ */
+function parseEnumList(value, allowed) {
+  return [
+    ...new Set(
+      normalizeText(value)
+        .split(",")
+        .map((item) => normalizeText(item).toLowerCase())
+        .filter((item) => allowed.includes(item)),
+    ),
+  ];
+}
 
 /**
  * Same priority the uploader uses (googleAdsConversion.js pickClickId). It
@@ -79,9 +102,11 @@ function buildQueueMatch(searchParams) {
     match.status = status;
   }
 
-  const kind = normalizeText(searchParams.get("conversionKind")).toLowerCase();
-  if (kind && CONVERSION_KINDS.includes(kind)) {
-    match.conversionKind = kind;
+  const kinds = parseEnumList(searchParams.get("conversionKind"), CONVERSION_KINDS);
+  if (kinds.length === 1) {
+    match.conversionKind = kinds[0];
+  } else if (kinds.length > 1) {
+    match.conversionKind = { $in: kinds };
   }
 
   const clientType = normalizeText(searchParams.get("clientType")).toLowerCase();
