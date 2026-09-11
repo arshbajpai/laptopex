@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AdminPaginationControls from "@/components/admin/AdminPaginationControls";
 
 /**
@@ -21,11 +21,23 @@ const STATUS_OPTIONS = [
   { key: "skipped", label: "Skipped" },
 ];
 
+/**
+ * Every kind the uploader can enqueue (CONVERSION_KIND in
+ * utils/googleAdsConversion.js). There is no "All Types" entry here because
+ * this filter is multi-select: selecting nothing already means all.
+ */
 const KIND_OPTIONS = [
-  { key: "", label: "All Types" },
   { key: "potential_lead", label: "Potential Lead" },
   { key: "sales_qualified", label: "Sales Qualified" },
+  { key: "whatsapp_mapped", label: "WhatsApp Mapped" },
 ];
+
+/**
+ * WhatsApp is the loudest kind by row count and carries no value, so it would
+ * bury the two revenue-signal conversions in the default view. It stays
+ * available in the dropdown, just not pre-selected.
+ */
+const DEFAULT_KINDS = ["potential_lead", "sales_qualified"];
 
 const CLIENT_TYPE_OPTIONS = [
   { key: "", label: "All Client Types" },
@@ -55,6 +67,7 @@ const STATUS_LABELS = {
 const KIND_LABELS = {
   potential_lead: "Potential Lead",
   sales_qualified: "Sales Qualified",
+  whatsapp_mapped: "WhatsApp Mapped",
 };
 
 const CLIENT_TYPE_LABELS = {
@@ -105,9 +118,10 @@ function statusPillClass(status) {
 }
 
 function kindPillClass(kind) {
-  return normalizeText(kind).toLowerCase() === "sales_qualified"
-    ? "bg-violet-100 text-violet-700"
-    : "bg-sky-100 text-sky-700";
+  const key = normalizeText(kind).toLowerCase();
+  if (key === "sales_qualified") return "bg-violet-100 text-violet-700";
+  if (key === "whatsapp_mapped") return "bg-emerald-100 text-emerald-700";
+  return "bg-sky-100 text-sky-700";
 }
 
 /**
@@ -137,11 +151,112 @@ function defaultFilters() {
     dateFrom: toDateInput(from),
     dateTo: toDateInput(to),
     status: "",
-    conversionKind: "",
+    conversionKind: [...DEFAULT_KINDS],
     clientType: "",
     clickIdType: "",
     search: "",
   };
+}
+
+/**
+ * Checkbox dropdown for a multi-value filter.
+ *
+ * Selecting nothing means "no filter", which is the same thing the old single
+ * select's empty option meant - so an operator who clears every box gets every
+ * type back rather than an empty table they have to debug.
+ */
+function MultiSelectFilter({ options, selected, onChange, allLabel, title }) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+    function handlePointerDown(event) {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
+        setOpen(false);
+      }
+    }
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  function toggle(key) {
+    onChange(
+      selected.includes(key)
+        ? selected.filter((item) => item !== key)
+        : [...selected, key],
+    );
+  }
+
+  const summary = useMemo(() => {
+    if (selected.length === 0 || selected.length === options.length) {
+      return allLabel;
+    }
+    if (selected.length === 1) {
+      return options.find((item) => item.key === selected[0])?.label || allLabel;
+    }
+    return `${selected.length} selected`;
+  }, [allLabel, options, selected]);
+
+  return (
+    <div className="relative" ref={containerRef}>
+      <button
+        type="button"
+        title={title}
+        onClick={() => setOpen((previous) => !previous)}
+        className="flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-slate-300 px-3 text-left text-sm text-slate-800"
+      >
+        <span className="truncate">{summary}</span>
+        <span className="text-[10px] text-slate-400">▼</span>
+      </button>
+
+      {open ? (
+        <div className="absolute left-0 right-0 z-20 mt-1 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+          {options.map((item) => (
+            <label
+              key={item.key}
+              className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+            >
+              <input
+                type="checkbox"
+                checked={selected.includes(item.key)}
+                onChange={() => toggle(item.key)}
+                className="h-4 w-4 rounded border-slate-300"
+              />
+              <span>{item.label}</span>
+            </label>
+          ))}
+          <div className="mt-1 flex items-center gap-2 border-t border-slate-100 px-2 py-1.5">
+            <button
+              type="button"
+              onClick={() => onChange(options.map((item) => item.key))}
+              className="text-[11px] font-semibold text-indigo-600 hover:underline"
+            >
+              Select all
+            </button>
+            <button
+              type="button"
+              onClick={() => onChange([])}
+              className="text-[11px] font-semibold text-slate-500 hover:underline"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function SummaryCard({ label, value, tone = "slate", hint = "" }) {
@@ -230,6 +345,15 @@ export default function GoogleConversionsPage() {
         sortDir,
       });
       Object.entries(filters).forEach(([key, value]) => {
+        // Multi-value filters go over as a comma list; an empty one is omitted
+        // entirely so the server reads it as "no filter" rather than "match
+        // nothing".
+        if (Array.isArray(value)) {
+          if (value.length > 0) {
+            params.set(key, value.join(","));
+          }
+          return;
+        }
         const text = normalizeText(value);
         if (text) {
           params.set(key, text);
@@ -337,15 +461,13 @@ export default function GoogleConversionsPage() {
               <option key={item.key} value={item.key}>{item.label}</option>
             ))}
           </select>
-          <select
-            value={filters.conversionKind}
-            onChange={(event) => setFilters((previous) => ({ ...previous, conversionKind: event.target.value }))}
-            className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
-          >
-            {KIND_OPTIONS.map((item) => (
-              <option key={item.key} value={item.key}>{item.label}</option>
-            ))}
-          </select>
+          <MultiSelectFilter
+            options={KIND_OPTIONS}
+            selected={filters.conversionKind}
+            onChange={(next) => setFilters((previous) => ({ ...previous, conversionKind: next }))}
+            allLabel="All Types"
+            title="Conversion type"
+          />
           <select
             value={filters.clientType}
             onChange={(event) => setFilters((previous) => ({ ...previous, clientType: event.target.value }))}
