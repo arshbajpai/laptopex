@@ -1,53 +1,42 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { INVENTORY_PAYMENT_MODE_LABELS, INVENTORY_PAYMENT_MODES } from "@/utils/inventoryConstants";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Alert,
+  EmptyRow,
+  Field,
+  SectionCard,
+  StatCard,
+  inputClass,
+} from "@/components/admin/inventory/InventoryUi";
+import { INVENTORY_PART_TYPE_LABELS, INVENTORY_SLOT_PART_TYPES } from "@/utils/inventoryConstants";
+import { formatDate, formatMoney, todayInputValue } from "@/utils/inventoryFormat";
 
-const INITIAL_FORM = {
-  id: "",
-  partId: "",
-  vendorId: "",
-  quantityPurchased: 1,
-  quantityAvailable: 1,
-  unitCost: 0,
-  paymentMode: "cash",
-  purchaseRef: "",
-  notes: "",
-  receivedDate: "",
-};
+const EMPTY_FILTERS = { partType: "", vendorId: "", availability: "" };
 
-function formatMoney(value) {
-  const amount = Number(value || 0);
-  return amount.toLocaleString("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  });
+function buildInitialForm() {
+  return {
+    id: "",
+    partId: "",
+    vendorId: "",
+    quantityPurchased: "",
+    unitCost: "",
+    purchaseRef: "",
+    receivedDate: todayInputValue(),
+    notes: "",
+  };
 }
 
-function formatDate(value) {
-  if (!value) {
-    return "-";
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-  return parsed.toLocaleDateString("en-IN", { dateStyle: "medium" });
-}
-
-function formatDateTime(value) {
-  if (!value) {
-    return "-";
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-  return parsed.toLocaleString("en-IN", {
-    dateStyle: "medium",
-    timeStyle: "short",
+function buildStockUrl(filters) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value) {
+      params.set(key, value);
+    }
   });
+  const query = params.toString();
+  return query ? `/api/admin/inventory/part-stock?${query}` : "/api/admin/inventory/part-stock";
 }
 
 export default function InventoryPartStockPage() {
@@ -58,22 +47,21 @@ export default function InventoryPartStockPage() {
   const [rows, setRows] = useState([]);
   const [parts, setParts] = useState([]);
   const [vendors, setVendors] = useState([]);
-  const [search, setSearch] = useState("");
-  const [form, setForm] = useState(INITIAL_FORM);
+  const [form, setForm] = useState(buildInitialForm);
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
 
-  async function loadPage() {
+  const loadPage = useCallback(async (currentFilters) => {
     setLoading(true);
-    setError("");
     try {
       const [mastersResponse, stockResponse] = await Promise.all([
         fetch("/api/admin/inventory/masters", { method: "GET", cache: "no-store" }),
-        fetch("/api/admin/inventory/part-stock", { method: "GET", cache: "no-store" }),
+        fetch(buildStockUrl(currentFilters), { method: "GET", cache: "no-store" }),
       ]);
       const mastersPayload = await mastersResponse.json().catch(() => ({}));
       const stockPayload = await stockResponse.json().catch(() => ({}));
 
       if (!mastersResponse.ok || !mastersPayload?.success) {
-        setError(mastersPayload?.message || "Failed to load parts master data.");
+        setError(mastersPayload?.message || "Failed to load inventory masters.");
         return;
       }
       if (!stockResponse.ok || !stockPayload?.success) {
@@ -81,291 +69,383 @@ export default function InventoryPartStockPage() {
         return;
       }
 
-      setParts(Array.isArray(mastersPayload?.parts) ? mastersPayload.parts.filter((part) => part.isStockTracked) : []);
-      setVendors(Array.isArray(mastersPayload?.vendors) ? mastersPayload.vendors.filter((vendor) => vendor.isActive) : []);
+      setParts(Array.isArray(mastersPayload?.parts) ? mastersPayload.parts.filter((row) => row.isActive) : []);
+      setVendors(
+        Array.isArray(mastersPayload?.vendors) ? mastersPayload.vendors.filter((row) => row.isActive) : [],
+      );
       setRows(Array.isArray(stockPayload?.rows) ? stockPayload.rows : []);
     } catch {
       setError("Failed to load parts stock.");
     } finally {
       setLoading(false);
     }
-  }
-
-  useEffect(() => {
-    loadPage();
   }, []);
 
-  const filteredRows = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    if (!query) {
-      return rows;
-    }
-    return rows.filter((row) => {
-      return (
-        String(row.partName || "").toLowerCase().includes(query) ||
-        String(row.vendorName || "").toLowerCase().includes(query) ||
-        String(row.purchaseRef || "").toLowerCase().includes(query)
-      );
-    });
-  }, [rows, search]);
+  useEffect(() => {
+    void loadPage(filters);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters.partType, filters.vendorId, filters.availability, loadPage]);
+
+  const summary = useMemo(
+    () =>
+      rows.reduce(
+        (accumulator, row) => ({
+          available: accumulator.available + row.quantityAvailable,
+          value: accumulator.value + row.availableValue,
+          installed: accumulator.installed + row.quantityUsed,
+          batches: accumulator.batches + 1,
+        }),
+        { available: 0, value: 0, installed: 0, batches: 0 },
+      ),
+    [rows],
+  );
+
+  const batchTotal = Number(form.quantityPurchased || 0) * Number(form.unitCost || 0);
 
   function updateForm(key, value) {
     setForm((previous) => ({ ...previous, [key]: value }));
   }
 
-  function beginEdit(row) {
+  function startEdit(row) {
     setForm({
       id: row.id,
-      partId: row.partId || "",
-      vendorId: row.vendorId || "",
-      quantityPurchased: row.quantityPurchased || 1,
-      quantityAvailable: row.quantityAvailable || 0,
-      unitCost: row.unitCost || 0,
-      paymentMode: row.paymentMode || "cash",
+      partId: row.partId,
+      vendorId: row.vendorId,
+      quantityPurchased: String(row.quantityPurchased),
+      unitCost: String(row.unitCost),
       purchaseRef: row.purchaseRef || "",
+      receivedDate: row.receivedDate ? row.receivedDate.slice(0, 10) : todayInputValue(),
       notes: row.notes || "",
-      receivedDate: row.receivedDate ? row.receivedDate.slice(0, 10) : "",
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function handleSave() {
+    if (!form.partId) {
+      setError("Select which component this batch is.");
+      return;
+    }
+    if (Number(form.quantityPurchased || 0) < 1) {
+      setError("Quantity must be at least 1.");
+      return;
+    }
+
     setSaving(true);
     setError("");
     setSuccessMessage("");
     try {
-      const response = await fetch("/api/admin/inventory/part-stock", {
+      const response = await fetch(buildStockUrl(filters), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload?.success) {
-        setError(payload?.message || "Failed to save parts stock.");
+        setError(payload?.message || "Failed to save the stock batch.");
         return;
       }
       setRows(Array.isArray(payload?.rows) ? payload.rows : []);
-      setForm(INITIAL_FORM);
-      setSuccessMessage(payload?.message || "Parts stock saved successfully.");
+      setForm(buildInitialForm());
+      setSuccessMessage(payload?.message || "Stock batch saved successfully.");
     } catch {
-      setError("Failed to save parts stock.");
+      setError("Failed to save the stock batch.");
     } finally {
       setSaving(false);
     }
   }
 
+  async function handleDelete(row) {
+    if (!window.confirm(`Delete the ${row.partName} batch of ${row.quantityPurchased}?`)) {
+      return;
+    }
+    setError("");
+    setSuccessMessage("");
+    try {
+      const response = await fetch(
+        `/api/admin/inventory/part-stock?id=${encodeURIComponent(row.id)}`,
+        { method: "DELETE" },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload?.success) {
+        setError(payload?.message || "Failed to delete the stock batch.");
+        return;
+      }
+      setSuccessMessage(payload?.message || "Stock batch deleted successfully.");
+      await loadPage(filters);
+    } catch {
+      setError("Failed to delete the stock batch.");
+    }
+  }
+
   return (
     <section className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Parts Stock</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Purchase and track reusable refurb components separately from laptop units.
-        </p>
+      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900">Parts Stock</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            RAM, SSDs, batteries and accessories bought in bulk. Fitting a piece into a laptop moves its cost
+            onto that unit.
+          </p>
+        </div>
+        <Link
+          href="/inventory/items"
+          className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+        >
+          Laptops Inventory
+        </Link>
       </div>
 
-      {error ? (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {error}
-        </div>
-      ) : null}
-      {successMessage ? (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-          {successMessage}
-        </div>
-      ) : null}
+      <Alert tone="error" onDismiss={() => setError("")}>
+        {error}
+      </Alert>
+      <Alert tone="success" onDismiss={() => setSuccessMessage("")}>
+        {successMessage}
+      </Alert>
 
-      <section className="grid gap-5 xl:grid-cols-[0.95fr_1.05fr]">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="text-sm font-semibold text-slate-900">
-            {form.id ? "Edit Stock Batch" : "Add Stock Batch"}
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Pieces available" value={loading ? "--" : summary.available} />
+        <StatCard label="Stock value" value={loading ? "--" : formatMoney(summary.value)} />
+        <StatCard label="Pieces installed" value={loading ? "--" : summary.installed} hint="Across laptop units" />
+        <StatCard label="Batches" value={loading ? "--" : summary.batches} />
+      </section>
+
+      <SectionCard
+        title={form.id ? "Edit Stock Batch" : "Add Stock Batch"}
+        description="One row per purchase lot, so each piece keeps the cost it was actually bought at."
+        actions={
+          form.id ? (
+            <button
+              type="button"
+              onClick={() => setForm(buildInitialForm())}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+            >
+              Cancel Edit
+            </button>
+          ) : null
+        }
+      >
+        <div className="grid gap-3">
+          <div className="grid gap-3 md:grid-cols-3">
+            <Field label="Component">
+              <select
+                value={form.partId}
+                onChange={(event) => updateForm("partId", event.target.value)}
+                className={inputClass}
+              >
+                <option value="">Select component</option>
+                {INVENTORY_SLOT_PART_TYPES.concat(
+                  Array.from(new Set(parts.map((part) => part.type))).filter(
+                    (type) => !INVENTORY_SLOT_PART_TYPES.includes(type),
+                  ),
+                ).map((type) => {
+                  const group = parts.filter((part) => part.type === type);
+                  if (group.length === 0) {
+                    return null;
+                  }
+                  return (
+                    <optgroup key={type} label={INVENTORY_PART_TYPE_LABELS[type] || type}>
+                      {group.map((part) => (
+                        <option key={part.id} value={part.id}>
+                          {part.label || part.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  );
+                })}
+              </select>
+            </Field>
+            <Field label="Vendor">
+              <select
+                value={form.vendorId}
+                onChange={(event) => updateForm("vendorId", event.target.value)}
+                className={inputClass}
+              >
+                <option value="">No vendor / internal</option>
+                {vendors.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Received date">
+              <input
+                type="date"
+                value={form.receivedDate}
+                onChange={(event) => updateForm("receivedDate", event.target.value)}
+                className={inputClass}
+              />
+            </Field>
           </div>
-          <div className="mt-4 grid gap-3">
-            <select
-              value={form.partId}
-              onChange={(event) => updateForm("partId", event.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+
+          <div className="grid gap-3 md:grid-cols-3">
+            <Field
+              label="Quantity"
+              hint={form.id ? "Installed pieces cannot be removed by editing" : "Pieces in this lot"}
             >
-              <option value="">Select part</option>
-              {parts.map((part) => (
-                <option key={part.id} value={part.id}>
-                  {part.typeLabel} - {part.label || part.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={form.vendorId}
-              onChange={(event) => updateForm("vendorId", event.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-            >
-              <option value="">Internal / no vendor</option>
-              {vendors.map((vendor) => (
-                <option key={vendor.id} value={vendor.id}>
-                  {vendor.name}
-                </option>
-              ))}
-            </select>
-            <div className="grid gap-3 sm:grid-cols-2">
               <input
                 type="number"
                 min="1"
                 value={form.quantityPurchased}
                 onChange={(event) => updateForm("quantityPurchased", event.target.value)}
-                placeholder="Quantity purchased"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                placeholder="0"
+                className={inputClass}
               />
-              <input
-                type="number"
-                min="0"
-                value={form.quantityAvailable}
-                onChange={(event) => updateForm("quantityAvailable", event.target.value)}
-                placeholder="Available quantity"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            </Field>
+            <Field label="Unit cost">
               <input
                 type="number"
                 min="0"
                 value={form.unitCost}
                 onChange={(event) => updateForm("unitCost", event.target.value)}
-                placeholder="Unit cost"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                placeholder="0"
+                className={inputClass}
               />
+            </Field>
+            <Field label="Batch reference">
               <input
-                type="date"
-                value={form.receivedDate}
-                onChange={(event) => updateForm("receivedDate", event.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                value={form.purchaseRef}
+                onChange={(event) => updateForm("purchaseRef", event.target.value)}
+                placeholder="Optional"
+                className={inputClass}
               />
-            </div>
-            <select
-              value={form.paymentMode}
-              onChange={(event) => updateForm("paymentMode", event.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+            </Field>
+          </div>
+
+          <Field label="Notes">
+            <input
+              value={form.notes}
+              onChange={(event) => updateForm("notes", event.target.value)}
+              placeholder="Optional"
+              className={inputClass}
+            />
+          </Field>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="rounded-lg bg-slate-900 px-5 py-2 text-sm font-semibold text-white disabled:opacity-60"
             >
-              {INVENTORY_PAYMENT_MODES.map((mode) => (
-                <option key={mode} value={mode}>
-                  {INVENTORY_PAYMENT_MODE_LABELS[mode] || mode}
+              {saving ? "Saving..." : form.id ? "Update Batch" : "Add Batch"}
+            </button>
+            {batchTotal > 0 ? (
+              <span className="text-xs text-slate-500">
+                Batch value <span className="font-semibold text-slate-800">{formatMoney(batchTotal)}</span>
+              </span>
+            ) : null}
+          </div>
+        </div>
+      </SectionCard>
+
+      <SectionCard
+        title="Stock Batches"
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <select
+              value={filters.partType}
+              onChange={(event) => setFilters((prev) => ({ ...prev, partType: event.target.value }))}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="">All component types</option>
+              {Object.entries(INVENTORY_PART_TYPE_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
                 </option>
               ))}
             </select>
-            <input
-              value={form.purchaseRef}
-              onChange={(event) => updateForm("purchaseRef", event.target.value)}
-              placeholder="Purchase reference / bill no."
-              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-            />
-            <textarea
-              rows={3}
-              value={form.notes}
-              onChange={(event) => updateForm("notes", event.target.value)}
-              placeholder="Notes"
-              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-            />
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={saving}
-                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
-              >
-                {saving ? "Saving..." : form.id ? "Update Batch" : "Save Batch"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setForm(INITIAL_FORM)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
-              >
-                Reset
-              </button>
-            </div>
+            <select
+              value={filters.vendorId}
+              onChange={(event) => setFilters((prev) => ({ ...prev, vendorId: event.target.value }))}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="">All vendors</option>
+              {vendors.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={filters.availability}
+              onChange={(event) => setFilters((prev) => ({ ...prev, availability: event.target.value }))}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="">Any availability</option>
+              <option value="in_stock">In stock</option>
+              <option value="out_of_stock">Fully used</option>
+            </select>
           </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">Stock Ledger</h2>
-              <p className="mt-1 text-xs text-slate-500">
-                Search by part, vendor, or batch reference.
-              </p>
-            </div>
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search stock..."
-              className="w-full max-w-xs rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div className="mt-4 overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50">
-                <tr>
-                  <th className="px-3 py-3 text-left font-semibold text-slate-600">Part</th>
-                  <th className="px-3 py-3 text-left font-semibold text-slate-600">Batch Ref</th>
-                  <th className="px-3 py-3 text-left font-semibold text-slate-600">Vendor</th>
-                  <th className="px-3 py-3 text-left font-semibold text-slate-600">Available</th>
-                  <th className="px-3 py-3 text-left font-semibold text-slate-600">Value</th>
-                  <th className="px-3 py-3 text-left font-semibold text-slate-600">Last Updated</th>
-                  <th className="px-3 py-3 text-left font-semibold text-slate-600">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {loading ? (
-                  <tr>
-                    <td className="px-3 py-4 text-slate-500" colSpan={7}>
-                      Loading stock...
+        }
+      >
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200 text-sm">
+            <thead className="bg-slate-50">
+              <tr>
+                <th className="px-3 py-3 text-left font-semibold text-slate-600">Component</th>
+                <th className="px-3 py-3 text-left font-semibold text-slate-600">Vendor</th>
+                <th className="px-3 py-3 text-right font-semibold text-slate-600">Stock</th>
+                <th className="px-3 py-3 text-right font-semibold text-slate-600">Unit cost</th>
+                <th className="px-3 py-3 text-right font-semibold text-slate-600">Available value</th>
+                <th className="px-3 py-3 text-left font-semibold text-slate-600" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <EmptyRow colSpan={6}>Loading stock...</EmptyRow>
+              ) : rows.length === 0 ? (
+                <EmptyRow colSpan={6}>No stock batches yet.</EmptyRow>
+              ) : (
+                rows.map((row) => (
+                  <tr key={row.id} className={row.quantityAvailable === 0 ? "opacity-60" : ""}>
+                    <td className="px-3 py-4">
+                      <div className="font-semibold text-slate-900">{row.partName}</div>
+                      <div className="mt-0.5 text-xs text-slate-500">
+                        {row.partTypeLabel} &middot; {formatDate(row.receivedDate)}
+                      </div>
+                      {row.purchaseRef ? (
+                        <div className="mt-0.5 text-[11px] text-slate-400">{row.purchaseRef}</div>
+                      ) : null}
                     </td>
-                  </tr>
-                ) : filteredRows.length === 0 ? (
-                  <tr>
-                    <td className="px-3 py-4 text-slate-500" colSpan={7}>
-                      No stock batches found.
+                    <td className="px-3 py-4 text-slate-700">{row.vendorName || "Internal"}</td>
+                    <td className="px-3 py-4 text-right">
+                      <div className="font-semibold text-slate-900">
+                        {row.quantityAvailable} / {row.quantityPurchased}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-400">{row.quantityUsed} installed</div>
                     </td>
-                  </tr>
-                ) : (
-                  filteredRows.map((row) => (
-                    <tr key={row.id}>
-                      <td className="px-3 py-4">
-                        <div className="font-medium text-slate-900">{row.partName}</div>
-                        <div className="mt-1 text-xs text-slate-500">{row.partType}</div>
-                      </td>
-                      <td className="px-3 py-4">
-                        <div className="font-medium text-slate-900">{row.purchaseRef || "No reference"}</div>
-                        <div className="mt-1 text-xs text-slate-500">
-                          Received {formatDate(row.receivedDate)}
-                        </div>
-                      </td>
-                      <td className="px-3 py-4 text-slate-700">{row.vendorName || "Internal"}</td>
-                      <td className="px-3 py-4">
-                        <div className="font-semibold text-slate-900">{row.quantityAvailable}</div>
-                        <div className="text-xs text-slate-500">of {row.quantityPurchased}</div>
-                      </td>
-                      <td className="px-3 py-4 text-slate-700">{formatMoney(row.totalCost)}</td>
-                      <td className="px-3 py-4">
-                        <div className="text-slate-700">{formatDateTime(row.updatedAt)}</div>
-                        <div className="mt-1 text-xs text-slate-500">
-                          {row.updatedAt !== row.receivedDate ? "Recent stock movement" : "Initial stock entry"}
-                        </div>
-                      </td>
-                      <td className="px-3 py-4">
+                    <td className="px-3 py-4 text-right text-slate-700">{formatMoney(row.unitCost)}</td>
+                    <td className="px-3 py-4 text-right font-semibold text-slate-900">
+                      {formatMoney(row.availableValue)}
+                    </td>
+                    <td className="px-3 py-4">
+                      <div className="flex gap-1.5">
                         <button
                           type="button"
-                          onClick={() => beginEdit(row)}
-                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                          onClick={() => startEdit(row)}
+                          className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700"
                         >
                           Edit
                         </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(row)}
+                          disabled={row.quantityUsed > 0}
+                          title={row.quantityUsed > 0 ? "Pieces from this batch are installed" : ""}
+                          className="rounded-lg border border-rose-300 px-2.5 py-1 text-xs font-semibold text-rose-700 disabled:opacity-40"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
-      </section>
+      </SectionCard>
     </section>
   );
 }

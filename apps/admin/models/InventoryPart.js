@@ -7,7 +7,6 @@ const inventoryPartSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     label: { type: String, trim: true, default: "" },
     notes: { type: String, trim: true, default: "" },
-    isSlotPlaceholder: { type: Boolean, default: false },
     isStockTracked: { type: Boolean, default: true },
     isActive: { type: Boolean, default: true },
   },

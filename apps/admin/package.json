@@ -22,6 +22,7 @@
     "migrate:product-images:s3": "node scripts/migrate-product-images-to-s3.cjs",
     "backfill:media": "node scripts/backfill-media-assets.cjs",
     "cleanup:unused-media": "node scripts/cleanup-unused-media-assets.cjs",
+    "migrate:inventory:slots": "node scripts/migrate-inventory-slot-model.cjs",
     "seed:business:attributes": "node scripts/seed-business-attributes.cjs",
     "sync:product:sku-seo": "node scripts/refresh-product-sku-and-variation-seo.cjs",
     "cleanup:legacy:attributes": "node scripts/cleanup-legacy-attributes.cjs",

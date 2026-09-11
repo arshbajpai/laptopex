@@ -48,7 +48,8 @@ const NAV_ITEMS = [
     label: "Inventory",
     children: [
       { href: "/inventory", label: "Dashboard", accessKey: "inventory.dashboard" },
-      { href: "/inventory/items", label: "Laptop Units", accessKey: "inventory.items" },
+      { href: "/inventory/items", label: "Laptops Inventory", accessKey: "inventory.items" },
+      { href: "/inventory/procurements", label: "Order Create", accessKey: "inventory.procurements" },
       { href: "/inventory/part-stock", label: "Parts Stock", accessKey: "inventory.part_stock" },
       { href: "/inventory/masters", label: "Masters", accessKey: "inventory.masters" },
     ],
@@ -89,7 +90,7 @@ const NAV_ITEMS = [
       },
     ],
   },
-  { href: "/orders", label: "Orders", accessKey: "commerce.orders" },
+  { href: "/orders", label: "Web Orders", accessKey: "commerce.orders" },
   { href: "/reviews", label: "Reviews", accessKey: "commerce.reviews" },
   {
     label: "SEO Management",
@@ -161,7 +162,7 @@ const MAIN_MENU_ICON_KIND = {
   "Lead Configuration": "lead",
   Support: "support",
   "Team Discussion": "support",
-  Orders: "orders",
+  "Web Orders": "orders",
   Reviews: "reviews",
   "SEO Management": "seo",
   CRM: "crm",
