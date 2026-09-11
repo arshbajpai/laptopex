@@ -2,68 +2,92 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { INVENTORY_ITEM_STATUSES, INVENTORY_STATUS_LABELS } from "@/utils/inventoryConstants";
+import SlotConfigurator, {
+  buildEmptySlotState,
+  findIncompleteSlot,
+  toSlotPayload,
+} from "@/components/admin/inventory/SlotConfigurator";
+import {
+  Alert,
+  EmptyRow,
+  ExternalPill,
+  Field,
+  QcPill,
+  SectionCard,
+  StatusPill,
+  inputClass,
+} from "@/components/admin/inventory/InventoryUi";
+import {
+  INVENTORY_INTAKE_STATUSES,
+  INVENTORY_ITEM_STATUSES,
+  INVENTORY_QC_STATUSES,
+  INVENTORY_QC_STATUS_LABELS,
+  INVENTORY_STATUS_LABELS,
+} from "@/utils/inventoryConstants";
+import { formatDate, formatMoney, todayInputValue } from "@/utils/inventoryFormat";
 
-const INITIAL_FORM = {
-  serials: "",
-  laptopModelId: "",
+const EMPTY_FILTERS = {
+  search: "",
+  status: "",
   vendorId: "",
-  purchaseDate: "",
-  buyingPrice: 0,
-  carryingPrice: 0,
-  suggestedSellPrice: 0,
-  status: "intake",
-  notes: "",
-  ramSlot1PartId: "",
-  ramSlot1Label: "",
-  ramSlot2PartId: "",
-  ramSlot2Label: "",
-  storageSlot1PartId: "",
-  storageSlot1Label: "",
-  storageSlot2PartId: "",
-  storageSlot2Label: "",
-  batterySlot1PartId: "",
-  batterySlot1Label: "",
-  batterySlot2PartId: "",
-  batterySlot2Label: "",
+  laptopModelId: "",
+  hasExternalParts: "",
+  qcStatus: "",
+  assignedTo: "",
+  locationId: "",
 };
 
-function formatMoney(value) {
-  const amount = Number(value || 0);
-  return amount.toLocaleString("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  });
-}
-
-function formatDate(value) {
-  if (!value) {
-    return "-";
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-  return parsed.toLocaleDateString("en-IN", { dateStyle: "medium" });
+function buildInitialForm() {
+  return {
+    serials: "",
+    laptopModelId: "",
+    vendorId: "",
+    locationId: "",
+    purchaseDate: todayInputValue(),
+    buyingPrice: "",
+    carryingPrice: "",
+    suggestedSellPrice: "",
+    status: "intake",
+    notes: "",
+    slots: buildEmptySlotState(),
+  };
 }
 
 function buildItemsUrl(filters) {
   const params = new URLSearchParams();
-  if (filters.search) {
-    params.set("search", filters.search);
-  }
-  if (filters.status) {
-    params.set("status", filters.status);
-  }
-  if (filters.vendorId) {
-    params.set("vendorId", filters.vendorId);
-  }
-  if (filters.laptopModelId) {
-    params.set("laptopModelId", filters.laptopModelId);
-  }
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value) {
+      params.set(key, value);
+    }
+  });
   const query = params.toString();
   return query ? `/api/admin/inventory/items?${query}` : "/api/admin/inventory/items";
+}
+
+function countSerials(text) {
+  return new Set(
+    String(text || "")
+      .split(/\r?\n|,/)
+      .map((value) => value.trim().toUpperCase())
+      .filter(Boolean),
+  ).size;
+}
+
+function SlotSummaryCell({ summary }) {
+  if (!summary) {
+    return <span className="text-slate-400">-</span>;
+  }
+  return (
+    <div className="space-y-1">
+      {["ram", "storage", "battery"].map((group) => (
+        <div key={group} className="flex items-center gap-1.5 text-xs">
+          <span className="w-14 shrink-0 uppercase tracking-wide text-slate-400">{group}</span>
+          <span className="text-slate-700">{summary[group]?.text || "-"}</span>
+          {summary[group]?.hasExternal ? <ExternalPill /> : null}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default function InventoryItemsPage() {
@@ -77,17 +101,17 @@ export default function InventoryItemsPage() {
   const [laptopModels, setLaptopModels] = useState([]);
   const [parts, setParts] = useState([]);
   const [expenseTypes, setExpenseTypes] = useState([]);
-  const [form, setForm] = useState(INITIAL_FORM);
-  const [filters, setFilters] = useState({
-    search: "",
-    status: "",
-    vendorId: "",
-    laptopModelId: "",
-  });
+  const [locations, setLocations] = useState([]);
+  const [assignableUsers, setAssignableUsers] = useState([]);
+  const [form, setForm] = useState(buildInitialForm);
+  const [showIntake, setShowIntake] = useState(false);
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [appliedFilters, setAppliedFilters] = useState(EMPTY_FILTERS);
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkExpense, setBulkExpense] = useState({
     expenseTypeId: "",
     amount: "",
+    splitMode: "per_unit",
     note: "",
   });
 
@@ -111,19 +135,16 @@ export default function InventoryItemsPage() {
         return;
       }
 
-      setVendors(Array.isArray(mastersPayload?.vendors) ? mastersPayload.vendors.filter((row) => row.isActive) : []);
-      setLaptopModels(
-        Array.isArray(mastersPayload?.laptopModels)
-          ? mastersPayload.laptopModels.filter((row) => row.isActive)
-          : [],
-      );
-      setParts(Array.isArray(mastersPayload?.parts) ? mastersPayload.parts.filter((row) => row.isActive) : []);
-      setExpenseTypes(
-        Array.isArray(mastersPayload?.expenseTypes)
-          ? mastersPayload.expenseTypes.filter((row) => row.isActive)
-          : [],
-      );
+      const activeOnly = (list) => (Array.isArray(list) ? list.filter((row) => row.isActive) : []);
+      setVendors(activeOnly(mastersPayload?.vendors));
+      setLaptopModels(activeOnly(mastersPayload?.laptopModels));
+      setParts(activeOnly(mastersPayload?.parts));
+      setExpenseTypes(activeOnly(mastersPayload?.expenseTypes));
+      setLocations(activeOnly(mastersPayload?.locations));
       setRows(Array.isArray(itemsPayload?.rows) ? itemsPayload.rows : []);
+      setAssignableUsers(
+        Array.isArray(itemsPayload?.assignableUsers) ? itemsPayload.assignableUsers : [],
+      );
       setSelectedIds([]);
     } catch {
       setError("Failed to load inventory units.");
@@ -133,24 +154,28 @@ export default function InventoryItemsPage() {
   }, []);
 
   useEffect(() => {
-    void loadPage(filters);
-  }, [filters, loadPage]);
+    void loadPage(appliedFilters);
+  }, [appliedFilters, loadPage]);
 
-  const slotOptions = useMemo(
-    () => ({
-      ram: parts.filter((part) => part.type === "ram"),
-      storage: parts.filter((part) => part.type === "storage"),
-      battery: parts.filter((part) => part.type === "battery"),
-    }),
-    [parts],
+  const serialCount = useMemo(() => countSerials(form.serials), [form.serials]);
+  const selectedRows = useMemo(
+    () => rows.filter((row) => selectedIds.includes(row.id)),
+    [rows, selectedIds],
+  );
+  const totals = useMemo(
+    () =>
+      rows.reduce(
+        (accumulator, row) => ({
+          finalCost: accumulator.finalCost + Number(row.finalCost || 0),
+          partsCost: accumulator.partsCost + Number(row.partsCost || 0),
+        }),
+        { finalCost: 0, partsCost: 0 },
+      ),
+    [rows],
   );
 
   function updateForm(key, value) {
     setForm((previous) => ({ ...previous, [key]: value }));
-  }
-
-  function updateFilters(key, value) {
-    setFilters((previous) => ({ ...previous, [key]: value }));
   }
 
   function toggleSelect(id) {
@@ -160,14 +185,24 @@ export default function InventoryItemsPage() {
   }
 
   function toggleSelectAll() {
-    if (selectedIds.length === rows.length) {
-      setSelectedIds([]);
-      return;
-    }
-    setSelectedIds(rows.map((row) => row.id));
+    setSelectedIds((previous) => (previous.length === rows.length ? [] : rows.map((row) => row.id)));
   }
 
   async function handleCreate() {
+    if (serialCount === 0) {
+      setError("Enter at least one serial number.");
+      return;
+    }
+    if (!form.laptopModelId) {
+      setError("Select the laptop model.");
+      return;
+    }
+    const incompleteSlot = findIncompleteSlot(form.slots);
+    if (incompleteSlot) {
+      setError(`${incompleteSlot.label} is marked as fitted but no component is selected.`);
+      return;
+    }
+
     setSaving(true);
     setError("");
     setSuccessMessage("");
@@ -175,7 +210,19 @@ export default function InventoryItemsPage() {
       const response = await fetch("/api/admin/inventory/items", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          serials: form.serials,
+          laptopModelId: form.laptopModelId,
+          vendorId: form.vendorId,
+          locationId: form.locationId,
+          purchaseDate: form.purchaseDate,
+          buyingPrice: form.buyingPrice,
+          carryingPrice: form.carryingPrice,
+          suggestedSellPrice: form.suggestedSellPrice,
+          status: form.status,
+          notes: form.notes,
+          slots: toSlotPayload(form.slots),
+        }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload?.success) {
@@ -183,20 +230,14 @@ export default function InventoryItemsPage() {
         return;
       }
       setRows(Array.isArray(payload?.rows) ? payload.rows : []);
-      setForm(INITIAL_FORM);
-      const skipped = Array.isArray(payload?.skippedSerials) && payload.skippedSerials.length > 0
-        ? ` Skipped existing: ${payload.skippedSerials.join(", ")}.`
-        : "";
-      setSuccessMessage((payload?.message || "Inventory units created successfully.") + skipped);
+      setForm(buildInitialForm());
+      setShowIntake(false);
+      setSuccessMessage(payload?.message || "Inventory units created successfully.");
     } catch {
       setError("Failed to create inventory units.");
     } finally {
       setSaving(false);
     }
-  }
-
-  async function handleApplyFilters() {
-    await loadPage(filters);
   }
 
   async function handleBulkExpense() {
@@ -207,19 +248,16 @@ export default function InventoryItemsPage() {
       const response = await fetch("/api/admin/inventory/items/bulk-expense", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          itemIds: selectedIds,
-          ...bulkExpense,
-        }),
+        body: JSON.stringify({ itemIds: selectedIds, ...bulkExpense }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload?.success) {
         setError(payload?.message || "Failed to apply bulk expense.");
         return;
       }
-      setBulkExpense({ expenseTypeId: "", amount: "", note: "" });
+      setBulkExpense({ expenseTypeId: "", amount: "", splitMode: "per_unit", note: "" });
       setSuccessMessage(payload?.message || "Bulk expense applied successfully.");
-      await loadPage(filters);
+      await loadPage(appliedFilters);
     } catch {
       setError("Failed to apply bulk expense.");
     } finally {
@@ -227,418 +265,530 @@ export default function InventoryItemsPage() {
     }
   }
 
+  const buyingPriceNumber = Number(form.buyingPrice || 0);
+
   return (
     <section className="space-y-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Laptop Units</h1>
+          <h1 className="text-2xl font-semibold text-slate-900">Laptops Inventory</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Intake physical laptop units by serial number, then track cost, readiness, and refurb changes per unit.
+            Every physical laptop by serial number, with the components it arrived with and everything
+            added to it since.
           </p>
         </div>
-        <Link
-          href="/inventory/part-stock"
-          className="rounded-lg bg-[#ead585] px-4 py-2 text-sm font-semibold text-slate-900"
-        >
-          Open Parts Stock
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/inventory/part-stock"
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+          >
+            Parts Stock
+          </Link>
+          <button
+            type="button"
+            onClick={() => setShowIntake((previous) => !previous)}
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
+          >
+            {showIntake ? "Close Intake" : "+ Add Units"}
+          </button>
+        </div>
       </div>
 
-      {error ? (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {error}
-        </div>
-      ) : null}
-      {successMessage ? (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-          {successMessage}
-        </div>
-      ) : null}
+      <Alert tone="error" onDismiss={() => setError("")}>
+        {error}
+      </Alert>
+      <Alert tone="success" onDismiss={() => setSuccessMessage("")}>
+        {successMessage}
+      </Alert>
 
-      <section className="grid gap-5 xl:grid-cols-[0.95fr_1.05fr]">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="text-sm font-semibold text-slate-900">Bulk Intake</div>
-          <p className="mt-1 text-xs text-slate-500">
-            Add multiple serial numbers in one shot for the same model, vendor, and opening configuration.
-          </p>
+      {showIntake ? (
+        <SectionCard
+          title="Add Units to Inventory"
+          description="One entry for a batch bought together: same model, same vendor, same condition. Every serial gets its own unit record."
+        >
+          <div className="grid gap-4">
+            <div className="grid gap-3 lg:grid-cols-[1.1fr_1fr_1fr]">
+              <Field
+                label={`Serial numbers ${serialCount > 0 ? `(${serialCount} unit${serialCount > 1 ? "s" : ""})` : ""}`}
+                hint="One per line, or comma separated"
+              >
+                <textarea
+                  rows={4}
+                  value={form.serials}
+                  onChange={(event) => updateForm("serials", event.target.value)}
+                  placeholder={"PF2XA1B9\nPF2XA1C0\nPF2XA1C1"}
+                  className={inputClass}
+                />
+              </Field>
+              <div className="grid content-start gap-3">
+                <Field label="Laptop model">
+                  <select
+                    value={form.laptopModelId}
+                    onChange={(event) => updateForm("laptopModelId", event.target.value)}
+                    className={inputClass}
+                  >
+                    <option value="">Select model</option>
+                    {laptopModels.map((row) => (
+                      <option key={row.id} value={row.id}>
+                        {row.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Vendor">
+                  <select
+                    value={form.vendorId}
+                    onChange={(event) => updateForm("vendorId", event.target.value)}
+                    className={inputClass}
+                  >
+                    <option value="">No vendor / internal</option>
+                    {vendors.map((row) => (
+                      <option key={row.id} value={row.id}>
+                        {row.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              <div className="grid content-start gap-3">
+                <Field label="Location" hint="Where these units are landing">
+                  <select
+                    value={form.locationId}
+                    onChange={(event) => updateForm("locationId", event.target.value)}
+                    className={inputClass}
+                  >
+                    <option value="">No location set</option>
+                    {locations.map((row) => (
+                      <option key={row.id} value={row.id}>
+                        {row.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Purchase date">
+                  <input
+                    type="date"
+                    value={form.purchaseDate}
+                    onChange={(event) => updateForm("purchaseDate", event.target.value)}
+                    className={inputClass}
+                  />
+                </Field>
+                <Field label="Opening status" hint="Ready for Sale is reached through quality testing">
+                  <select
+                    value={form.status}
+                    onChange={(event) => updateForm("status", event.target.value)}
+                    className={inputClass}
+                  >
+                    {INVENTORY_INTAKE_STATUSES.map((status) => (
+                      <option key={status} value={status}>
+                        {INVENTORY_STATUS_LABELS[status] || status}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            </div>
 
-          <div className="mt-4 grid gap-3">
-            <textarea
-              rows={5}
-              value={form.serials}
-              onChange={(event) => updateForm("serials", event.target.value)}
-              placeholder={"Enter one serial per line\nABC123\nABC124\nABC125"}
-              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-            />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <select
-                value={form.laptopModelId}
-                onChange={(event) => updateForm("laptopModelId", event.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="">Select laptop model</option>
-                {laptopModels.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.label}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={form.vendorId}
-                onChange={(event) => updateForm("vendorId", event.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="">Internal / no vendor</option>
-                {vendors.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <input
-                type="date"
-                value={form.purchaseDate}
-                onChange={(event) => updateForm("purchaseDate", event.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              />
-              <select
-                value={form.status}
-                onChange={(event) => updateForm("status", event.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                {INVENTORY_ITEM_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {INVENTORY_STATUS_LABELS[status] || status}
-                  </option>
-                ))}
-              </select>
-            </div>
             <div className="grid gap-3 sm:grid-cols-3">
-              <input
-                type="number"
-                min="0"
-                value={form.buyingPrice}
-                onChange={(event) => updateForm("buyingPrice", event.target.value)}
-                placeholder="Buying price"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+              <Field label="Buying price per unit">
+                <input
+                  type="number"
+                  min="0"
+                  value={form.buyingPrice}
+                  onChange={(event) => updateForm("buyingPrice", event.target.value)}
+                  placeholder="0"
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="Carrying price per unit" hint="Freight, packing, handling">
+                <input
+                  type="number"
+                  min="0"
+                  value={form.carryingPrice}
+                  onChange={(event) => updateForm("carryingPrice", event.target.value)}
+                  placeholder="0"
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="Target sell price" hint="Optional, used for the margin view">
+                <input
+                  type="number"
+                  min="0"
+                  value={form.suggestedSellPrice}
+                  onChange={(event) => updateForm("suggestedSellPrice", event.target.value)}
+                  placeholder="0"
+                  className={inputClass}
+                />
+              </Field>
+            </div>
+
+            <div>
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Condition at intake
+              </div>
+              <p className="mb-3 text-xs text-slate-500">
+                Set what this laptop physically has. Components marked here came with the purchase, so their
+                value is already inside the buying price. Anything you fit later from parts stock is added on
+                top of the cost.
+              </p>
+              <SlotConfigurator
+                parts={parts}
+                value={form.slots}
+                onChange={(next) => updateForm("slots", next)}
               />
-              <input
-                type="number"
-                min="0"
-                value={form.carryingPrice}
-                onChange={(event) => updateForm("carryingPrice", event.target.value)}
-                placeholder="Carrying price"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+            </div>
+
+            <Field label="Notes">
+              <textarea
+                rows={2}
+                value={form.notes}
+                onChange={(event) => updateForm("notes", event.target.value)}
+                placeholder="Scratches, missing keys, anything worth remembering"
+                className={inputClass}
               />
-              <input
-                type="number"
-                min="0"
-                value={form.suggestedSellPrice}
-                onChange={(event) => updateForm("suggestedSellPrice", event.target.value)}
-                placeholder="Suggested sell price"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <select
-                value={form.ramSlot1PartId}
-                onChange={(event) => updateForm("ramSlot1PartId", event.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="">RAM slot 1</option>
-                {slotOptions.ram.map((part) => (
-                  <option key={part.id} value={part.id}>
-                    {part.label || part.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={form.ramSlot2PartId}
-                onChange={(event) => updateForm("ramSlot2PartId", event.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="">RAM slot 2</option>
-                {slotOptions.ram.map((part) => (
-                  <option key={part.id} value={part.id}>
-                    {part.label || part.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <select
-                value={form.storageSlot1PartId}
-                onChange={(event) => updateForm("storageSlot1PartId", event.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="">Storage slot 1</option>
-                {slotOptions.storage.map((part) => (
-                  <option key={part.id} value={part.id}>
-                    {part.label || part.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={form.storageSlot2PartId}
-                onChange={(event) => updateForm("storageSlot2PartId", event.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="">Storage slot 2</option>
-                {slotOptions.storage.map((part) => (
-                  <option key={part.id} value={part.id}>
-                    {part.label || part.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <select
-                value={form.batterySlot1PartId}
-                onChange={(event) => updateForm("batterySlot1PartId", event.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="">Battery slot 1</option>
-                {slotOptions.battery.map((part) => (
-                  <option key={part.id} value={part.id}>
-                    {part.label || part.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={form.batterySlot2PartId}
-                onChange={(event) => updateForm("batterySlot2PartId", event.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="">Battery slot 2</option>
-                {slotOptions.battery.map((part) => (
-                  <option key={part.id} value={part.id}>
-                    {part.label || part.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <textarea
-              rows={3}
-              value={form.notes}
-              onChange={(event) => updateForm("notes", event.target.value)}
-              placeholder="Opening notes"
-              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-            />
-            <div className="flex flex-wrap gap-2">
+            </Field>
+
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleCreate}
                 disabled={saving}
-                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                className="rounded-lg bg-slate-900 px-5 py-2 text-sm font-semibold text-white disabled:opacity-60"
               >
-                {saving ? "Saving..." : "Create Units"}
+                {saving ? "Saving..." : `Create ${serialCount || 0} Unit(s)`}
               </button>
               <button
                 type="button"
-                onClick={() => setForm(INITIAL_FORM)}
+                onClick={() => setForm(buildInitialForm())}
                 className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
               >
                 Reset
               </button>
+              {serialCount > 0 && buyingPriceNumber > 0 ? (
+                <span className="text-xs text-slate-500">
+                  Total inventory value being added:{" "}
+                  <span className="font-semibold text-slate-800">
+                    {formatMoney(serialCount * (buyingPriceNumber + Number(form.carryingPrice || 0)))}
+                  </span>
+                </span>
+              ) : null}
             </div>
           </div>
-        </div>
+        </SectionCard>
+      ) : null}
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="text-sm font-semibold text-slate-900">Filters & Bulk Expense</div>
-          <div className="mt-4 grid gap-3">
+      <SectionCard
+        title="Filters"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setAppliedFilters({ ...filters })}
+              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
+            >
+              Apply
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFilters(EMPTY_FILTERS);
+                setAppliedFilters(EMPTY_FILTERS);
+              }}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+            >
+              Clear
+            </button>
+          </>
+        }
+      >
+        <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <Field label="Search" className="md:col-span-2 xl:col-span-1">
             <input
               value={filters.search}
-              onChange={(event) => updateFilters("search", event.target.value)}
-              placeholder="Search serial or note"
-              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+              onChange={(event) => setFilters((prev) => ({ ...prev, search: event.target.value }))}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  setAppliedFilters({ ...filters });
+                }
+              }}
+              placeholder="Serial or note"
+              className={inputClass}
             />
-            <div className="grid gap-3 sm:grid-cols-3">
+          </Field>
+          <Field label="Status">
+            <select
+              value={filters.status}
+              onChange={(event) => setFilters((prev) => ({ ...prev, status: event.target.value }))}
+              className={inputClass}
+            >
+              <option value="">All statuses</option>
+              {INVENTORY_ITEM_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {INVENTORY_STATUS_LABELS[status] || status}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Model">
+            <select
+              value={filters.laptopModelId}
+              onChange={(event) => setFilters((prev) => ({ ...prev, laptopModelId: event.target.value }))}
+              className={inputClass}
+            >
+              <option value="">All models</option>
+              {laptopModels.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Vendor">
+            <select
+              value={filters.vendorId}
+              onChange={(event) => setFilters((prev) => ({ ...prev, vendorId: event.target.value }))}
+              className={inputClass}
+            >
+              <option value="">All vendors</option>
+              {vendors.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Location">
+            <select
+              value={filters.locationId}
+              onChange={(event) => setFilters((prev) => ({ ...prev, locationId: event.target.value }))}
+              className={inputClass}
+            >
+              <option value="">All locations</option>
+              <option value="none">No location set</option>
+              {locations.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="QC status">
+            <select
+              value={filters.qcStatus}
+              onChange={(event) => setFilters((prev) => ({ ...prev, qcStatus: event.target.value }))}
+              className={inputClass}
+            >
+              <option value="">Any QC status</option>
+              {INVENTORY_QC_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {INVENTORY_QC_STATUS_LABELS[status] || status}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Assigned to">
+            <select
+              value={filters.assignedTo}
+              onChange={(event) => setFilters((prev) => ({ ...prev, assignedTo: event.target.value }))}
+              className={inputClass}
+            >
+              <option value="">Anyone</option>
+              <option value="unassigned">Unassigned</option>
+              {assignableUsers.map((person) => (
+                <option key={person.id} value={person.id}>
+                  {person.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="External parts">
+            <select
+              value={filters.hasExternalParts}
+              onChange={(event) =>
+                setFilters((prev) => ({ ...prev, hasExternalParts: event.target.value }))
+              }
+              className={inputClass}
+            >
+              <option value="">Any</option>
+              <option value="yes">Has external parts</option>
+              <option value="no">No external parts</option>
+            </select>
+          </Field>
+        </div>
+      </SectionCard>
+
+      {selectedIds.length > 0 ? (
+        <SectionCard
+          title={`Apply Expense to ${selectedIds.length} Selected Unit(s)`}
+          description="Use this for a shared bill - a courier charge, a packing lot, a technician's day."
+          className="border-amber-200 bg-amber-50/60"
+        >
+          <div className="grid gap-3 md:grid-cols-4">
+            <Field label="Expense type">
               <select
-                value={filters.status}
-                onChange={(event) => updateFilters("status", event.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+                value={bulkExpense.expenseTypeId}
+                onChange={(event) =>
+                  setBulkExpense((prev) => ({ ...prev, expenseTypeId: event.target.value }))
+                }
+                className={inputClass}
               >
-                <option value="">All statuses</option>
-                {INVENTORY_ITEM_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {INVENTORY_STATUS_LABELS[status] || status}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={filters.vendorId}
-                onChange={(event) => updateFilters("vendorId", event.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="">All vendors</option>
-                {vendors.map((vendor) => (
-                  <option key={vendor.id} value={vendor.id}>
-                    {vendor.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={filters.laptopModelId}
-                onChange={(event) => updateFilters("laptopModelId", event.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-              >
-                <option value="">All models</option>
-                {laptopModels.map((row) => (
+                <option value="">Select expense type</option>
+                {expenseTypes.map((row) => (
                   <option key={row.id} value={row.id}>
-                    {row.label}
+                    {row.title}
                   </option>
                 ))}
               </select>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={handleApplyFilters}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+            </Field>
+            <Field label="Amount">
+              <input
+                type="number"
+                min="0"
+                value={bulkExpense.amount}
+                onChange={(event) => setBulkExpense((prev) => ({ ...prev, amount: event.target.value }))}
+                placeholder="0"
+                className={inputClass}
+              />
+            </Field>
+            <Field
+              label="Amount is"
+              hint={
+                bulkExpense.splitMode === "total" && Number(bulkExpense.amount || 0) > 0
+                  ? `${formatMoney(Number(bulkExpense.amount) / selectedIds.length, { withDecimals: true })} per unit`
+                  : "Charged to every selected unit"
+              }
+            >
+              <select
+                value={bulkExpense.splitMode}
+                onChange={(event) => setBulkExpense((prev) => ({ ...prev, splitMode: event.target.value }))}
+                className={inputClass}
               >
-                Apply Filters
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const next = { search: "", status: "", vendorId: "", laptopModelId: "" };
-                  setFilters(next);
-                  loadPage(next);
-                }}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
-              >
-                Clear
-              </button>
-            </div>
-
-            <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
-              <div className="text-sm font-semibold text-slate-900">
-                Apply Expense to Selected Units ({selectedIds.length})
-              </div>
-              <div className="mt-3 grid gap-3">
-                <select
-                  value={bulkExpense.expenseTypeId}
-                  onChange={(event) =>
-                    setBulkExpense((previous) => ({ ...previous, expenseTypeId: event.target.value }))
-                  }
-                  className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-                >
-                  <option value="">Select expense type</option>
-                  {expenseTypes.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.title}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min="0"
-                  value={bulkExpense.amount}
-                  onChange={(event) =>
-                    setBulkExpense((previous) => ({ ...previous, amount: event.target.value }))
-                  }
-                  placeholder="Amount per unit"
-                  className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-                />
-                <textarea
-                  rows={2}
-                  value={bulkExpense.note}
-                  onChange={(event) =>
-                    setBulkExpense((previous) => ({ ...previous, note: event.target.value }))
-                  }
-                  placeholder="Optional note"
-                  className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
-                />
-                <button
-                  type="button"
-                  onClick={handleBulkExpense}
-                  disabled={bulkSaving || selectedIds.length === 0}
-                  className="rounded-lg bg-[#ead585] px-4 py-2 text-sm font-semibold text-slate-900 disabled:opacity-60"
-                >
-                  {bulkSaving ? "Applying..." : "Apply Bulk Expense"}
-                </button>
-              </div>
-            </div>
+                <option value="per_unit">Per unit</option>
+                <option value="total">Total, split equally</option>
+              </select>
+            </Field>
+            <Field label="Note">
+              <input
+                value={bulkExpense.note}
+                onChange={(event) => setBulkExpense((prev) => ({ ...prev, note: event.target.value }))}
+                placeholder="Optional"
+                className={inputClass}
+              />
+            </Field>
           </div>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">Inventory Unit Register</h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Open any unit to manage refurb expense, slot swaps, and operational history.
-            </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleBulkExpense}
+              disabled={bulkSaving}
+              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {bulkSaving ? "Applying..." : "Apply Expense"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+            >
+              Clear Selection
+            </button>
           </div>
-          <div className="text-xs text-slate-500">{rows.length} unit(s)</div>
-        </div>
+        </SectionCard>
+      ) : null}
 
-        <div className="mt-4 overflow-x-auto">
+      <SectionCard
+        title="Unit Register"
+        description={`${rows.length} unit(s) listed - total cost ${formatMoney(totals.finalCost)}, of which ${formatMoney(totals.partsCost)} is external parts.`}
+      >
+        <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50">
               <tr>
                 <th className="px-3 py-3 text-left">
                   <input
                     type="checkbox"
+                    aria-label="Select all units"
                     checked={rows.length > 0 && selectedIds.length === rows.length}
                     onChange={toggleSelectAll}
                   />
                 </th>
-                <th className="px-3 py-3 text-left font-semibold text-slate-600">Serial</th>
-                <th className="px-3 py-3 text-left font-semibold text-slate-600">Model</th>
-                <th className="px-3 py-3 text-left font-semibold text-slate-600">Vendor</th>
-                <th className="px-3 py-3 text-left font-semibold text-slate-600">Status</th>
-                <th className="px-3 py-3 text-left font-semibold text-slate-600">Final Cost</th>
-                <th className="px-3 py-3 text-left font-semibold text-slate-600">Bought On</th>
-                <th className="px-3 py-3 text-left font-semibold text-slate-600">Action</th>
+                <th className="px-3 py-3 text-left font-semibold text-slate-600">Serial / Model</th>
+                <th className="px-3 py-3 text-left font-semibold text-slate-600">Configuration</th>
+                <th className="px-3 py-3 text-left font-semibold text-slate-600">Location</th>
+                <th className="px-3 py-3 text-left font-semibold text-slate-600">Vendor / Assigned</th>
+                <th className="px-3 py-3 text-left font-semibold text-slate-600">Status / QC</th>
+                <th className="px-3 py-3 text-right font-semibold text-slate-600">Cost</th>
+                <th className="px-3 py-3 text-left font-semibold text-slate-600" />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr>
-                  <td className="px-3 py-4 text-slate-500" colSpan={8}>
-                    Loading units...
-                  </td>
-                </tr>
+                <EmptyRow colSpan={8}>Loading units...</EmptyRow>
               ) : rows.length === 0 ? (
-                <tr>
-                  <td className="px-3 py-4 text-slate-500" colSpan={8}>
-                    No units found for the selected filter.
-                  </td>
-                </tr>
+                <EmptyRow colSpan={8}>
+                  No units match this filter. Use <span className="font-semibold">+ Add Units</span> to record
+                  a new purchase.
+                </EmptyRow>
               ) : (
                 rows.map((row) => (
-                  <tr key={row.id}>
-                    <td className="px-3 py-4">
+                  <tr key={row.id} className={selectedIds.includes(row.id) ? "bg-amber-50/50" : ""}>
+                    <td className="px-3 py-4 align-top">
                       <input
                         type="checkbox"
+                        aria-label={`Select ${row.serialNumber}`}
                         checked={selectedIds.includes(row.id)}
                         onChange={() => toggleSelect(row.id)}
                       />
                     </td>
-                    <td className="px-3 py-4 font-medium text-slate-900">{row.serialNumber}</td>
-                    <td className="px-3 py-4">
-                      <div className="font-medium text-slate-900">{row.laptopModelName}</div>
-                      <div className="mt-1 text-xs text-slate-500">{row.brand || "-"}</div>
+                    <td className="px-3 py-4 align-top">
+                      <div className="font-semibold text-slate-900">{row.serialNumber}</div>
+                      <div className="mt-0.5 text-xs text-slate-600">{row.laptopModelName || "-"}</div>
+                      <div className="mt-0.5 text-[11px] text-slate-400">{formatDate(row.purchaseDate)}</div>
                     </td>
-                    <td className="px-3 py-4 text-slate-700">{row.vendorName || "Internal"}</td>
-                    <td className="px-3 py-4">
-                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                        {row.statusLabel}
-                      </span>
+                    <td className="px-3 py-4 align-top">
+                      <SlotSummaryCell summary={row.slotSummary} />
                     </td>
-                    <td className="px-3 py-4 text-slate-700">{formatMoney(row.finalCost)}</td>
-                    <td className="px-3 py-4 text-slate-500">{formatDate(row.purchaseDate)}</td>
-                    <td className="px-3 py-4">
+                    <td className="px-3 py-4 align-top">
+                      {row.locationName ? (
+                        <span
+                          className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                            row.locationType === "transit"
+                              ? "border-amber-200 bg-amber-50 text-amber-800"
+                              : "border-slate-200 bg-slate-50 text-slate-700"
+                          }`}
+                        >
+                          {row.locationName}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-slate-400">Not set</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-4 align-top">
+                      <div className="text-slate-700">{row.vendorName || "Internal"}</div>
+                      <div className="mt-0.5 text-[11px] text-slate-400">
+                        {row.assignedTo?.name ? `Assigned: ${row.assignedTo.name}` : "Unassigned"}
+                      </div>
+                    </td>
+                    <td className="px-3 py-4 align-top">
+                      <StatusPill status={row.status} label={row.statusLabel} />
+                      <div className="mt-1">
+                        <QcPill qcStatus={row.qcStatus} label={row.qcStatusLabel} />
+                      </div>
+                    </td>
+                    <td className="px-3 py-4 text-right align-top">
+                      <div className="font-semibold text-slate-900">{formatMoney(row.finalCost)}</div>
+                      <div className="mt-0.5 text-[11px] text-slate-400">
+                        Buy {formatMoney(row.buyingPrice)}
+                        {row.partsCost > 0 ? ` + parts ${formatMoney(row.partsCost)}` : ""}
+                        {row.totalExpense > 0 ? ` + exp ${formatMoney(row.totalExpense)}` : ""}
+                      </div>
+                    </td>
+                    <td className="px-3 py-4 align-top">
                       <Link
                         href={`/inventory/items/${row.id}`}
                         className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700"
                       >
-                        Open Unit
+                        Open
                       </Link>
                     </td>
                   </tr>
@@ -647,7 +797,14 @@ export default function InventoryItemsPage() {
             </tbody>
           </table>
         </div>
-      </section>
+      </SectionCard>
+
+      {selectedRows.length > 0 ? (
+        <p className="text-xs text-slate-500">
+          Selected units cost {formatMoney(selectedRows.reduce((sum, row) => sum + Number(row.finalCost || 0), 0))}{" "}
+          in total.
+        </p>
+      ) : null}
     </section>
   );
 }

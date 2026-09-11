@@ -44,7 +44,8 @@ export const ADMIN_PERMISSION_CATALOG = [
     section: "Inventory",
     items: [
       { key: "inventory.dashboard", label: "Dashboard" },
-      { key: "inventory.items", label: "Laptop Units" },
+      { key: "inventory.items", label: "Laptops Inventory" },
+      { key: "inventory.procurements", label: "Order Create" },
       { key: "inventory.part_stock", label: "Parts Stock" },
       { key: "inventory.masters", label: "Masters" },
     ],
@@ -75,7 +76,7 @@ export const ADMIN_PERMISSION_CATALOG = [
   {
     section: "Commerce",
     items: [
-      { key: "commerce.orders", label: "Orders" },
+      { key: "commerce.orders", label: "Web Orders" },
       { key: "commerce.reviews", label: "Reviews" },
     ],
   },

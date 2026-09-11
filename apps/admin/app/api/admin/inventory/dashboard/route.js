@@ -2,26 +2,13 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import InventoryPartStock from "@/models/InventoryPartStock";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
-import { buildInventoryDashboardSnapshot, normalizePartStockDoc } from "@/utils/inventoryServer";
+import {
+  buildInventoryDashboardSnapshot,
+  handleInventoryDatabaseError,
+  normalizePartStockDoc,
+} from "@/utils/inventoryServer";
 
-function handleDatabaseError(error, fallbackMessage) {
-  const isMongoSelectionError =
-    error?.name === "MongooseServerSelectionError" ||
-    /Could not connect to any servers/i.test(String(error?.message || ""));
-
-  if (isMongoSelectionError) {
-    return NextResponse.json(
-      {
-        success: false,
-        message:
-          "Database connection failed. Please whitelist your current IP in MongoDB Atlas Network Access and try again.",
-      },
-      { status: 503 },
-    );
-  }
-
-  return NextResponse.json({ success: false, message: fallbackMessage }, { status: 500 });
-}
+const LOW_STOCK_THRESHOLD = 3;
 
 export async function GET(request) {
   const auth = await authorizeAdminRequest(request);
@@ -34,7 +21,7 @@ export async function GET(request) {
 
     const [snapshot, lowStockRows] = await Promise.all([
       buildInventoryDashboardSnapshot(),
-      InventoryPartStock.find({ quantityAvailable: { $lte: 3 } })
+      InventoryPartStock.find({ quantityAvailable: { $gt: 0, $lte: LOW_STOCK_THRESHOLD } })
         .sort({ quantityAvailable: 1, receivedDate: -1 })
         .limit(12)
         .populate("partId", "name label type")
@@ -45,10 +32,11 @@ export async function GET(request) {
     return NextResponse.json({
       success: true,
       ...snapshot,
+      lowStockThreshold: LOW_STOCK_THRESHOLD,
       lowStock: lowStockRows.map(normalizePartStockDoc),
     });
   } catch (error) {
-    return handleDatabaseError(error, "Failed to load inventory dashboard.");
+    const { status, body } = handleInventoryDatabaseError(error, "Failed to load inventory dashboard.");
+    return NextResponse.json(body, { status });
   }
 }
-

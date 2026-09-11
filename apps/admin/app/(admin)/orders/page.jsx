@@ -22,6 +22,20 @@ function getQueryValue(searchParams, key) {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function formatOrderDate(value) {
+  if (!value) {
+    return { date: "-", time: "" };
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return { date: "-", time: "" };
+  }
+  return {
+    date: parsed.toLocaleDateString("en-IN", { dateStyle: "medium" }),
+    time: parsed.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
+  };
+}
+
 function parsePositivePage(value) {
   const parsed = Number.parseInt(value, 10);
   if (!Number.isFinite(parsed) || parsed < 1) {
@@ -192,7 +206,7 @@ export default async function AdminOrdersPage({ searchParams }) {
 
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-semibold text-slate-900">Orders</h1>
+      <h1 className="text-2xl font-semibold text-slate-900">Web Orders</h1>
 
       <form
         method="GET"
@@ -299,6 +313,9 @@ export default async function AdminOrdersPage({ searchParams }) {
                 Order Number
               </th>
               <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Order Date
+              </th>
+              <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Customer Name
               </th>
               <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -321,7 +338,7 @@ export default async function AdminOrdersPage({ searchParams }) {
           <tbody className="divide-y divide-slate-100">
             {orders.length === 0 ? (
               <tr>
-                <td className="px-4 py-6 text-slate-500" colSpan={7}>
+                <td className="px-4 py-6 text-slate-500" colSpan={8}>
                   No orders found.
                 </td>
               </tr>
@@ -329,6 +346,12 @@ export default async function AdminOrdersPage({ searchParams }) {
               orders.map((order) => (
                 <tr key={order._id} className="transition-colors hover:bg-slate-50">
                   <td className="px-4 py-3 font-medium text-slate-900">{order.orderNumber}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-slate-600">
+                    {formatOrderDate(order.createdAt).date}
+                    <span className="mt-0.5 block text-xs text-slate-400">
+                      {formatOrderDate(order.createdAt).time}
+                    </span>
+                  </td>
                   <td className="px-4 py-3 text-slate-600">{order.customerDetails?.name || "-"}</td>
                   <td className="px-4 py-3 text-slate-600">INR {order.totalAmount}</td>
                   <td className="px-4 py-3 text-slate-600">
