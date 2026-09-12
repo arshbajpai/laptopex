@@ -2,7 +2,12 @@ import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
 import CrmLead from "@/models/CrmLead";
 import { authorizeAdminRequest } from "@/utils/adminAuth";
-import { CONSENT_BASIS, CONSENT_POLICY_VERSION, normalizeConsentState } from "@/utils/consentState";
+import {
+  CONSENT_BASIS,
+  CONSENT_GRANTED,
+  CONSENT_POLICY_VERSION,
+  normalizeConsentState,
+} from "@/utils/consentState";
 import { claimProvisionalLead, createCrmLeadEntry, findMergeableLead } from "@/utils/crmLead";
 import {
   logWhatsAppRfidJoinFailure,
@@ -332,13 +337,25 @@ export async function POST(request) {
     const leadQuality = normalizeLeadQuality(body?.leadQuality);
     const clientTypeInput = normalizeCrmKey(body?.clientType);
 
-    // Consent, as the agent heard it on the call. Defaults to "unknown", never
-    // to granted: a lead typed in from a phone call has answered nothing unless
-    // the agent says otherwise, and only the agent was on that call.
+    // Consent, as the agent heard it on the call.
+    //
+    // An answer the agent actually recorded is kept verbatim and wins, including
+    // a refusal - somebody who said no on the phone said no. "Not asked" no
+    // longer stores nothing; it grants under the standing privacy policy, with
+    // a basis that says no answer was observed. That distinction is the whole
+    // point of keeping two values: a phone lead never saw the site notice, so
+    // only the policy can speak for it, and an audit must be able to tell those
+    // rows apart from a visitor who carried a real consent cookie.
     const agentConsentState = normalizeConsentState(body?.adConsent);
     const manualConsent =
       agentConsentState === "unknown"
-        ? {}
+        ? {
+            adUserDataConsent: CONSENT_GRANTED,
+            adPersonalizationConsent: CONSENT_GRANTED,
+            consentTimestamp: new Date(),
+            consentPolicyVersion: CONSENT_POLICY_VERSION,
+            consentBasis: CONSENT_BASIS.POLICY_DEFAULT,
+          }
         : {
             adUserDataConsent: agentConsentState,
             adPersonalizationConsent: agentConsentState,

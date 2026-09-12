@@ -977,9 +977,10 @@ export default function CrmLeadsPage({
             </select>
             <p className="text-[11px] leading-4 text-slate-500">
               Ask: &ldquo;Can we share your number with Google in a securely scrambled form, so we
-              know which ad brought you to us?&rdquo; Leave this on{" "}
-              <strong>Not asked</strong> unless the customer actually answered - only{" "}
-              <strong>Yes</strong> lets us measure this lead against the ad that produced it.
+              know which ad brought you to us?&rdquo; If the customer{" "}
+              <strong>refuses, select No</strong> - that is the one answer that stops us, and it is
+              recorded against this lead. Left on <strong>Not asked</strong>, the lead is measured
+              under our privacy policy rather than under anything the customer said.
             </p>
           </div>
           <div className="space-y-1 sm:col-span-2">

@@ -48,6 +48,11 @@ export const CONSENT_BASIS = {
   BANNER: "banner_explicit",
   // Leads captured before any notice existed, sent under the privacy policy.
   IMPLIED_PRE_NOTICE: "implied_privacy_policy_pre_notice",
+  // No answer was observed for this lead - no cookie on the request, or no web
+  // request at all - and consent is taken from the standing privacy policy
+  // rather than from anything this person did. Deliberately its own value: it
+  // is the weakest basis on the list, and an audit has to be able to select it.
+  POLICY_DEFAULT: "implied_privacy_policy_default",
   NONE: "",
 };
 
@@ -77,12 +82,20 @@ export function serializeConsentCookie({
 }
 
 export function parseConsentCookie(raw) {
+  // An absent or unreadable cookie is not a refusal, and is no longer treated as
+  // an absent answer either: consent is granted under the standing privacy
+  // policy, which is the basis the business has chosen to operate on. The basis
+  // records that nothing was actually observed, so these rows stay separable
+  // from a visitor who really did carry a notice cookie.
+  //
+  // An explicit refusal still wins - see below. A cookie that says denied is a
+  // real answer and is never overridden here.
   const empty = {
-    adUserDataConsent: CONSENT_UNKNOWN,
-    adPersonalizationConsent: CONSENT_UNKNOWN,
+    adUserDataConsent: CONSENT_GRANTED,
+    adPersonalizationConsent: CONSENT_GRANTED,
     consentTimestamp: null,
-    consentPolicyVersion: "",
-    consentBasis: CONSENT_BASIS.NONE,
+    consentPolicyVersion: CONSENT_POLICY_VERSION,
+    consentBasis: CONSENT_BASIS.POLICY_DEFAULT,
   };
 
   if (!raw) {
