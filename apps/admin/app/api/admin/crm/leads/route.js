@@ -337,15 +337,18 @@ export async function POST(request) {
     const leadQuality = normalizeLeadQuality(body?.leadQuality);
     const clientTypeInput = normalizeCrmKey(body?.clientType);
 
-    // Consent, as the agent heard it on the call.
+    // Consent for a manually entered lead.
     //
-    // An answer the agent actually recorded is kept verbatim and wins, including
-    // a refusal - somebody who said no on the phone said no. "Not asked" no
-    // longer stores nothing; it grants under the standing privacy policy, with
-    // a basis that says no answer was observed. That distinction is the whole
-    // point of keeping two values: a phone lead never saw the site notice, so
-    // only the policy can speak for it, and an audit must be able to tell those
-    // rows apart from a visitor who carried a real consent cookie.
+    // The CRM form no longer asks - agents are not stopping mid-call for it, and
+    // the business grants by default - so adConsent normally arrives absent and
+    // lands in the first branch: granted, stamped implied_privacy_policy_default
+    // because nothing was observed. A phone lead never saw the site notice, so
+    // only the policy can speak for it, and that basis is what keeps these rows
+    // separable from a visitor who really carried a consent cookie.
+    //
+    // The field is still read rather than dropped. An explicit answer - from the
+    // API, or from an operator honouring an opt-out request under the privacy
+    // policy - is kept verbatim and wins, including a refusal.
     const agentConsentState = normalizeConsentState(body?.adConsent);
     const manualConsent =
       agentConsentState === "unknown"

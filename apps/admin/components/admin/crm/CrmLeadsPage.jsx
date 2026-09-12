@@ -223,9 +223,6 @@ export default function CrmLeadsPage({
     leadQuality: "",
     // Required before a manual lead can be created straight at Sales Qualified.
     clientType: "",
-    // Defaults to "unknown" deliberately. A phone lead has agreed to nothing
-    // until the agent says it did.
-    adConsent: "unknown",
     assignedUserId: "",
   });
 
@@ -733,9 +730,6 @@ export default function CrmLeadsPage({
         leadStatus: defaultStatusKey,
         leadQuality: defaultQualityKey,
         clientType: "",
-        // Reset to "unknown", never carried over: the next lead is a different
-        // call and has not answered anything yet.
-        adConsent: "unknown",
         assignedUserId: "",
       });
       await loadLeads(1);
@@ -959,29 +953,6 @@ export default function CrmLeadsPage({
                 </option>
               ))}
             </select>
-          </div>
-          <div className="space-y-1 sm:col-span-2">
-            <label className="text-xs font-semibold text-slate-600">
-              Ads consent (ask on the call)
-            </label>
-            <select
-              value={manualForm.adConsent}
-              onChange={(event) =>
-                setManualForm((previous) => ({ ...previous, adConsent: event.target.value }))
-              }
-              className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
-            >
-              <option value="unknown">Not asked / customer did not say</option>
-              <option value="granted">Yes - customer agreed</option>
-              <option value="denied">No - customer refused</option>
-            </select>
-            <p className="text-[11px] leading-4 text-slate-500">
-              Ask: &ldquo;Can we share your number with Google in a securely scrambled form, so we
-              know which ad brought you to us?&rdquo; If the customer{" "}
-              <strong>refuses, select No</strong> - that is the one answer that stops us, and it is
-              recorded against this lead. Left on <strong>Not asked</strong>, the lead is measured
-              under our privacy policy rather than under anything the customer said.
-            </p>
           </div>
           <div className="space-y-1 sm:col-span-2">
             <label className="text-xs font-semibold text-slate-600">Requirement</label>
