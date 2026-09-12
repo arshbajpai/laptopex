@@ -43,7 +43,12 @@ const TABS = [
   { value: "sales", label: "Sales Team" },
   { value: "locations", label: "Locations" },
   { value: "landing", label: "Landing Pages" },
+  { value: "journeys", label: "Repeat Customers" },
+  { value: "waste", label: "Wasted Traffic" },
 ];
+
+/** Both of the last two tabs read one endpoint, so opening either fetches it. */
+const JOURNEY_TABS = new Set(["journeys", "waste"]);
 
 const EMPTY_FILTERS = {
   trafficGroup: "",
@@ -241,6 +246,10 @@ export default function VisitorCrmPage() {
   const [landingPage, setLandingPage] = useState(1);
   const [landingLoading, setLandingLoading] = useState(false);
 
+  const [journeys, setJourneys] = useState(null);
+  const [journeysLoading, setJourneysLoading] = useState(false);
+  const [journeysError, setJourneysError] = useState("");
+
   const [trendMode, setTrendMode] = useState("outcome");
 
   const queryString = useMemo(() => {
@@ -345,6 +354,57 @@ export default function VisitorCrmPage() {
       ignore = true;
     };
   }, [customDateFrom, customDateTo, filters.campaign, filters.city, filters.keyword, filters.trafficGroup, landingPage, range, tab]);
+
+  // Journeys are reconstructed from visitor events rather than leads, which is a
+  // far bigger scan than the rest of the page. Same deal as landing analytics:
+  // its own endpoint, fetched only when one of its tabs is open, and a failure
+  // here leaves every other tab working.
+  //
+  // The page filters are deliberately NOT passed through. They filter leads, and
+  // these tabs count visitors - most of whom never became a lead and so have no
+  // status, quality or agent to filter on.
+  useEffect(() => {
+    if (!JOURNEY_TABS.has(tab)) {
+      return;
+    }
+    let ignore = false;
+    async function load() {
+      setJourneysLoading(true);
+      setJourneysError("");
+      try {
+        const params = new URLSearchParams({ range });
+        if (range === "custom" && customDateFrom && customDateTo) {
+          params.set("dateFrom", customDateFrom);
+          params.set("dateTo", customDateTo);
+        }
+        const response = await fetch(
+          `/api/admin/modules/visitor-crm/journeys?${params.toString()}`,
+          { cache: "no-store" },
+        );
+        const payload = await response.json().catch(() => ({}));
+        if (ignore) {
+          return;
+        }
+        if (!response.ok || !payload?.success) {
+          setJourneysError(normalizeText(payload?.message) || "Failed to load visitor journeys.");
+          return;
+        }
+        setJourneys(payload);
+      } catch {
+        if (!ignore) {
+          setJourneysError("Failed to load visitor journeys.");
+        }
+      } finally {
+        if (!ignore) {
+          setJourneysLoading(false);
+        }
+      }
+    }
+    load();
+    return () => {
+      ignore = true;
+    };
+  }, [customDateFrom, customDateTo, range, tab]);
 
   const summary = report?.summary || {};
   const options = report?.filterOptions || {};
@@ -1209,9 +1269,364 @@ export default function VisitorCrmPage() {
               )}
             </Card>
           ) : null}
+
+          {tab === "journeys" ? (
+            <JourneysTab data={journeys} loading={journeysLoading} error={journeysError} />
+          ) : null}
+
+          {tab === "waste" ? (
+            <WasteTab data={journeys} loading={journeysLoading} error={journeysError} />
+          ) : null}
         </>
       )}
     </section>
+  );
+}
+
+/** Channel names are Google's enum; shown as-is but shortened where it is long. */
+function channelLabel(value) {
+  const key = normalizeText(value).toUpperCase();
+  if (!key) return "Other";
+  if (key === "PERFORMANCE_MAX") return "PMax";
+  if (key === "DEMAND_GEN") return "Demand Gen";
+  return key.charAt(0) + key.slice(1).toLowerCase();
+}
+
+function JourneyStep({ step, last }) {
+  return (
+    <>
+      <span
+        className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-1.5 py-0.5"
+        title={`${step.name} (${step.id})`}
+      >
+        <span className="max-w-[190px] truncate font-medium text-slate-800">{step.name}</span>
+        <span className="text-[10px] uppercase text-slate-500">{channelLabel(step.channel)}</span>
+      </span>
+      {last ? null : <span className="px-1 text-slate-400">&rarr;</span>}
+    </>
+  );
+}
+
+function JourneysTab({ data, loading, error }) {
+  const summary = data?.summary || {};
+  const cohorts = data?.cohorts || [];
+  const conversions = data?.conversions || {};
+  const transitions = data?.transitions || [];
+  const channelTransitions = data?.channelTransitions || [];
+  const samples = data?.journeySamples || [];
+
+  if (loading) {
+    return (
+      <Card title="Repeat customers" subtitle="Rebuilding journeys from visitor events...">
+        <ChartEmpty message="Loading visitor journeys..." />
+      </Card>
+    );
+  }
+  if (error) {
+    return (
+      <Card title="Repeat customers" subtitle="Journeys could not be loaded.">
+        <ChartEmpty message={error} />
+      </Card>
+    );
+  }
+  if (!data) {
+    return (
+      <Card title="Repeat customers" subtitle="">
+        <ChartEmpty message="No journey data in this range." />
+      </Card>
+    );
+  }
+
+  const best = cohorts.reduce((top, row) => (row.leadRate > (top?.leadRate ?? -1) ? row : top), null);
+
+  return (
+    <>
+      <Card
+        title="Repeat customers"
+        subtitle="One row per visitor, not per lead. The rest of this report credits the last click only; this counts every campaign a person saw before they bought."
+      >
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {[
+            ["Visitors", summary.visitors],
+            ["Came Back", summary.repeatVisitors],
+            ["Saw a Paid Ad", summary.paidVisitors],
+            ["Saw 2+ Campaigns", summary.multiCampaignVisitors],
+            ["Became a Lead", summary.leadsMatched],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-lg border border-slate-200 p-3">
+              <p className="text-[10px] font-semibold uppercase text-slate-500">{label}</p>
+              <p className="mt-1 text-lg font-bold text-slate-900">{formatNumber(value)}</p>
+            </div>
+          ))}
+        </div>
+
+        {conversions.total > 0 ? (
+          <p className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900">
+            <strong>{formatNumber(conversions.repeat)}</strong> of{" "}
+            <strong>{formatNumber(conversions.total)}</strong> sales-qualified customers
+            {" "}({formatPercent(conversions.repeatShare)}) visited more than once before converting.
+            {conversions.multiCampaign > 0 ? (
+              <>
+                {" "}
+                {formatNumber(conversions.multiCampaign)} of them saw more than one campaign.
+              </>
+            ) : null}
+          </p>
+        ) : null}
+
+        <div className="mt-4 overflow-x-auto">
+          <table className="min-w-full text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50">
+              <tr>
+                <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Visitor Group
+                </th>
+                {["Visitors", "Leads", "Lead Rate", "Sales", "Sale Rate"].map((label) => (
+                  <th
+                    key={label}
+                    className="px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-wide text-slate-500"
+                  >
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {cohorts.map((row) => (
+                <tr
+                  key={row.label}
+                  className={`hover:bg-slate-50/70 ${row === best ? "bg-emerald-50/50" : ""}`}
+                >
+                  <td className="px-3 py-2.5">
+                    <p className="font-medium text-slate-900">{row.label}</p>
+                    {row.hint ? <p className="text-xs text-slate-500">{row.hint}</p> : null}
+                  </td>
+                  <td className="px-3 py-2.5 text-right text-slate-700">{formatNumber(row.visitors)}</td>
+                  <td className="px-3 py-2.5 text-right text-slate-700">{formatNumber(row.leads)}</td>
+                  <td className="px-3 py-2.5 text-right font-semibold text-slate-900">
+                    {formatPercent(row.leadRate)}
+                  </td>
+                  <td className="px-3 py-2.5 text-right text-slate-700">{formatNumber(row.qualified)}</td>
+                  <td className="px-3 py-2.5 text-right font-semibold text-slate-900">
+                    {formatPercent(row.qualifiedRate)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <Card title="Channel hand-offs" subtitle="Where a visitor was last seen, and where they turned up next.">
+          {channelTransitions.length === 0 ? (
+            <ChartEmpty message="No visitor crossed between channels in this range." />
+          ) : (
+            <BarList
+              rows={channelTransitions.map((row) => ({
+                key: `${row.from}->${row.to}`,
+                label: `${channelLabel(row.from)} → ${channelLabel(row.to)}`,
+                count: row.count,
+                color: colorForKey(row.from),
+              }))}
+              valueKey="count"
+              overlayKey=""
+              limit={10}
+            />
+          )}
+        </Card>
+
+        <Card title="Campaign hand-offs" subtitle="The same thing, campaign by campaign.">
+          {transitions.length === 0 ? (
+            <ChartEmpty message="No campaign-to-campaign movement in this range." />
+          ) : (
+            <div className="max-h-[320px] overflow-y-auto">
+              <table className="min-w-full text-sm">
+                <tbody className="divide-y divide-slate-100">
+                  {transitions.map((row) => (
+                    <tr key={`${row.from}:${row.to}`} className="hover:bg-slate-50/70">
+                      <td className="px-2 py-2 text-xs">
+                        <span className="text-slate-800" title={row.from}>
+                          {row.fromName}
+                        </span>
+                        <span className="px-1.5 text-slate-400">&rarr;</span>
+                        <span className="text-slate-800" title={row.to}>
+                          {row.toName}
+                        </span>
+                      </td>
+                      <td className="w-16 px-2 py-2 text-right font-semibold text-slate-900">
+                        {formatNumber(row.count)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <Card
+        className="mt-4"
+        title="Journeys that ended in a sale"
+        subtitle="Real paths, longest first. Every campaign here contributed to the sale; the report elsewhere credits only the last one."
+      >
+        {samples.length === 0 ? (
+          <ChartEmpty message="No multi-campaign journey converted in this range." />
+        ) : (
+          <div className="space-y-2">
+            {samples.map((row) => (
+              <div
+                key={row.rfid}
+                className="flex flex-wrap items-center gap-y-1 rounded-lg border border-slate-200 px-3 py-2 text-xs"
+              >
+                <span className="mr-3 font-mono text-[11px] text-slate-500">{row.rfid}</span>
+                {row.steps.map((step, index) => (
+                  <JourneyStep
+                    key={`${step.id}-${index}`}
+                    step={step}
+                    last={index === row.steps.length - 1}
+                  />
+                ))}
+                <span className="ml-3 text-slate-500">{formatNumber(row.sessions)} sessions</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <p className="mt-3 text-xs text-slate-500">
+        A visitor is a browser, so the same person on a phone and a laptop counts twice and their
+        journey is split. Every repeat number above is therefore a floor. Leads that converted after
+        this date range closed are not counted
+        {summary.leadsWithoutEvents ? (
+          <>, and {formatNumber(summary.leadsWithoutEvents)} lead(s) in this range have no visitor
+          events to build a journey from</>
+        ) : null}
+        .
+      </p>
+    </>
+  );
+}
+
+function WasteTab({ data, loading, error }) {
+  const [dimension, setDimension] = useState("keywords");
+
+  if (loading) {
+    return (
+      <Card title="Wasted traffic" subtitle="Checking what arrived and never asked for anything...">
+        <ChartEmpty message="Loading traffic analysis..." />
+      </Card>
+    );
+  }
+  if (error) {
+    return (
+      <Card title="Wasted traffic" subtitle="Traffic analysis could not be loaded.">
+        <ChartEmpty message={error} />
+      </Card>
+    );
+  }
+
+  const waste = data?.waste || {};
+  const rows = waste[dimension] || [];
+  const dead = rows.filter((row) => row.leads === 0);
+  const deadVisitors = dead.reduce((sum, row) => sum + Number(row.visitors || 0), 0);
+
+  const DIMENSIONS = [
+    { value: "keywords", label: "Keywords" },
+    { value: "campaigns", label: "Campaigns" },
+    { value: "landingPages", label: "Landing Pages" },
+  ];
+
+  return (
+    <Card
+      title="Wasted traffic"
+      subtitle="Visitors who arrived and never became a lead. Sorted worst first - this table exists to find what to cut."
+      action={
+        <div className="flex rounded-lg border border-slate-200 p-0.5">
+          {DIMENSIONS.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              onClick={() => setDimension(item.value)}
+              className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                dimension === item.value
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      {rows.length === 0 ? (
+        <ChartEmpty message="No traffic data in this range." />
+      ) : (
+        <>
+          {dead.length > 0 ? (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+              <strong>{formatNumber(dead.length)}</strong>{" "}
+              {dimension === "keywords" ? "keyword(s)" : dimension === "campaigns" ? "campaign(s)" : "page(s)"}{" "}
+              brought <strong>{formatNumber(deadVisitors)}</strong> visitors and produced not one
+              lead.
+            </p>
+          ) : null}
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50">
+                <tr>
+                  <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    {dimension === "keywords" ? "Keyword" : dimension === "campaigns" ? "Campaign" : "Landing Page"}
+                  </th>
+                  {["Visitors", "Views", "Leads", "Lead Rate", "Sales"].map((label) => (
+                    <th
+                      key={label}
+                      className="px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-wide text-slate-500"
+                    >
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => (
+                  <tr
+                    key={row.key}
+                    className={`hover:bg-slate-50/70 ${row.leads === 0 ? "bg-amber-50/40" : ""}`}
+                  >
+                    <td className="max-w-[380px] px-3 py-2.5">
+                      <p className="truncate font-medium text-slate-900" title={row.key}>
+                        {row.label || row.key}
+                      </p>
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-slate-700">{formatNumber(row.visitors)}</td>
+                    <td className="px-3 py-2.5 text-right text-slate-500">{formatNumber(row.events)}</td>
+                    <td className="px-3 py-2.5 text-right text-slate-700">{formatNumber(row.leads)}</td>
+                    <td
+                      className={`px-3 py-2.5 text-right font-semibold ${
+                        row.leads === 0 ? "text-amber-700" : "text-slate-900"
+                      }`}
+                    >
+                      {formatPercent(row.leadRate)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-slate-700">{formatNumber(row.qualified)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <p className="mt-3 text-xs text-slate-500">
+            A visitor counts as a lead if any lead in this range carries their browser id. Somebody
+            who called the shop instead of filling a form will look like waste here, so read a zero
+            next to real volume as a question, not a verdict.
+          </p>
+        </>
+      )}
+    </Card>
   );
 }
 
