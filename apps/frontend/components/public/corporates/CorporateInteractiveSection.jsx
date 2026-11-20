@@ -1,4 +1,6 @@
 "use client";
+import LeadCaptureDetails from "@/components/public/common/LeadCaptureDetails";
+import { readLeadCaptureDetails } from "@/utils/leadCaptureClient";
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -81,6 +83,7 @@ export default function CorporateInteractiveSection() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    const captureDetails = readLeadCaptureDetails(event.currentTarget);
     if (submitting) {
       return;
     }
@@ -133,6 +136,7 @@ export default function CorporateInteractiveSection() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...captureDetails,
           name: contactPerson,
           email: workEmail,
           phone: mobileNumber,
@@ -345,7 +349,8 @@ export default function CorporateInteractiveSection() {
           ) : null}
 
           <div className="md:col-span-2">
-            <button
+            <LeadCaptureDetails />
+              <button
               type="submit"
               disabled={submitting}
               className="inline-flex h-11 items-center rounded-xl bg-[#ffd531] px-6 text-sm font-semibold text-slate-900 transition hover:bg-[#e6bf2d] disabled:cursor-not-allowed disabled:opacity-60"

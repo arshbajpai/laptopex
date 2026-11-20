@@ -202,7 +202,7 @@ function getActiveFilterChips(filters) {
 
 function buildWhatsappProductLink(productTitle = "") {
   const message = `Hi LaptopEx, I want to buy this laptop: ${productTitle}`;
-  return `https://wa.me/917303134098?text=${encodeURIComponent(message)}`;
+  return `https://wa.me/918826297962?text=${encodeURIComponent(message)}`;
 }
 
 export default async function CategoryPage({

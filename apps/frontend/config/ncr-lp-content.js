@@ -54,7 +54,7 @@ export const NCR_BUDGET_OPTIONS = [
 ];
 
 function waHref(number, text) {
-  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+  return `https://wa.me/918826297962?text=${encodeURIComponent(text)}`;
 }
 
 // City-neutral hero product cutouts (reused across every NCR page — no fabricated

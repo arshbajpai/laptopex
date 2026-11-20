@@ -86,13 +86,14 @@ function parseUtmFromCurrentUrl() {
   const result = {
     utmSource: normalizeText(params.get("utm_source")).toLowerCase(),
     utmMedium: normalizeText(params.get("utm_medium")).toLowerCase(),
-    utmCampaign: normalizeText(params.get("utm_campaign")).toLowerCase(),
-    utmTerm: normalizeText(params.get("utm_term")).toLowerCase(),
-    utmContent: normalizeText(params.get("utm_content")).toLowerCase(),
+    utmCampaign: normalizeText(params.get("utm_campaign")),
+    utmTerm: normalizeText(params.get("utm_term")),
+    utmContent: normalizeText(params.get("utm_content")),
     // Click identifiers are case-sensitive - never lowercased.
     gclid: normalizeText(params.get("gclid")),
     gbraid: normalizeText(params.get("gbraid")),
     wbraid: normalizeText(params.get("wbraid")),
+    fbclid: normalizeText(params.get("fbclid")),
     msclkid: normalizeText(params.get("msclkid")),
     srsltid: normalizeText(params.get("srsltid")),
     utmId: normalizeText(params.get("utm_id")),
@@ -155,13 +156,14 @@ function readCurrentVisitAttribution() {
   return {
     utmSource: normalizeText(params.get("utm_source")).toLowerCase(),
     utmMedium: normalizeText(params.get("utm_medium")).toLowerCase(),
-    utmCampaign: normalizeText(params.get("utm_campaign")).toLowerCase(),
-    utmTerm: normalizeText(params.get("utm_term")).toLowerCase(),
-    utmContent: normalizeText(params.get("utm_content")).toLowerCase(),
+    utmCampaign: normalizeText(params.get("utm_campaign")),
+    utmTerm: normalizeText(params.get("utm_term")),
+    utmContent: normalizeText(params.get("utm_content")),
     // Click identifiers are case-sensitive - never lowercased.
     gclid: normalizeText(params.get("gclid")),
     gbraid: normalizeText(params.get("gbraid")),
     wbraid: normalizeText(params.get("wbraid")),
+    fbclid: normalizeText(params.get("fbclid")),
     msclkid: normalizeText(params.get("msclkid")),
     srsltid: normalizeText(params.get("srsltid")),
     utmId: normalizeText(params.get("utm_id")),
@@ -186,24 +188,16 @@ export function captureAttributionFromPage() {
   const referrer = normalizeUrl(document.referrer);
   const landingPageUrl = normalizeUrl(stored?.landingPageUrl || currentUrl);
 
+  // Replace the entire attributed touch: never mix an old GCLID with a new campaign.
+  const hasNewTouch = Object.keys(utm).length > 0;
+  const expired = stored.capturedAt && Date.now() - stored.capturedAt > 90 * 86400000;
+  const touch = hasNewTouch ? utm : (expired ? {} : stored);
   const merged = {
-    utmSource: normalizeText(utm.utmSource || stored?.utmSource).toLowerCase(),
-    utmMedium: normalizeText(utm.utmMedium || stored?.utmMedium).toLowerCase(),
-    utmCampaign: normalizeText(utm.utmCampaign || stored?.utmCampaign).toLowerCase(),
-    utmTerm: normalizeText(utm.utmTerm || stored?.utmTerm).toLowerCase(),
-    utmContent: normalizeText(utm.utmContent || stored?.utmContent).toLowerCase(),
-    gclid: normalizeText(utm.gclid || stored?.gclid),
-    gbraid: normalizeText(utm.gbraid || stored?.gbraid),
-    wbraid: normalizeText(utm.wbraid || stored?.wbraid),
-    msclkid: normalizeText(utm.msclkid || stored?.msclkid),
-    srsltid: normalizeText(utm.srsltid || stored?.srsltid),
-    utmId: normalizeText(utm.utmId || stored?.utmId),
-    gadCampaignId: normalizeText(utm.gadCampaignId || stored?.gadCampaignId),
-    gadSource: normalizeText(utm.gadSource || stored?.gadSource),
-    adGroupId: normalizeText(utm.adGroupId || stored?.adGroupId),
-    referrerUrl: normalizeText(stored?.referrerUrl || referrer),
-    landingPageUrl,
+    ...touch,
+    referrerUrl: hasNewTouch ? referrer : normalizeText(touch.referrerUrl || referrer),
+    landingPageUrl: hasNewTouch ? currentUrl : normalizeText(touch.landingPageUrl || currentUrl),
     lastPageUrl: currentUrl,
+    capturedAt: hasNewTouch ? Date.now() : (touch.capturedAt || Date.now()),
   };
 
   // Only the carried block is persisted. `visit` is derived fresh every call -
@@ -236,6 +230,7 @@ export function getVisitorTrackingContext() {
       gclid: attribution?.gclid || "",
       gbraid: attribution?.gbraid || "",
       wbraid: attribution?.wbraid || "",
+      fbclid: attribution?.fbclid || "",
       msclkid: attribution?.msclkid || "",
       srsltid: attribution?.srsltid || "",
       utmId: attribution?.utmId || "",
@@ -258,6 +253,7 @@ export function getVisitorTrackingContext() {
       gclid: attribution?.visit?.gclid || "",
       gbraid: attribution?.visit?.gbraid || "",
       wbraid: attribution?.visit?.wbraid || "",
+      fbclid: attribution?.visit?.fbclid || "",
       msclkid: attribution?.visit?.msclkid || "",
       srsltid: attribution?.visit?.srsltid || "",
       utmId: attribution?.visit?.utmId || "",

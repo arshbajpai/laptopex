@@ -1,4 +1,6 @@
 "use client";
+import LeadCaptureDetails from "@/components/public/common/LeadCaptureDetails";
+import { readLeadCaptureDetails } from "@/utils/leadCaptureClient";
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -112,6 +114,7 @@ export default function ProductVideoCallModal({ open = false, onClose, productTi
 
   async function handleSubmit(event) {
     event.preventDefault();
+    const captureDetails = readLeadCaptureDetails(event.currentTarget);
     if (submitting) {
       return;
     }
@@ -172,6 +175,7 @@ export default function ProductVideoCallModal({ open = false, onClose, productTi
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...captureDetails,
           name,
           phone,
           email,
@@ -378,7 +382,8 @@ export default function ProductVideoCallModal({ open = false, onClose, productTi
                 >
                   Cancel
                 </button>
-                <button
+                <LeadCaptureDetails />
+              <button
                   type="submit"
                   disabled={submitting}
                   className="inline-flex justify-center rounded-lg bg-[#0B3C5D] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0a324f] disabled:opacity-60"

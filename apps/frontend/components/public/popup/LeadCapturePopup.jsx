@@ -1,4 +1,6 @@
 "use client";
+import LeadCaptureDetails from "@/components/public/common/LeadCaptureDetails";
+import { readLeadCaptureDetails } from "@/utils/leadCaptureClient";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -506,6 +508,7 @@ export default function LeadCapturePopup() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    const captureDetails = readLeadCaptureDetails(event.currentTarget);
     if (submitting) {
       return;
     }
@@ -565,6 +568,7 @@ export default function LeadCapturePopup() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...captureDetails,
           name,
           phone,
           email,
@@ -697,6 +701,7 @@ export default function LeadCapturePopup() {
                 </p>
               ) : null}
 
+              <LeadCaptureDetails />
               <button
                 type="submit"
                 disabled={submitting}

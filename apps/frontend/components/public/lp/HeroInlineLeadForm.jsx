@@ -1,4 +1,6 @@
 "use client";
+import LeadCaptureDetails from "@/components/public/common/LeadCaptureDetails";
+import { readLeadCaptureDetails } from "@/utils/leadCaptureClient";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -39,6 +41,7 @@ export default function HeroInlineLeadForm({
 
   async function handleSubmit(event) {
     event.preventDefault();
+    const captureDetails = readLeadCaptureDetails(event.currentTarget);
     if (submitting) {
       return;
     }
@@ -71,6 +74,7 @@ export default function HeroInlineLeadForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...captureDetails,
           name: cleanName,
           email: "",
           phone: cleanPhone,
@@ -187,7 +191,8 @@ export default function HeroInlineLeadForm({
         </p>
       ) : null}
 
-      <button
+      <LeadCaptureDetails />
+              <button
         type="submit"
         disabled={submitting}
         className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#ff8a00] px-6 text-[16px] font-bold text-white shadow-[0_8px_24px_rgba(255,138,0,0.35)] transition hover:brightness-105 disabled:opacity-70"

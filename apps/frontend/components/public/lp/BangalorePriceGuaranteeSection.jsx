@@ -14,7 +14,7 @@ export default function BangalorePriceGuaranteeSection() {
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3.5 md:justify-start">
             <a
-              href="https://wa.me/917983990134?text=Hi%20LaptopEx"
+              href="https://wa.me/918826297962?text=Hi%20LaptopEx"
               target="_blank"
               rel="noopener"
               className="inline-flex h-[42px] items-center justify-center gap-2 rounded-md bg-[#008a44] px-6 text-[15px] font-bold text-white transition hover:brightness-105"

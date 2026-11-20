@@ -1,4 +1,6 @@
 "use client";
+import LeadCaptureDetails from "@/components/public/common/LeadCaptureDetails";
+import { readLeadCaptureDetails } from "@/utils/leadCaptureClient";
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -91,6 +93,7 @@ export default function ContactFormClient({ source = "contact-page", formKey = "
 
   async function handleSubmit(event) {
     event.preventDefault();
+    const captureDetails = readLeadCaptureDetails(event.currentTarget);
     if (submitting) {
       return;
     }
@@ -145,6 +148,7 @@ export default function ContactFormClient({ source = "contact-page", formKey = "
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...captureDetails,
           name,
           email,
           phone,
@@ -248,7 +252,8 @@ export default function ContactFormClient({ source = "contact-page", formKey = "
         </p>
       ) : null}
 
-      <button
+      <LeadCaptureDetails />
+              <button
         type="submit"
         disabled={submitting}
         className="inline-flex h-11 items-center justify-center rounded-lg bg-[#F5A623] px-8 text-sm font-bold text-slate-950 transition hover:bg-[#f7b748] disabled:opacity-60"

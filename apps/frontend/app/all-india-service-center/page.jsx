@@ -8,7 +8,7 @@ import { resolveCanonicalUrl } from "@/utils/seo";
 
 const PAGE_PATHNAME = "/all-india-service-center";
 const WHATSAPP_HREF =
-  "https://wa.me/917303134098?text=Hi%20LaptopEx%2C%20I%20want%20to%20know%20my%20nearest%20LaptopEx%20service%20center.";
+  "https://wa.me/918826297962?text=Hi%20LaptopEx%2C%20I%20want%20to%20know%20my%20nearest%20LaptopEx%20service%20center.";
 
 const NETWORK_BENEFITS = [
   {

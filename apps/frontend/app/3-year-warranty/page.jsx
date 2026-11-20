@@ -8,7 +8,7 @@ import { resolveCanonicalUrl } from "@/utils/seo";
 
 const PAGE_PATHNAME = "/3-year-warranty";
 const WHATSAPP_HREF =
-  "https://wa.me/917303134098?text=Hi%20LaptopEx%2C%20I%20want%20a%20refurbished%20laptop%20with%203-year%20on-site%20warranty.";
+  "https://wa.me/918826297962?text=Hi%20LaptopEx%2C%20I%20want%20a%20refurbished%20laptop%20with%203-year%20on-site%20warranty.";
 
 const COVERED_ITEMS = [
   "Motherboard, RAM, SSD/HDD, keyboard, and other internal component failures",

@@ -329,7 +329,7 @@ export const STATIC_CITY_PAGES = {
         ],
         callbackHref: "#callback",
         callbackLabel: "Get a Call Back",
-        chatHref: "//web.whatsapp.com/send?phone=917983990134&text=Hi%0A",
+        chatHref: "https://wa.me/918826297962?text=Hi%0A",
         chatLabel: "Let's Chat",
         imageUrl: "https://in-maa-1.linodeobjects.com/digitalbelly/business/laptopex/wp-content/uploads/2024/03/laptopex-banner.webp",
         imageAlt: "Laptop Offer",

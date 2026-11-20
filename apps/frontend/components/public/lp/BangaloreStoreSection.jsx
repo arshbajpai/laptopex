@@ -41,7 +41,7 @@ export default function BangaloreStoreSection() {
               </div>
             </div>
             <a
-              href="https://wa.me/919742758883?text=Hi%20LaptopEx%2C%20please%20share%20directions%20to%20your%20HSR%20Layout%20office."
+              href="https://wa.me/918826297962?text=Hi%20LaptopEx%2C%20please%20share%20directions%20to%20your%20HSR%20Layout%20office."
               target="_blank"
               rel="noopener"
               className="mt-7 inline-flex h-[50px] items-center justify-center gap-2.5 rounded bg-[#2dbb4f] text-[16px] font-bold text-white transition hover:bg-[#229b40]"

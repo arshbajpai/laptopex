@@ -1,13 +1,10 @@
+import { enqueueChatbotCapture } from "@/utils/chatbotCaptureServer";
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
-import mongoose from "mongoose";
 import connectToDatabase from "@/lib/mongodb";
-import ContactLead from "@/models/ContactLead";
-import CrmLead from "@/models/CrmLead";
 import FormConfiguration from "@/models/FormConfiguration";
-import { assignNextFormLead } from "@/utils/formSubmissionDistribution";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
-import { createCrmLeadEntry } from "@/utils/crmLead";
 import { readConsentFromRequest } from "@/utils/consentState";
 import { normalizeCrmTrackingContext, recordVisitorEvent } from "@/utils/visitorTrackingServer";
 import { verifyRecaptchaToken } from "@/lib/recaptchaServer";
@@ -16,7 +13,6 @@ import {
   normalizeFormConfigurationKey,
 } from "@/config/form-configurations-defaults";
 import { normalizeFormConfigurationDoc } from "@/utils/formConfigurationPayload";
-import { sendPopupLeadNotificationEmails } from "@/utils/popupLeadNotificationEmail";
 
 function normalizeText(value) {
   return typeof value === "string" ? value.trim() : "";
@@ -150,13 +146,6 @@ function normalizeTrackingPayload(value) {
   return value;
 }
 
-function toObjectId(value) {
-  const text = normalizeText(value);
-  if (!text || !mongoose.Types.ObjectId.isValid(text)) {
-    return null;
-  }
-  return new mongoose.Types.ObjectId(text);
-}
 
 function isValidEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
@@ -276,94 +265,23 @@ export async function POST(request) {
       request,
     );
 
-    const normalizedTrackingRfid = normalizeRfid(trackingContext.rfid || rfid);
-    if (normalizedTrackingRfid) {
-      const rollingRange = buildRolling24HourRange(clientTimestamp);
-      const [existingLead, existingCrmLead] = await Promise.all([
-        ContactLead.findOne({
-          rfid: normalizedTrackingRfid,
-          createdAt: { $gte: rollingRange.start, $lte: rollingRange.end },
-        })
-          .sort({ createdAt: -1 })
-          .select("_id")
-          .lean(),
-        CrmLead.findOne({
-          rfid: normalizedTrackingRfid,
-          source: { $in: ["form", "order"] },
-          createdAt: { $gte: rollingRange.start, $lte: rollingRange.end },
-        })
-          .sort({ createdAt: -1 })
-          .select("_id source")
-          .lean(),
-      ]);
-
-      if (existingLead?._id || existingCrmLead?._id) {
-        return NextResponse.json({
-          success: true,
-          duplicateSkipped: true,
-          message:
-            normalizeText(targetFormConfiguration?.successMessage) ||
-            "Thank you. We have already received your message in the last 24 hours.",
-        });
-      }
+    const submissionId = normalizeText(body.submission_id) || "lapx-" + crypto.randomUUID();
+    // A manually selected state must not inherit a stale city from IP cookies.
+    if (body.location?.locationSource === "manual") {
+      trackingContext.location = {
+        city: normalizeText(body.location.city), state: normalizeText(body.location.state),
+        country: normalizeText(body.location.country), pincode: normalizeText(body.location.pincode),
+        locationSource: "manual",
+      };
     }
-
-    let assignment = {
-      leadAssignmentId: "",
-      assignedUserId: "",
-      assignedUserName: "",
-      assignedUserEmail: "",
-      assignedUserPhone: "",
-      fallback: true,
-    };
-
-    try {
-      assignment = await assignNextFormLead({
-        rfid: trackingContext.rfid || rfid,
-        pageUrl: trackingContext.pageUrl || pageUrl,
-        timestamp: clientTimestamp,
-        source,
-        location: trackingContext.location,
-        metadata: {
-          leadType,
-          lookingFor,
-          productTitle,
-          productSlug,
-          contactEmail: email,
-          contactPhone: normalizedPhone,
-          customFields,
-        },
-      });
-    } catch {
-      // Do not block lead capture if assignment fails.
-    }
-
-    const createdLead = await ContactLead.create({
-      name,
-      email,
-      phone: normalizedPhone,
-      subject,
-      message,
-      source,
-      assignedUserId: toObjectId(assignment?.assignedUserId),
-      assignedUserName: normalizeText(assignment?.assignedUserName),
-      assignedUserEmail: normalizeEmail(assignment?.assignedUserEmail),
-      assignedUserPhone: normalizeText(assignment?.assignedUserPhone),
-      distributionFallback: Boolean(assignment?.fallback),
-      rfid: trackingContext.rfid || rfid,
-      pageUrl: trackingContext.pageUrl || pageUrl,
-      assignedAtClientTimestamp: new Date(clientTimestamp),
-      metadata: {
-        leadType,
-        lookingFor,
-        productTitle,
-        productSlug,
-        ip,
-        customFields,
-        attribution: trackingContext.attribution,
-        visitorLocation: trackingContext.location,
-        visitorSessionId: trackingContext.sessionId,
-      },
+    const capture = await enqueueChatbotCapture("form", submissionId, {
+      name, email, phone: normalizedPhone, subject, message, source, formKey,
+      lookingFor, leadType, productTitle, productSlug, customFields,
+      rfid: trackingContext.rfid || rfid, page_url: pageUrl,
+      submitted_at: new Date().toISOString(),
+      tracking: trackingPayload, location: trackingContext.location,
+      whatsapp_consent: body.whatsapp_consent === true,
+      advertising_consent: readConsentFromRequest(request),
     });
 
     try {
@@ -392,65 +310,11 @@ export async function POST(request) {
       // Do not block lead submission on tracking failure.
     }
 
-    try {
-      await createCrmLeadEntry({
-        source: "form",
-        // Read from the request cookie, not from the posted body: the body is
-        // attacker-controlled and consent is the one field where being talked
-        // into a "yes" would matter.
-        consent: readConsentFromRequest(request),
-        sourceRefId: createdLead?._id?.toString?.() || "",
-        leadAssignmentId: assignment?.leadAssignmentId || "",
-        rfid: trackingContext.rfid || rfid,
-        gclid: trackingContext.attribution?.gclid || "",
-        sessionId: trackingContext.sessionId,
-        name,
-        mobile: normalizedPhone,
-        email,
-        pageUrl: trackingContext.pageUrl || pageUrl,
-        location: trackingContext.location,
-        attribution: trackingContext.attribution,
-        assignedUserId: assignment?.assignedUserId || "",
-        assignedUserName: assignment?.assignedUserName || "",
-        assignedUserPhone: assignment?.assignedUserPhone || "",
-        requirement: humanizeToken(leadType || lookingFor),
-        metadata: {
-          source,
-          leadType,
-          lookingFor,
-          productTitle,
-          productSlug,
-          customFields,
-          contactLeadId: createdLead?._id?.toString?.() || "",
-        },
-      });
-    } catch {
-      // Do not block lead submission on CRM failure.
-    }
-
-    try {
-      if (targetFormConfiguration) {
-        await sendPopupLeadNotificationEmails({
-          formConfig: targetFormConfiguration,
-          name,
-          phone: normalizedPhone,
-          email,
-          subject,
-          message,
-          lookingFor,
-          customFields,
-          rfid: trackingContext.rfid || rfid,
-          pageUrl: trackingContext.pageUrl || pageUrl,
-          submittedAt: clientTimestamp,
-          assignment,
-        });
-      }
-    } catch {
-      // Do not block lead submission on email notification failure.
-    }
-
     return NextResponse.json({
       success: true,
+      submission_id: submissionId,
+      delivery: "queued",
+      duplicate: capture.duplicate,
       message:
         normalizeText(targetFormConfiguration?.successMessage) ||
         "Thank you. We have received your message.",
@@ -463,6 +327,7 @@ export async function POST(request) {
       );
     }
 
+    if (error.status) return NextResponse.json({ success: false, message: error.message }, { status: error.status });
     return handleDatabaseError(error, "Failed to submit contact form.");
   }
 }

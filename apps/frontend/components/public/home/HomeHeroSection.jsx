@@ -105,7 +105,7 @@ export default function HomeHeroSection({
             />
             <div className="mt-7 mx-auto grid w-full max-w-[360px] grid-cols-2 gap-3 sm:max-w-[400px] md:mx-0 md:flex md:max-w-none md:justify-start">
               <a
-                href="https://wa.me/917983990134?text=Hi%20LaptopEx"
+                href="https://wa.me/918826297962?text=Hi%20LaptopEx"
                 data-laptopex-whatsapp-link="1"
                 className="inline-flex min-h-[54px] w-full min-w-0 items-center justify-center gap-2 rounded-md bg-[#006c3d] px-3.5 py-3 text-[15px] font-bold leading-none text-white transition hover:brightness-110 sm:px-5 sm:text-[16px] md:w-auto md:min-w-[152px]"
               >

@@ -91,7 +91,7 @@ export default function FloatingLeadActions() {
     <>
       <div className="fixed bottom-6 right-4 z-[90] hidden flex-col gap-2 md:flex">
         <a
-          href="https://wa.me/917983990134?text=Hi%20LaptopEx"
+          href="https://wa.me/918826297962?text=Hi%20LaptopEx"
           data-laptopex-whatsapp-link="1"
           target="_blank"
           rel="noreferrer"
@@ -119,7 +119,7 @@ export default function FloatingLeadActions() {
       >
         <div className="grid grid-cols-2">
           <a
-            href="https://wa.me/917983990134?text=Hi%20LaptopEx"
+            href="https://wa.me/918826297962?text=Hi%20LaptopEx"
             data-laptopex-whatsapp-link="1"
             target="_blank"
             rel="noreferrer"

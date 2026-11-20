@@ -8,7 +8,7 @@ import { resolveCanonicalUrl } from "@/utils/seo";
 
 const PAGE_PATHNAME = "/20-day-return-policy";
 const WHATSAPP_HREF =
-  "https://wa.me/917303134098?text=Hi%20LaptopEx%2C%20I%20want%20a%20refurbished%20laptop%20with%2020-day%20return%20and%20replacement.";
+  "https://wa.me/918826297962?text=Hi%20LaptopEx%2C%20I%20want%20a%20refurbished%20laptop%20with%2020-day%20return%20and%20replacement.";
 
 const COVERED_ITEMS = [
   "No physical damage to the laptop - return for any reason, no questions asked",

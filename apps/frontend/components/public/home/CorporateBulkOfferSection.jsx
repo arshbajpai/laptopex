@@ -34,7 +34,7 @@ export default function CorporateBulkOfferSection() {
 
           <div className="flex w-full flex-col items-stretch gap-3 md:w-auto md:min-w-[220px]">
             <a
-              href="https://wa.me/917983990134?text=Hi%20LaptopEx"
+              href="https://wa.me/918826297962?text=Hi%20LaptopEx"
               data-laptopex-whatsapp-link="1"
               target="_blank"
               rel="noreferrer"

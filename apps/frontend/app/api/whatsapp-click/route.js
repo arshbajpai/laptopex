@@ -1,153 +1,46 @@
 import { NextResponse } from "next/server";
+import crypto from "node:crypto";
 import connectToDatabase from "@/lib/mongodb";
-import {
-  DEFAULT_WHATSAPP_PHONE,
-  assignNextWhatsAppLead,
-  normalizePhone,
-} from "@/utils/whatsappDistribution";
 import { consumeRateLimit } from "@/utils/rateLimit";
 import { getRequestIp } from "@/utils/requestIp";
 import { normalizeCrmTrackingContext, recordVisitorEvent } from "@/utils/visitorTrackingServer";
-import { upsertProvisionalWhatsappLead } from "@/utils/crmLead";
-import { readConsentFromRequest } from "@/utils/consentState";
+import { enqueueChatbotCapture } from "@/utils/chatbotCaptureServer";
+import { LAPTOPEX_WHATSAPP_PHONE } from "@/config/laptopex-whatsapp";
+import core from "@/utils/chatbotCaptureCore.cjs";
 
-function normalizeText(value) {
-  return String(value || "").trim();
+export const dynamic = "force-dynamic";
+async function capture(request, body) {
+  const limiter = consumeRateLimit({ key: `whatsapp-click:${getRequestIp(request)}`, limit: 45, windowMs: 60000 });
+  if (!limiter.allowed) throw Object.assign(new Error("Please wait and try again."), { status: 429 });
+  const ref = /^cb\d{12,40}$/.test(body.ref_id || '') ? body.ref_id : `cb${Date.now()}${crypto.randomInt(100000000,999999999)}`;
+  const pageUrl = String(body.page_url || '').slice(0,2048);
+  const context = normalizeCrmTrackingContext({ ...(body.tracking || {}), rfid: body.rfid, pageUrl, location: body.location || {} }, request);
+  const utm = core.tracking(body.tracking, pageUrl);
+  const campaign = core.campaign(utm);
+  const trackingUtm = { ...utm, utm_campaign: campaign.key.slice(4) };
+  await connectToDatabase();
+  await enqueueChatbotCapture('whatsapp', ref, { ref_id: ref, utm: trackingUtm, original_utm: utm, location: context.location, page_url: pageUrl });
+  // Register before redirect. The durable job retries temporary API failures.
+  if (process.env.CHATBOT_TRACKER_ID) {
+    try {
+      await fetch('https://api.vedhasai.com/tracking/collect', { method: 'POST', headers: { 'Content-Type':'application/json', Origin:'https://www.laptopex.com' },
+        body: JSON.stringify({ tracker_id: process.env.CHATBOT_TRACKER_ID, ref_id: ref, utm: trackingUtm,
+          location: { city: context.location.city, region: context.location.state, country: context.location.country || 'India', source: context.location.locationSource || 'unknown' }, page_url: pageUrl }),
+        signal: AbortSignal.timeout(4000) });
+    } catch { /* Durable retry already saved. */ }
+  }
+  try { await recordVisitorEvent({ request, eventType:'whatsapp_click', payload:{ ...body.tracking, rfid:body.rfid, pageUrl, location:context.location } }); } catch {}
+  return { success:true, phone:LAPTOPEX_WHATSAPP_PHONE, ref_id:ref, assignedUserName:'' };
 }
-
-function normalizePageUrl(value) {
-  const text = normalizeText(value);
-  if (!text) {
-    return "";
-  }
-  return text.slice(0, 1024);
-}
-
-function normalizeRfid(value) {
-  const text = normalizeText(value).toUpperCase();
-  if (!text) {
-    return "";
-  }
-  if (!/^LAPX-[A-Z0-9]{6,32}$/.test(text)) {
-    return "";
-  }
-  return text;
-}
-
-function normalizeTimestamp(value) {
-  const text = normalizeText(value);
-  if (!text) {
-    return "";
-  }
-  const parsed = new Date(text);
-  if (Number.isNaN(parsed.getTime())) {
-    return "";
-  }
-  return parsed.toISOString();
-}
-
 export async function POST(request) {
+  try { return NextResponse.json(await capture(request, await request.json())); }
+  catch(error) { return NextResponse.json({ success:false,message:'Unable to prepare WhatsApp. Please retry.' },{status:error.status || 503}); }
+}
+export async function GET(request) {
   try {
-    const ip = getRequestIp(request);
-    const body = await request.json().catch(() => ({}));
-    const pageUrl = normalizePageUrl(body?.page_url);
-    const rfid = normalizeRfid(body?.rfid);
-    const timestamp = normalizeTimestamp(body?.timestamp) || new Date().toISOString();
-    const trackingPayload =
-      body?.tracking && typeof body.tracking === "object" ? body.tracking : {};
-
-    const limiter = consumeRateLimit({
-      key: `whatsapp-click:${ip}:${rfid || "unknown"}`,
-      limit: 45,
-      windowMs: 60_000,
-    });
-
-    if (!limiter.allowed) {
-      return NextResponse.json(
-        { success: false, message: "Too many requests.", phone: DEFAULT_WHATSAPP_PHONE },
-        {
-          status: 429,
-          headers: { "Retry-After": String(limiter.retryAfterSeconds) },
-        },
-      );
-    }
-
-    await connectToDatabase();
-    const trackingContext = normalizeCrmTrackingContext(
-      {
-        ...trackingPayload,
-        rfid,
-        sessionId: body?.sessionId || trackingPayload?.sessionId || "",
-        pageUrl,
-        timestamp,
-        location: body?.location || trackingPayload?.location || {},
-      },
-      request,
-    );
-
-    const assignment = await assignNextWhatsAppLead({
-      rfid: trackingContext.rfid || rfid,
-      pageUrl: trackingContext.pageUrl || pageUrl,
-      timestamp,
-      location: trackingContext.location,
-    });
-
-    try {
-      await recordVisitorEvent({
-        request,
-        eventType: "whatsapp_click",
-        payload: {
-          ...trackingPayload,
-          rfid: trackingContext.rfid || rfid,
-          sessionId: trackingContext.sessionId,
-          pageUrl: trackingContext.pageUrl || pageUrl,
-          timestamp,
-          location: trackingContext.location,
-          tracking: trackingContext.attribution,
-          metadata: {
-            assignedPhone: assignment?.phone || "",
-            assignedUserId: assignment?.assignedUserId || "",
-            assignedUserName: assignment?.assignedUserName || "",
-          },
-        },
-      });
-    } catch {
-      // Do not block WhatsApp flow on tracking failures.
-    }
-
-    try {
-      // Capture intent as a provisional CRM lead now, while the click id still
-      // exists. Without this the lead only appears if an agent types it in
-      // later, which historically happened for about 1 click in 4.
-      await upsertProvisionalWhatsappLead({
-        consent: readConsentFromRequest(request),
-        rfid: trackingContext.rfid || rfid,
-        sessionId: trackingContext.sessionId,
-        pageUrl: trackingContext.pageUrl || pageUrl,
-        attribution: trackingContext.attribution,
-        location: trackingContext.location,
-        assignedUserId: assignment?.assignedUserId || null,
-        assignedUserName: assignment?.assignedUserName || "",
-        assignedUserPhone: assignment?.phone || "",
-        metadata: { assignedPhone: assignment?.phone || "" },
-      });
-    } catch {
-      // Never block the WhatsApp redirect on CRM failures.
-    }
-
-    const phone = normalizePhone(assignment?.phone) || DEFAULT_WHATSAPP_PHONE;
-    return NextResponse.json(
-      {
-        success: true,
-        phone,
-        assignedUserName: normalizeText(assignment?.assignedUserName),
-      },
-      { status: 200 },
-    );
-  } catch {
-    return NextResponse.json(
-      { success: true, phone: DEFAULT_WHATSAPP_PHONE, assignedUserName: "" },
-      { status: 200 },
-    );
-  }
+    const q = request.nextUrl.searchParams;
+    const result = await capture(request, { ref_id:q.get('ref_id'), page_url:q.get('page_url'), rfid:q.get('rfid'), tracking:JSON.parse(q.get('tracking') || '{}'), location:JSON.parse(q.get('location') || '{}') });
+    const text = String(q.get('text') || 'Hi LaptopEx, please help with my enquiry.').replace(/(?:RefId|RFID):\s*\S+/gi,'').trim().slice(0,1500);
+    return NextResponse.redirect(`https://wa.me/${LAPTOPEX_WHATSAPP_PHONE}?text=${encodeURIComponent(text + '\n\nRefId: ' + result.ref_id)}`,302);
+  } catch { return new NextResponse('Unable to prepare your WhatsApp chat. Please go back and try again.',{status:503}); }
 }

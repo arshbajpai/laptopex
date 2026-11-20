@@ -39,7 +39,7 @@ export default async function ThankYouPage() {
   ]);
   const supportPhone = normalizeDigits(footerPayload?.settings?.supportPhone);
   const fallbackPhone = "917983990134";
-  const whatsappPhone = supportPhone || fallbackPhone;
+  const whatsappPhone = "918826297962";
   const heading = normalizeText(thankYouConfig?.content?.heading) || "Thank You!";
   const description =
     normalizeText(thankYouConfig?.content?.description) ||

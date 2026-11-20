@@ -282,7 +282,7 @@ export default function ProductDataSetGridSectionClient({
                         Buy Now
                       </Link>
                       <a
-                        href={`https://wa.me/917983990134?text=${encodeURIComponent(
+                        href={`https://wa.me/918826297962?text=${encodeURIComponent(
                           `Hi LaptopEx, I want details for ${product.title}`,
                         )}`}
                         data-laptopex-whatsapp-link="1"

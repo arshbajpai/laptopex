@@ -8,7 +8,7 @@ import FaIcon from "@/components/shared/FaIcon";
 
 export const dynamic = "force-dynamic";
 
-const FALLBACK_WHATSAPP = "https://wa.me/917303134098";
+const FALLBACK_WHATSAPP = "https://wa.me/918826297962";
 const CARDS_PER_BLOCK = 9;
 const MAX_MIXED_ITEMS = 54;
 

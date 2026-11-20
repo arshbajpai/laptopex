@@ -8,7 +8,7 @@ import { resolveCanonicalUrl } from "@/utils/seo";
 
 const PAGE_PATHNAME = "/why-buy-refurbished-laptop";
 const WHATSAPP_HREF =
-  "https://wa.me/917303134098?text=Hi%20LaptopEx%2C%20I%20want%20to%20know%20more%20about%20buying%20a%20refurbished%20laptop.";
+  "https://wa.me/918826297962?text=Hi%20LaptopEx%2C%20I%20want%20to%20know%20more%20about%20buying%20a%20refurbished%20laptop.";
 const CERTIFICATE_URL = "https://www.laptopex.com/certificate/laptopex_iso_certificate.pdf";
 
 const CHECK_STAGES = [

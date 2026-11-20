@@ -26,7 +26,7 @@ import { resolveCanonicalUrl } from "@/utils/seo";
 const PHONE_DISPLAY = "+91 73031 34098";
 const PHONE_TEL_HREF = "tel:+917303134098";
 const WHATSAPP_HREF =
-  "https://wa.me/917303134098?text=Hi%20LaptopEx%2C%20I%20want%20to%20buy%20a%20second%20hand%20laptop%20in%20Bangalore.";
+  "https://wa.me/918826297962?text=Hi%20LaptopEx%2C%20I%20want%20to%20buy%20a%20second%20hand%20laptop%20in%20Bangalore.";
 
 // The same three hero badges the NCR landing pages carry, in the same order, so
 // the two paid heroes state the identical promises. ISO 9001:2015 is not one of

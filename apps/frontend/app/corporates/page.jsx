@@ -16,7 +16,7 @@ import FaIcon from "@/components/shared/FaIcon";
 export const dynamic = "force-dynamic";
 
 const WHATSAPP_HREF =
-  "https://wa.me/917303134098?text=Hi%20LaptopEx%2C%20I%27d%20like%20to%20talk%20to%20the%20corporate%20team%20about%20bulk%20refurbished%20laptops.";
+  "https://wa.me/918826297962?text=Hi%20LaptopEx%2C%20I%27d%20like%20to%20talk%20to%20the%20corporate%20team%20about%20bulk%20refurbished%20laptops.";
 
 const CORPORATE_ASSET_BASE_URL =
   normalizeText(process.env.NEXT_PUBLIC_LAPTOPEX_CORPORATE_CDN_URL) ||

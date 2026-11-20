@@ -40,7 +40,7 @@ export const BANGALORE_LP_CONTENT = {
     phoneDisplay: "+91 73031 34098",
     phoneHref: "tel:+917303134098",
     whatsappHref:
-      "https://wa.me/917303134098?text=Hi%20LaptopEx%2C%20I%20want%20to%20buy%20a%20second%20hand%20laptop%20in%20Bangalore.",
+      "https://wa.me/918826297962?text=Hi%20LaptopEx%2C%20I%20want%20to%20buy%20a%20second%20hand%20laptop%20in%20Bangalore.",
   },
   trust: {
     heading: "Why Bangalore Trusts LaptopEx",
@@ -152,7 +152,7 @@ export const BANGALORE_LP_CONTENT = {
     hours: "Mon–Sat: 11:00 AM – 7:30 PM",
     directionsLabel: "WhatsApp for Directions",
     directionsHref:
-      "https://wa.me/919742758883?text=Hi%20LaptopEx%2C%20please%20share%20directions%20to%20your%20HSR%20Layout%20office.",
+      "https://wa.me/918826297962?text=Hi%20LaptopEx%2C%20please%20share%20directions%20to%20your%20HSR%20Layout%20office.",
     mapLabel: "Open in Maps",
     // CID 14658254179882372264 = 0xcb6c94838b460ca8 — same link as the sitewide
     // footer and the ElectronicsStore sameAs.
@@ -175,7 +175,7 @@ export const BANGALORE_LP_CONTENT = {
     text: "We keep our prices the lowest in the market on refurbished commercial laptops. Found the same configuration cheaper somewhere? Tell us.",
     chatLabel: "Chat Now",
     enquireLabel: "Enquire Now",
-    chatHref: "https://wa.me/917983990134?text=Hi%20LaptopEx",
+    chatHref: "https://wa.me/918826297962?text=Hi%20LaptopEx",
     enquireHref: "#visit-delivery",
   },
   checklist: {
