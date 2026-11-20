@@ -18,6 +18,7 @@ export default function LeadCaptureDetails() {
       </select>
     </label>
     <input type="hidden" name="capture_city" value={location.city || ""} />
+    <input type="hidden" name="capture_pincode" value={location.pincode || ""} />
     <input type="hidden" name="capture_location_source" value={location.locationSource || ""} />
     <label className="flex cursor-pointer items-start gap-2 leading-5"><input type="checkbox" name="whatsapp_consent" className="mt-1 h-4 w-4 shrink-0" />
       <span>I agree to receive WhatsApp messages from LaptopEx about this enquiry. I can opt out anytime.</span>

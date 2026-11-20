@@ -238,7 +238,7 @@ export default function ProductVideoCallModal({ open = false, onClose, productTi
         onClick={onClose}
         aria-label="Close schedule video call form"
       />
-      <div className="relative z-10 w-full max-w-[460px] rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <div className="relative z-10 max-h-[calc(100dvh-32px)] w-full max-w-[460px] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl">
         <button
           type="button"
           onClick={onClose}

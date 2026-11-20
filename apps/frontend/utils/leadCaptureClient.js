@@ -14,6 +14,7 @@ export function readLeadCaptureDetails(form) {
     location: {
       state: String(data.get("capture_state") || ""),
       city: String(data.get("capture_city") || ""),
+      pincode: String(data.get("capture_pincode") || ""),
       country: String(data.get("capture_state") || "") ? "India" : "",
       country_code: String(data.get("capture_state") || "") ? "IN" : "",
       locationSource: String(data.get("capture_location_source") || ""),
