@@ -58,7 +58,7 @@ export default function ContactFormClient({ source = "contact-page", formKey = "
   const [successMessage, setSuccessMessage] = useState("");
 
   const activeFields = useMemo(
-    () => (Array.isArray(config?.fields) ? config.fields.filter((field) => field.enabled !== false) : []),
+    () => (Array.isArray(config?.fields) ? config.fields.filter((field) => field.enabled !== false && field.purpose !== "subject" && field.key !== "subject") : []),
     [config?.fields],
   );
 
@@ -117,7 +117,6 @@ export default function ContactFormClient({ source = "contact-page", formKey = "
     const name = findValueByPurpose(activeFields, values, "name");
     const email = normalizeEmail(findValueByPurpose(activeFields, values, "email"));
     const phone = findValueByPurpose(activeFields, values, "phone");
-    const subject = findValueByPurpose(activeFields, values, "subject");
     const message =
       findValueByPurpose(activeFields, values, "message") || "Contact form enquiry submitted.";
 
@@ -152,7 +151,6 @@ export default function ContactFormClient({ source = "contact-page", formKey = "
           name,
           email,
           phone,
-          subject,
           message,
           source: formNameForTracking,
           formKey: normalizeText(config?.key) || formKey,

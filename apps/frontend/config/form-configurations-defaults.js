@@ -682,14 +682,6 @@ export const DEFAULT_FORM_CONFIGURATIONS = [
         required: true,
       }),
       createField({
-        key: "subject",
-        purpose: "subject",
-        label: "Subject",
-        placeholder: "Subject (Optional)",
-        inputType: "text",
-        required: false,
-      }),
-      createField({
         key: "message",
         purpose: "message",
         label: "Message",

@@ -29,7 +29,7 @@ function fields(p, utm) {
   const loc = p.location || {};
   return {
     customer_name: p.name, mobile_number: p.phone, email: p.email || '', message: p.message || '',
-    subject: p.subject || '', form_source: p.source || '', form_key: p.formKey || '',
+    form_source: p.source || '', form_key: p.formKey || '',
     product_title: p.productTitle || '', product_slug: p.productSlug || '',
     client_type: /corporate|bulk/i.test(p.lookingFor || p.source || '') ? 'Corporate' : 'Individual',
     company_name: custom.company_name || '', quantity: /^\d+$/.test(custom.laptops_required || '') ? Number(custom.laptops_required) : undefined,
