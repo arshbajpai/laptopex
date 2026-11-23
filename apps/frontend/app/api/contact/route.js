@@ -1,4 +1,4 @@
-import { enqueueChatbotCapture } from "@/utils/chatbotCaptureServer";
+import spool from "@/utils/leadDeliverySpool.cjs";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
@@ -238,12 +238,13 @@ export async function POST(request) {
         { status: 400 },
       );
     }
-    await connectToDatabase();
+    let databaseReady = false;
+    try { await connectToDatabase(); databaseReady = true; } catch {}
 
     let targetFormConfiguration = null;
     if (formKey) {
       try {
-        const formDoc = await FormConfiguration.findOne({ key: formKey }).lean();
+        const formDoc = databaseReady ? await FormConfiguration.findOne({ key: formKey }).lean() : null;
         targetFormConfiguration = normalizeFormConfigurationDoc(
           formDoc || cloneDefaultFormConfiguration(formKey),
         );
@@ -274,18 +275,19 @@ export async function POST(request) {
         locationSource: "manual",
       };
     }
-    const capture = await enqueueChatbotCapture("form", submissionId, {
+    const capture = await spool.enqueue(submissionId, {
       name, email, phone: normalizedPhone, subject, message, source, formKey,
       lookingFor, leadType, productTitle, productSlug, customFields,
       rfid: trackingContext.rfid || rfid, page_url: pageUrl,
       submitted_at: new Date().toISOString(),
+      admin_attribution: trackingContext.attribution, session_id: trackingContext.sessionId,
       tracking: trackingPayload, location: trackingContext.location,
       whatsapp_consent: body.whatsapp_consent === true,
       advertising_consent: readConsentFromRequest(request),
     });
 
     try {
-      await recordVisitorEvent({
+      if (databaseReady) await recordVisitorEvent({
         request,
         eventType: "form_submit",
         payload: {
@@ -314,6 +316,7 @@ export async function POST(request) {
       success: true,
       submission_id: submissionId,
       delivery: "queued",
+      destinations: { admin: "queued", chatbot: "queued" },
       duplicate: capture.duplicate,
       message:
         normalizeText(targetFormConfiguration?.successMessage) ||
