@@ -64,7 +64,7 @@ async function start({ once = false } = {}) {
     // existing routing service reuses this atomic allocation on every retry.
     if (!existing) await routing.initialAssignment({db,businessId:business._id,setting,identifier:phone,
       location:{city:fields.city,state:fields.state,country:fields.country,source:p.location?.locationSource === 'manual' ? 'customer_form' : 'website_estimate'}});
-    const payload = { fields, source_type:utm.utm_medium === 'cpc' || utm.gclid || utm.gbraid || utm.wbraid ? 'paid' : undefined,
+    const payload = { fields, rfid:p.rfid, page_url:p.page_url, location:p.location, source_type:utm.utm_medium === 'cpc' || utm.gclid || utm.gbraid || utm.wbraid ? 'paid' : undefined,
       utm:{...utm,utm_campaign:campaign.key} };
     const result = await webhooks.triggerWebhook({hookId:settings.CHATBOT_HOOK_ID,secret:settings.CHATBOT_HOOK_SECRET,idempotencyKey:job._id,payload,requestMeta:{origin:'https://www.laptopex.com',ip:'127.0.0.1'}});
     const leadId = new ObjectId(result.lead_id);
