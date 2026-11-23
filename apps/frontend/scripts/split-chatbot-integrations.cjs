@@ -61,7 +61,7 @@ async function run() {
   for(const [group,hook] of Object.entries(hooks)) {
     const received=await db.collection('lead_capture_submissions').countDocuments({business_id:b._id,integration_id:hook.hook_id,status:'completed'});
     await H.updateOne({hook_id:hook.hook_id},{$set:{'stats.received':received}});
-    const preview=await api.testWebhook(b._id,hook.hook_id);assert.notEqual(preview.ok,false,JSON.stringify(preview));
+    const preview=await api.testWebhook({businessId:b._id,hookId:hook.hook_id});assert.notEqual(preview.ok,false,JSON.stringify(preview));
   }
   for(const [name,before] of Object.entries(snapshot.collections))assert.equal(await db.collection(name).countDocuments({business_id:b._id}),before.length,'Record count changed: '+name);
   console.log(JSON.stringify({backup,migrated,integrations:Object.fromEntries(Object.entries(hooks).map(([k,v])=>[k,{name:names[k],hook_id:v.hook_id}])),record_counts_preserved:true,validation:'preview only; no sends'}));
