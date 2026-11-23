@@ -153,6 +153,7 @@ export default function ContactFormClient({ source = "contact-page", formKey = "
           phone,
           message,
           source: formNameForTracking,
+          captureForm: "all_pages",
           formKey: normalizeText(config?.key) || formKey,
           custom_fields: customFields,
           rfid,

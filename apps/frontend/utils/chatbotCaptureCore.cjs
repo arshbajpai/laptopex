@@ -30,6 +30,7 @@ function fields(p, utm) {
   return {
     customer_name: p.name, mobile_number: p.phone, email: p.email || '', message: p.message || '',
     form_source: p.source || '',
+    submitted_page_url: p.page_url || '',
     product_title: p.productTitle || '', product_slug: p.productSlug || '',
     client_type: /corporate|bulk/i.test(p.lookingFor || p.source || '') ? 'Corporate' : 'Individual',
     company_name: custom.company_name || '', quantity: /^\d+$/.test(custom.laptops_required || '') ? Number(custom.laptops_required) : undefined,

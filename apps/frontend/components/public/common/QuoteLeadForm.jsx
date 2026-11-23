@@ -195,6 +195,7 @@ export default function QuoteLeadForm({
           message,
           subject: subjectValue,
           source: formNameForTracking,
+          captureForm: formKey === "city-partner-lead-form" ? "partner" : "all_pages",
           formKey: normalizeText(config?.key) || formKey,
           looking_for: showLookingFor ? lookingFor : "",
           rfid: ensureRfidCookie(),

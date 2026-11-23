@@ -143,6 +143,7 @@ export default function CorporateInteractiveSection() {
           subject: "Corporate Laptop Quote Request",
           message,
           source: "corporate-landing",
+          captureForm: "corporate",
           looking_for: "corporate",
           rfid: ensureRfidCookie(),
           page_url: typeof window !== "undefined" ? window.location.href : "",

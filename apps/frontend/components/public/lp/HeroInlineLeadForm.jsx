@@ -82,6 +82,7 @@ export default function HeroInlineLeadForm({
           subject: "NCR landing page lead",
           source,
           formKey: "popup-lead-form",
+          captureForm: "all_pages",
           // Bulk / Corporate is a qualification signal — route it as corporate.
           looking_for: isBulk ? "corporate" : "individual",
           rfid: ensureRfidCookie(),

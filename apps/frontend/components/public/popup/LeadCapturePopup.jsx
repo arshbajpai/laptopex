@@ -575,6 +575,7 @@ export default function LeadCapturePopup() {
           subject,
           message,
           source: formNameForTracking,
+          captureForm: "popup",
           formKey: normalizeText(formConfig?.key) || POPUP_FORM_KEY,
           rfid: ensureRfidCookie(),
           page_url: typeof window !== "undefined" ? window.location.href : "",

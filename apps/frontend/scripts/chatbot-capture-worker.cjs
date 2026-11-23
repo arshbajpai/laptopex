@@ -7,6 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { createRequire } = require('node:module');
 const app = path.resolve(__dirname, '..');
 const core = require('../utils/chatbotCaptureCore.cjs');
+const formRouting = require('../utils/leadCaptureRouting.cjs');
 
 async function start({ once = false } = {}) {
   const root = process.env.CHATBOT_BACKEND_ROOT || '/var/www/vedhasai/backend';
@@ -43,6 +44,8 @@ async function start({ once = false } = {}) {
     } catch { console.warn('Campaign names unavailable; IDs remain preserved. Will retry.'); lastNamesAt = Date.now() - 3300000; }
   }
   async function processJob(job) {
+    const destination = job.kind === 'form' ? formRouting.integration(job.payload, settings) : null;
+    if (job.kind === 'form' && !destination) return { skipped: true, reason: 'admin_only_form' };
     const business = await Business.findById(settings.CHATBOT_BUSINESS_ID).lean();
     if (!business || business.status === 'inactive') throw Error('Workspace is inactive');
     const tenant = await require(root + '/src/config/businessDbManager').getBusinessDb(business.database_connection.mongo_uri,{businessId:business._id,databaseName:business.database_connection.database_name});
@@ -66,7 +69,7 @@ async function start({ once = false } = {}) {
       location:{city:fields.city,state:fields.state,country:fields.country,source:p.location?.locationSource === 'manual' ? 'customer_form' : 'website_estimate'}});
     const payload = { fields, rfid:p.rfid, page_url:p.page_url, location:p.location, source_type:utm.utm_medium === 'cpc' || utm.gclid || utm.gbraid || utm.wbraid ? 'paid' : undefined,
       utm:{...utm,utm_campaign:campaign.key} };
-    const result = await webhooks.triggerWebhook({hookId:settings.CHATBOT_HOOK_ID,secret:settings.CHATBOT_HOOK_SECRET,idempotencyKey:job._id,payload,requestMeta:{origin:'https://www.laptopex.com',ip:'127.0.0.1'}});
+    const result = await webhooks.triggerWebhook({hookId:destination.hookId,secret:destination.secret,idempotencyKey:job._id,payload,requestMeta:{origin:'https://www.laptopex.com',ip:'127.0.0.1'}});
     const leadId = new ObjectId(result.lead_id);
     const normalizedUtm = normalizeLeadInput({phone,utm}).utm;
     const attribution = {utm:normalizedUtm,page_url:p.page_url,website:{rfid:p.rfid,submission_id:job._id},location:{...p.location},captured_at:p.submitted_at};
@@ -84,7 +87,7 @@ async function start({ once = false } = {}) {
     // The hook creates its own touchpoint. Enrich only the new submission's
     // touchpoint; never rewrite an older visit's click ID.
     await db.collection('lead_touchpoints').updateMany({business_id:business._id,lead_id:leadId,campaign_id:canonical._id,created_at:{$gte:new Date(p.submitted_at)}},{$set:{utm:normalizedUtm,attribution,source}});
-    return {lead_id:result.lead_id,follow_up:result.follow_up};
+    return {lead_id:result.lead_id,integration_id:destination.hookId,category:destination.group,follow_up:result.follow_up};
   }
   async function drain() {
     await refreshCampaignNames();

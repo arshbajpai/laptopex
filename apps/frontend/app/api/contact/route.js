@@ -1,4 +1,5 @@
 import spool from "@/utils/leadDeliverySpool.cjs";
+import formRouting from "@/utils/leadCaptureRouting.cjs";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import connectToDatabase from "@/lib/mongodb";
@@ -186,6 +187,7 @@ export async function POST(request) {
     const pageUrl = normalizePageUrl(body?.page_url || body?.pageUrl);
     const source = normalizeSource(body?.source);
     const formKey = normalizeFormConfigurationKey(body?.formKey);
+    const captureForm = normalizeToken(body?.captureForm);
     const lookingFor = normalizeToken(body?.looking_for || body?.lookingFor || "");
     const leadType = normalizeToken(body?.leadType || body?.lead_type || "");
     const productTitle = normalizeText(body?.product_title || body?.productTitle).slice(0, 240);
@@ -276,7 +278,7 @@ export async function POST(request) {
       };
     }
     const capture = await spool.enqueue(submissionId, {
-      name, email, phone: normalizedPhone, subject, message, source, formKey,
+      name, email, phone: normalizedPhone, subject, message, source, formKey, captureForm,
       lookingFor, leadType, productTitle, productSlug, customFields,
       rfid: trackingContext.rfid || rfid, page_url: pageUrl,
       submitted_at: new Date().toISOString(),
@@ -316,7 +318,7 @@ export async function POST(request) {
       success: true,
       submission_id: submissionId,
       delivery: "queued",
-      destinations: { admin: "queued", chatbot: "queued" },
+      destinations: { admin: "queued", chatbot: formRouting.category({captureForm, formKey, source, leadType}) === null ? "not_applicable" : "queued" },
       duplicate: capture.duplicate,
       message:
         normalizeText(targetFormConfiguration?.successMessage) ||

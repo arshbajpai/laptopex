@@ -185,6 +185,7 @@ export default function ProductVideoCallModal({ open = false, onClose, productTi
           formKey: normalizeText(formConfig?.key) || VIDEO_CALL_FORM_KEY,
           looking_for: "video_call",
           leadType: "video_call",
+          captureForm: "video_call",
           product_title: normalizeText(productTitle),
           product_slug:
             typeof window !== "undefined"
