@@ -31,7 +31,15 @@ export default function WhatsAppLeadClient() {
     let timer;
     const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(update,100); });
     observer.observe(document.body,{childList:true,subtree:true});
-    const click = event => { if (event.target.closest?.('a[data-laptopex-whatsapp-template]')) { update(); window.dataLayer?.push({event:'whatsapp_chat'}); } };
+    const click = event => {
+      const anchor = event.target.closest?.('a[data-laptopex-whatsapp-template]');
+      if (!anchor) return;
+      update();
+      const url = new URL(anchor.href, location.origin);
+      url.searchParams.set('event_id', crypto.randomUUID());
+      anchor.href = url.toString();
+      window.dataLayer?.push({event:'whatsapp_chat'});
+    };
     document.addEventListener('click',click,true);
     window.addEventListener(getLocationUpdatedEventName(),update);
     return () => { observer.disconnect();clearTimeout(timer);document.removeEventListener('click',click,true);window.removeEventListener(getLocationUpdatedEventName(),update); };

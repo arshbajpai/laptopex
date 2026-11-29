@@ -51,7 +51,7 @@ async function start({ once = false } = {}) {
     const tenant = await require(root + '/src/config/businessDbManager').getBusinessDb(business.database_connection.mongo_uri,{businessId:business._id,databaseName:business.database_connection.database_name});
     const db = tenant.db, p = job.payload;
     if (job.kind === 'whatsapp') {
-      await tracking.recordTrackingEvent({trackerId:settings.CHATBOT_TRACKER_ID,refId:p.ref_id,utm:p.utm,pageUrl:p.page_url,
+      await tracking.recordTrackingEvent({eventType:p.event_type,eventId:p.event_id,clickedAt:p.clicked_at,destinationPhone:p.destination_phone,trackerId:settings.CHATBOT_TRACKER_ID,refId:p.ref_id,utm:p.utm,pageUrl:p.page_url,
         location:{city:p.location?.city || '',region:p.location?.state || '',country:p.location?.country || 'India',source:p.location?.locationSource || 'unknown'},headers:{origin:'https://www.laptopex.com'}});
       await db.collection('web_visitor').updateOne({business_id:business._id,ref_id:p.ref_id},{$set:{original_utm:p.original_utm,capture_source:'laptopex.com'}});
       return { ref_id:p.ref_id };
