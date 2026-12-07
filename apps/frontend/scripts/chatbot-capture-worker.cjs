@@ -81,8 +81,6 @@ async function start({ once = false } = {}) {
     // Keep original first-touch evidence. Updates carry the latest complete touch.
     await db.collection('leads').updateOne({_id:leadId,business_id:business._id,'primary_attribution.utm':{$exists:false}},{$set:{primary_attribution:attribution,reporting_first_attribution:attribution,reporting_first_source:source,reporting_first_observed_at:new Date(p.submitted_at)}});
     await db.collection('leads').updateOne({_id:leadId,business_id:business._id},{$set:{latest_attribution:attribution,latest_campaign_id:canonical._id,latest_source:source,
-      'attributes.ads_potential_value':fields.client_type === 'Corporate'?2000:500,
-      'attributes.ads_sales_qualified_value':fields.client_type === 'Corporate'?5000:1000,
       website_ad_consent:p.advertising_consent || {},updated_at:new Date()}});
     // The hook creates its own touchpoint. Enrich only the new submission's
     // touchpoint; never rewrite an older visit's click ID.
