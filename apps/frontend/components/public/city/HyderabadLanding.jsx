@@ -25,6 +25,7 @@ export default function HyderabadLanding({ cityPage, stock, inlineEdit }) {
         image={hero.imageUrl}
         imageAlt={hero.imageAlt}
         stockId="hyderabad-stock"
+        layoutClassName={s.banner}
         terms={terms}
       />
       <DelhiStock {...stock} inlineEdit={inlineEdit} stockId="hyderabad-stock" cityName="Hyderabad" />

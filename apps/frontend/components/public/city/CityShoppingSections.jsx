@@ -19,11 +19,11 @@ export function Icon({ name, size = 19 }) {
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={icons[name]} /></svg>;
 }
 
-export function CityShoppingHero({ hero, editor, title, description, image, imageAlt, stockId, terms }) {
+export function CityShoppingHero({ hero, editor, title, description, image, imageAlt, stockId, terms, layoutClassName = "" }) {
   const callHref = !hero.callbackHref || ["#", "#callback"].includes(hero.callbackHref) ? "#enquire" : hero.callbackHref;
   return <>
     <section className={s.hero}>
-      <div className={s.heroLayout}>
+      <div className={[s.heroLayout, layoutClassName].filter(Boolean).join(" ")}>
         <div className={s.heroText}>
           <nav className={s.crumb} aria-label="Breadcrumb">
             <Link href="/">Home</Link><Icon name="chevron" size={13} /><span aria-current="page">{title}</span>
