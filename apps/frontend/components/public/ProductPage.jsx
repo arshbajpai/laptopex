@@ -1193,8 +1193,14 @@ export default function ProductPage({
       return;
     }
 
-    setSelectedVariationIndex(initialVariationIndex);
-  }, [initialVariationIndex, variations.length]);
+    // The pre-owned guide links to the configuration behind its displayed price.
+    // A fragment keeps filters out of canonical product URLs.
+    const key = new URLSearchParams(window.location.hash.slice(1)).get("lp-config");
+    const requested = key
+      ? variations.findIndex((item) => item.combinationKey === key && item.stockStatus === "in_stock")
+      : -1;
+    setSelectedVariationIndex(requested >= 0 ? requested : initialVariationIndex);
+  }, [initialVariationIndex, variations]);
 
   useEffect(() => {
     const container = stickyGalleryColumnRef.current;

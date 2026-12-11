@@ -102,6 +102,8 @@ function isCategoryPage(pathname) {
 
 function matchesPageTarget(pathname, settings) {
   const path = String(pathname || "/").toLowerCase();
+  // Keep the guide's manual enquiry buttons active without interrupting the finder.
+  if (path === "/second-hand-laptop/" || path === "/second-hand-laptop") return false;
   const urlContainsRules = Array.isArray(settings?.urlContainsRules) ? settings.urlContainsRules : [];
   const excludeUrlContainsRules = Array.isArray(settings?.excludeUrlContainsRules)
     ? settings.excludeUrlContainsRules
