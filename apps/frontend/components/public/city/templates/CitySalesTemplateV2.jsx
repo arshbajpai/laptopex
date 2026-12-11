@@ -9,7 +9,7 @@ import HomeBlogsSection from "@/components/public/home/HomeBlogsSection";
 import HappyCustomersSection from "@/components/public/home/HappyCustomersSection";
 import GoogleReviewsSection from "@/components/public/home/GoogleReviewsSection";
 import ProductDataSetGridSection from "@/components/public/home/ProductDataSetGridSection";
-import DelhiBuyingGuide, { DelhiContents } from "@/components/public/city/DelhiBuyingGuide";
+import DelhiLanding from "@/components/public/city/DelhiLanding";
 
 const ENABLE_PUBLIC_INLINE_EDIT = process.env.NEXT_PUBLIC_ENABLE_PUBLIC_INLINE_EDIT !== "false";
 
@@ -33,6 +33,16 @@ export default async function CitySalesTemplateV2({ cityPage }) {
     includePremiumDataSets: false,
   });
 
+  if (isDelhi) {
+    return (
+      <DelhiLanding
+        cityPage={cityPage}
+        inlineEdit={inlineEdit}
+        stock={{ dataSetSlug: trendingSlug, title: trendingHeading, description: content.trendingDescription, limit: trendingLimit }}
+      />
+    );
+  }
+
   return (
     <main className="bg-slate-50">
       <CityHeroBannerSection
@@ -47,7 +57,6 @@ export default async function CitySalesTemplateV2({ cityPage }) {
         inlineEdit={inlineEdit}
       />
 
-      {isDelhi && <nav aria-label="Breadcrumb" className="mx-auto max-w-6xl px-4 pt-4 text-sm"><a href="/" className="underline">Home</a> / <span aria-current="page">Second Hand Laptop in Delhi</span></nav>}
       <CityIntroSection
         cityName={cityName}
         heading={refurbishedHeading}
@@ -56,7 +65,6 @@ export default async function CitySalesTemplateV2({ cityPage }) {
         inlineEdit={inlineEdit}
       />
 
-      {isDelhi && <DelhiContents />}
       <CityBrandRowsSection
         cityName={cityName}
         heading={content.brandsHeading}
@@ -71,7 +79,6 @@ export default async function CitySalesTemplateV2({ cityPage }) {
         inlineEdit={inlineEdit}
       />
 
-      {isDelhi && <div id="delhi-stock" className="scroll-mt-24" />}
       <ProductDataSetGridSection
         dataSetSlug={trendingSlug}
         title={trendingHeading}
@@ -101,7 +108,6 @@ export default async function CitySalesTemplateV2({ cityPage }) {
         }}
       />
 
-      {isDelhi && <DelhiBuyingGuide faq={cityPage.faq} />}
       <CityTopDealsSection
         heading={content.topDealsHeading}
         description={content.topDealsDescription}

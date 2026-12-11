@@ -1,0 +1,285 @@
+.guide {
+  --ink: #15191f;
+  --muted: #515967;
+  --line: #e1e4e8;
+  --accent: #f58a16;
+  --warm: #fff7ed;
+  padding: 56px 24px;
+  background: white;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.68;
+  overflow-wrap: anywhere;
+}
+
+.layout {
+  max-width: 1200px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: minmax(235px, 24%) minmax(0, 1fr);
+  gap: clamp(40px, 6vw, 88px);
+}
+
+.contents {
+  align-self: start;
+  position: sticky;
+  top: 84px;
+  max-height: calc(100vh - 104px);
+  max-height: calc(100dvh - 104px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.desktopContents strong {
+  display: block;
+  margin-bottom: 16px;
+  color: var(--ink);
+  font-size: 20px;
+}
+
+.mobileContents { display: none; }
+
+.links a {
+  display: block;
+  padding: 10px 14px 10px 18px;
+  border-left: 2px solid var(--line);
+}
+
+.links a:hover,
+.links a:focus-visible,
+.layout:has([id="uses"]:target) a[href="#uses"],
+.layout:has([id="price"]:target) a[href="#price"],
+.layout:has([id="choose"]:target) a[href="#choose"],
+.layout:has([id="shop"]:target) a[href="#shop"],
+.layout:has([id="refurbished"]:target) a[href="#refurbished"],
+.layout:has([id="order"]:target) a[href="#order"],
+.layout:has([id="delhi-faq"]:target) a[href="#delhi-faq"] {
+  background: var(--warm);
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.guide :is(a, summary):focus-visible {
+  outline: 2px solid #985006;
+  outline-offset: 3px;
+}
+
+.links a:focus-visible { outline-offset: -2px; }
+
+.body { min-width: 0; }
+.section { scroll-margin-top: 84px; }
+
+.section + .section {
+  margin-top: 44px;
+  padding-top: 40px;
+  border-top: 1px solid var(--line);
+}
+
+.section h2 {
+  margin: 0 0 22px;
+  font-size: clamp(26px, 2.45vw, 34px);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  text-wrap: balance;
+  color: var(--ink);
+}
+
+.section h3 {
+  margin: 0 0 6px;
+  font-size: 20px;
+  line-height: 1.35;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.section p + h3 { margin-top: 24px; }
+.section p + p,
+.steps + p { margin-top: 18px; }
+
+.section a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  font-weight: 700;
+}
+
+.section a:hover { color: #964c00; }
+
+.useCases {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px 24px;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.useCases img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+  border-radius: 12px;
+  margin-bottom: 16px;
+  background: #f5f4f2;
+}
+
+.tip {
+  margin-top: 24px;
+  padding: 22px 24px;
+  background: var(--warm);
+  border-radius: 12px;
+}
+
+.section ul {
+  list-style: disc;
+  padding-left: 21px;
+}
+
+.section ul li + li { margin-top: 6px; }
+.section ul li::marker { color: var(--accent); }
+
+.comparison {
+  margin: 24px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.comparison table {
+  width: 100%;
+  table-layout: fixed;
+  text-align: left;
+}
+
+.comparison th,
+.comparison td {
+  padding: 14px 16px;
+  vertical-align: top;
+}
+
+.comparison th {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.comparison thead { background-color: #f6f5f2; }
+.comparison thead th:first-child { width: 24%; }
+.comparison tbody tr { border-top: 1px solid var(--line); }
+
+.steps { counter-reset: order; }
+
+.steps li {
+  position: relative;
+  padding: 2px 0 2px 46px;
+  min-height: 32px;
+  counter-increment: order;
+}
+
+.steps li + li { margin-top: 16px; }
+
+.steps li::before {
+  content: counter(order);
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  text-align: center;
+  font-size: 15px;
+  line-height: 32px;
+  font-weight: 700;
+  color: #874107;
+  background: #fff0de;
+}
+
+.guide summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.guide summary::-webkit-details-marker { display: none; }
+
+.guide summary::after {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background:
+    linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat;
+}
+
+.guide details[open] > summary::after {
+  background-size: 100% 2px, 0 0;
+}
+
+.faq details { border-bottom: 1px solid var(--line); }
+.faq summary { padding: 20px 2px; }
+.faq summary h3 { font-size: 18px; margin: 0; }
+.faq summary:hover h3 { color: #894503; }
+.faq details p { padding: 0 38px 20px 2px; }
+
+@media (max-width: 920px) {
+  .layout { display: block; }
+  .desktopContents { display: none; }
+  .mobileContents { display: block; }
+  .contents {
+    max-height: none;
+    position: static;
+    overflow: visible;
+    margin-bottom: 28px;
+    padding-inline: 18px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .mobileContents summary { padding-block: 16px; font-size: 17px; }
+  .links { padding-bottom: 14px; }
+}
+
+@media (max-width: 640px) {
+  .guide { padding-inline: 20px; font-size: 16px; line-height: 1.62; }
+  .section + .section { margin-top: 32px; padding-top: 30px; }
+  .section h2 { margin-bottom: 18px; }
+  .section h3 { font-size: 18px; }
+  .useCases { grid-template-columns: 1fr; gap: 26px; }
+  .useCases img { margin-bottom: 13px; }
+  .tip { padding: 18px; }
+  .faq summary { gap: 14px; padding-block: 16px; }
+  .faq summary h3 { font-size: 17px; }
+  .faq details p { padding-right: 2px; }
+
+  /* Keep both options side by side, with the factor spanning the row above. */
+  .comparison { font-size: 15px; }
+  .comparison table,
+  .comparison thead,
+  .comparison tbody { display: block; }
+  .comparison tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .comparison th,
+  .comparison td { padding: 10px 12px; }
+  .comparison thead th:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .comparison tbody th { grid-column: 1 / -1; padding-bottom: 0; }
+  .comparison td { padding-top: 4px; padding-bottom: 14px; }
+  .comparison td + td { border-left: 1px solid var(--line); }
+}

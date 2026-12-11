@@ -22,26 +22,7 @@ function formatPrice(value) {
   });
 }
 
-export default async function ProductDataSetGridSection({
-  dataSetSlug,
-  title,
-  description = "",
-  limit = 8,
-  inlineEdit = null,
-  titleInline = null,
-  descriptionInline = null,
-  dataSetInline = null,
-  limitInline = null,
-}) {
-  if (!dataSetSlug) {
-    return null;
-  }
-
-  const resourceType = inlineEdit?.resourceType || "city-page";
-  const resourceId = inlineEdit?.resourceId || inlineEdit?.cityPageId || "";
-  const inlineEnabled = Boolean(
-    inlineEdit?.enabled && (resourceType === "home-page" ? true : Boolean(resourceId)),
-  );
+export async function getProductDataSetGrid(dataSetSlug, limit = 8) {
   const safeLimit = Number.isFinite(Number(limit)) ? Math.min(Math.max(Number(limit), 1), 20) : 8;
   const response = await fetchFromApi(`/api/product-datasets/${dataSetSlug}?limit=${safeLimit}`, {
     next: { revalidate: PRODUCT_GRID_REVALIDATE_SECONDS },
@@ -74,7 +55,30 @@ export default async function ProductDataSetGridSection({
     }
   }
 
-  products = products.slice(0, safeLimit);
+  return { products: products.slice(0, safeLimit), safeLimit, response };
+}
+
+export default async function ProductDataSetGridSection({
+  dataSetSlug,
+  title,
+  description = "",
+  limit = 8,
+  inlineEdit = null,
+  titleInline = null,
+  descriptionInline = null,
+  dataSetInline = null,
+  limitInline = null,
+}) {
+  if (!dataSetSlug) {
+    return null;
+  }
+
+  const resourceType = inlineEdit?.resourceType || "city-page";
+  const resourceId = inlineEdit?.resourceId || inlineEdit?.cityPageId || "";
+  const inlineEnabled = Boolean(
+    inlineEdit?.enabled && (resourceType === "home-page" ? true : Boolean(resourceId)),
+  );
+  const { products, response, safeLimit } = await getProductDataSetGrid(dataSetSlug, limit);
   if (products.length === 0) {
     return null;
   }
