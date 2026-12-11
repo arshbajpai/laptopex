@@ -17,7 +17,7 @@ const rupees = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 2,
 });
 
-function LaptopCard({ product }) {
+function LaptopCard({ product, cityName }) {
   const href = "/product/" + product.slug;
   const images = [...new Set((product.images || []).filter(Boolean))].slice(0, 2);
   const title = product.title.trim();
@@ -27,7 +27,7 @@ function LaptopCard({ product }) {
   const compare = Number(product.comparePrice);
   const warranty = product.warrantyLabel || getProductWarrantyLabel(product, "3 Year Warranty");
   const chat = "https://wa.me/918826297962?text=" +
-    encodeURIComponent("Hi LaptopEx, I want details for " + product.title);
+    encodeURIComponent("Hi LaptopEx, I want details for " + product.title + (cityName ? " for delivery to " + cityName + "." : ""));
 
   return (
     <article className={s.card}>
@@ -83,18 +83,18 @@ function LaptopCard({ product }) {
   );
 }
 
-export default async function DelhiStock({ dataSetSlug, title, description, limit, inlineEdit }) {
+export default async function DelhiStock({ dataSetSlug, title, description, limit, inlineEdit, cityName, stockId = "delhi-stock" }) {
   const { products, response, safeLimit } = dataSetSlug
     ? await getProductDataSetGrid(dataSetSlug, limit)
     : { products: [] };
   if (!products.length) {
     return (
-      <section id="delhi-stock" className={s.section}>
+      <section id={stockId} className={s.section}>
         <div className={s.inner}>
           <h2 className={s.title}>{title}</h2>
           <p className={s.description}>
             <Link className="underline" href="/second-hand-laptop/">Browse all laptops</Link> or{" "}
-            <a className="underline" href="#enquire">request a quote</a> for your Delhi PIN code.
+            <a className="underline" href="#enquire">request a quote</a> for your {cityName || "Delhi"} PIN code.
           </p>
         </div>
       </section>
@@ -113,11 +113,11 @@ export default async function DelhiStock({ dataSetSlug, title, description, limi
     id: product._id,
     processor: product.title.match(/\bi[57]\b/i)?.[0].toLowerCase(),
     price: Number(product.basePrice),
-    card: <LaptopCard product={product} />,
+    card: <LaptopCard product={product} cityName={cityName} />,
   }));
 
   return (
-    <section id="delhi-stock" className={s.section} aria-labelledby="delhi-stock-title">
+    <section id={stockId} className={s.section} aria-labelledby={stockId + "-title"}>
       <div className={s.inner}>
         <InlineProductDataSetControls
           {...editor}
@@ -134,7 +134,7 @@ export default async function DelhiStock({ dataSetSlug, title, description, limi
             modalTitle: "Select Top Trending product limit",
           }}
         />
-        <h2 className={s.title} id="delhi-stock-title">
+        <h2 className={s.title} id={stockId + "-title"}>
           {editor.enabled ? (
             <CityInlineEditableText
               {...editor}

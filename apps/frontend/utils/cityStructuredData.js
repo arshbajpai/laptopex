@@ -547,7 +547,9 @@ export async function buildCityPageStructuredDataGraph(cityPage, { slug = "" } =
       websiteSchema,
       webPageSchema,
       serviceSchema,
-      localBusinessSchema,
+      // Hyderabad is served by channel partners. The Service node above describes
+      // coverage without claiming a LaptopEx storefront or local branch.
+      ...(pageSlug === "second-hand-laptop-in-hyderabad" ? [] : [localBusinessSchema]),
       breadcrumbSchema,
       ...productListingSchemas,
       ...(faqSchema ? [faqSchema] : []),

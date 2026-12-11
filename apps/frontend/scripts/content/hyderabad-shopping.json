@@ -1,0 +1,44 @@
+{
+  "content.hero.title": "Second Hand Laptops in Hyderabad",
+  "content.hero.imageUrl": "/lp/hyderabad/charminar-laptop.webp",
+  "content.hero.imageAlt": "Open business laptop with Hyderabad’s Charminar in the background",
+  "content.hero.chatHref": "https://wa.me/918826297962?text=Hi%20LaptopEx%2C%20please%20help%20me%20choose%20a%20laptop%20for%20delivery%20in%20Hyderabad.",
+  "content.hero.callbackHref": "#enquire",
+  "content.hero.features.0.text": "Cash on Delivery",
+  "content.hero.features.0.iconClassName": "fa-solid fa-truck",
+  "content.hero.features.1.text": "Laptop Warranty",
+  "content.hero.features.1.iconClassName": "fa-solid fa-shield",
+  "content.hero.features.2.text": "Partner Service",
+  "content.hero.features.2.iconClassName": "fa-solid fa-headset",
+  "content.refurbishedIntro": "Compare refurbished business laptops and order with Cash on Delivery. For repairs in Hyderabad, our support team connects you with a local channel partner.",
+  "content.trendingHeading": "Compare refurbished laptops",
+  "content.trendingDescription": "Filter by processor or sort by price. Open a model to check RAM, storage and warranty options.",
+  "content.refurbishedHeading": "Check payment options by PIN",
+  "content.topDealsHeading": "Laptop service in Hyderabad",
+  "content.topDealsDescription": "Open a support ticket with your PIN code, laptop model and a description of the issue. Keep your invoice handy. Our team will confirm the next step with a channel partner in your area.",
+  "content.quote.imageUrl": "/lp/preowned/setup.webp",
+  "content.quote.imageAlt": "A business laptop on a sunlit desk",
+  "content.brandsHeading": "Business laptop brands",
+  "content.brandsIntro": "Compare each model’s processor generation, memory and storage before choosing a configuration.",
+  "content.infoCards.0.description": "Check the warranty for the configuration you select on the product page.",
+  "content.infoCards.1.title": "Cash on Delivery",
+  "content.infoCards.1.description": "Enter your delivery PIN and review the order confirmation details at checkout.",
+  "content.infoCards.2.description": "Review the return and replacement policy before ordering. Keep your invoice and packaging.",
+  "faq": [
+    {
+      "question": "Can I try the laptop before I pay?",
+      "answer": "Hyderabad orders use standard Cash on Delivery. Review the confirmation details at checkout and pay the balance when the parcel arrives. COD does not include a home trial."
+    },
+    {
+      "question": "What address should I use for a hostel or PG?",
+      "answer": "Include the hostel or PG name, room number, street, locality and PIN. If deliveries stop at reception, add the gate or reception details and a number where the courier can reach you."
+    },
+    {
+      "question": "How do I track my laptop?",
+      "answer": "After dispatch, we send a tracking ID by SMS or email. Use it to follow the shipment and arrange for someone to receive it at your address."
+    }
+  ],
+  "seo.metaTitle": "Second Hand Laptops in Hyderabad | COD | LaptopEx",
+  "seo.metaDescription": "Compare refurbished laptops for delivery in Hyderabad. Check payment options by PIN, order with Cash on Delivery and get service through local channel partners.",
+  "seo.ogImage": "/lp/hyderabad/charminar-laptop.webp"
+}

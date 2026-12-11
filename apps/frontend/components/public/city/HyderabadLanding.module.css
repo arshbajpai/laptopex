@@ -1,0 +1,57 @@
+.page h1 { font-size: clamp(40px, 3.98vw, 65px); max-width: 18ch; }
+.delivery, .support { scroll-margin-top: 78px; }
+.check { max-width: 460px; margin-top: 20px; }
+.check > div { display: flex; gap: 10px; }
+.check input, .check button {
+  min-width: 0;
+  min-height: 48px;
+  border-radius: 8px;
+  padding: 11px 16px;
+  font-size: 16px;
+}
+.check input { flex: 1; border: 1px solid #abb3bd; background: white; }
+.check input::placeholder { color: #59606a; }
+.check button { background: var(--orange); font-weight: 700; }
+.check button:hover { background: #ffab3f; }
+.check button:disabled { cursor: progress; }
+.check p:not(:empty) {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--orange);
+  font-size: 15px;
+  line-height: 1.5;
+  background: var(--ivory);
+}
+.note { margin: 18px 0 0; color: var(--muted); font-size: 15px; line-height: 1.55; max-width: 57ch; }
+.note strong { color: var(--ink); }
+.support { padding: 56px 0 72px; }
+.columns { display: grid; grid-template-columns: .88fr 1.12fr; gap: clamp(40px, 7vw, 108px); }
+.support h2 { font-size: clamp(28px, 2.3vw, 34px); line-height: 1.16; letter-spacing: -.03em; font-weight: 900; margin: 12px 0 15px; }
+.faq h2 { margin: 0 0 14px; }
+.faq details { border-bottom: 1px solid var(--line); }
+.faq summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-weight: 700; font-size: 17px; line-height: 1.45; padding: 17px 2px; cursor: pointer; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; font-size: 24px; font-weight: 400; color: #a54b00; line-height: 1; }
+.faq details[open] summary::after { content: "−"; }
+.faq details p { padding: 0 26px 18px 2px; }
+.policyLinks, .supportLinks { display: flex; flex-wrap: wrap; gap: 12px 25px; margin-top: 21px; }
+.supportLinks a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 700; }
+.supportLinks a:first-child { padding: 9px 15px; border-radius: 8px; color: white; background: var(--ink); }
+.supportLinks a:first-child:hover { background: #343943; }
+.policyLinks a, .supportLinks a + a:hover { font-size: 15px; text-decoration: underline; text-underline-offset: 4px; }
+.policyLinks a:hover, .faq summary:hover { color: #8c4300; }
+@media (min-width: 731px) and (max-width: 950px) {
+  .page h1 { font-size: clamp(33px, 4.35vw, 41px); }
+}
+@media (max-width: 850px) {
+  .columns { grid-template-columns: 1fr; gap: 32px; }
+  .support { padding: 38px 0 56px; }
+  .support h2 { font-size: 26px; }
+  .supportLinks { gap: 8px 18px; }
+}
+@media (max-width: 730px) {
+  .page h1 { font-size: clamp(31px, 9.2vw, 48px); }
+  .faq details p { padding-right: 2px; }
+  .check input, .check button { padding-inline: 12px; }
+  .policyLinks { gap: 10px 18px; }
+}

@@ -9,6 +9,7 @@ import HomeBlogsSection from "@/components/public/home/HomeBlogsSection";
 import HappyCustomersSection from "@/components/public/home/HappyCustomersSection";
 import GoogleReviewsSection from "@/components/public/home/GoogleReviewsSection";
 import ProductDataSetGridSection from "@/components/public/home/ProductDataSetGridSection";
+import HyderabadLanding from "@/components/public/city/HyderabadLanding";
 import DelhiLanding from "@/components/public/city/DelhiLanding";
 
 const ENABLE_PUBLIC_INLINE_EDIT = process.env.NEXT_PUBLIC_ENABLE_PUBLIC_INLINE_EDIT !== "false";
@@ -33,9 +34,10 @@ export default async function CitySalesTemplateV2({ cityPage }) {
     includePremiumDataSets: false,
   });
 
-  if (isDelhi) {
+  if (isDelhi || cityPage?.slug === "second-hand-laptop-in-hyderabad") {
+    const Landing = isDelhi ? DelhiLanding : HyderabadLanding;
     return (
-      <DelhiLanding
+      <Landing
         cityPage={cityPage}
         inlineEdit={inlineEdit}
         stock={{ dataSetSlug: trendingSlug, title: trendingHeading, description: content.trendingDescription, limit: trendingLimit }}
