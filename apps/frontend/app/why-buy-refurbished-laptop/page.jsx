@@ -4,9 +4,8 @@ import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import TrustBar from "@/components/public/lp/TrustBar";
 import ProductDataSetGridSection from "@/components/public/home/ProductDataSetGridSection";
 import FaIcon from "@/components/shared/FaIcon";
-import { resolveCanonicalUrl } from "@/utils/seo";
+import BuyingGuide from "./BuyingGuide";
 
-const PAGE_PATHNAME = "/why-buy-refurbished-laptop";
 const WHATSAPP_HREF =
   "https://wa.me/918826297962?text=Hi%20LaptopEx%2C%20I%20want%20to%20know%20more%20about%20buying%20a%20refurbished%20laptop.";
 const CERTIFICATE_URL = "https://www.laptopex.com/certificate/laptopex_iso_certificate.pdf";
@@ -153,79 +152,69 @@ const PROTECTION_BLOCKS = [
   },
 ];
 
-// All FAQ answers are confirmed final copy, so FAQPage schema is emitted below.
-// (The page itself stays noindex until go-live; the schema is ready for then.)
-const FAQS = [
-  {
-    question: "Are refurbished laptops reliable?",
-    answer:
-      "A refurbished laptop is only as reliable as the process behind it. Ours are stripped down, tested, and re-verified through a 40-point check before dispatch, with repairs only where genuinely needed — which is what makes the difference between a good buy and a gamble.",
-  },
-  {
-    question: "What's the difference between a refurbished laptop and a second hand laptop?",
-    answer:
-      "A second hand laptop is typically sold as-is. A refurbished laptop has been tested, repaired where needed, cleaned, data-wiped and re-verified before resale.",
-  },
-  {
-    question: "Will my laptop have scratches or cosmetic marks?",
-    answer:
-      "Some units do, and we disclose the condition grade upfront on the product page — you'll know exactly what you're buying before you order.",
-  },
-  {
-    question: "Is the previous owner's data removed?",
-    answer:
-      "Yes, every laptop goes through a complete data wipe followed by a fresh OS installation.",
-  },
-  {
-    question: "Where do your laptops come from?",
-    answer:
-      "Our laptops come from corporate and enterprise fleets in the US and UK — commercial-series machines retired from business use, not consumer resale stock.",
-  },
-  {
-    question: "Do refurbished laptops come with a warranty?",
-    answer:
-      "Yes. Every laptop we sell is available with an on-site warranty, and cover extends up to a 3-Year On-Site Warranty — one of the longest on refurbished laptops in India.",
-  },
-  {
-    question: "What if something goes wrong after purchase?",
-    answer:
-      "You're covered after the sale by our 3-Year On-Site Warranty, 20-Day Return & Replacement, and nationwide service network — see the linked pages for full details.",
-  },
-  {
-    question: "Why are commercial-series laptops better than consumer models?",
-    answer:
-      "Commercial-series laptops — Dell Latitude, HP EliteBook, Lenovo ThinkPad — are built for corporate fleets: tougher chassis, stronger hinges, spill-resistant keyboards, business security features and long parts availability, so they're designed to run for years and be repaired rather than replaced.",
-  },
-];
+const canonical = "https://www.laptopex.com/why-buy-refurbished-laptop/";
+const title = "Buy Refurbished Laptops Online in India at Best Price | LaptopEx";
+const description = "Buy refurbished laptops online in India at the best price from LaptopEx. Explore quality-checked refurbished laptops with a 3 years warranty and exclusive discounts.";
+const image = "https://www.laptopex.com/lp/second-hand-laptop-bangalore/hero-hp-elitebook-windows-cutout.webp";
 
 export const metadata = {
-  title: "Why Buy a Refurbished Laptop? Quality, Warranty & Trust | LaptopEx",
-  description:
-    "Wondering if refurbished laptops are worth it? See our 40-point quality check, ISO 9001:2015 certification, genuine parts, genuine Windows and lowest prices.",
-  alternates: {
-    canonical: resolveCanonicalUrl({ pathname: PAGE_PATHNAME }),
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
-  openGraph: {
-    title: "Why Buy a Refurbished Laptop? Quality, Warranty & Trust | LaptopEx",
-    description:
-      "Wondering if refurbished laptops are worth it? See our 40-point quality check, ISO 9001:2015 certification, genuine parts, genuine Windows and lowest prices.",
-    url: resolveCanonicalUrl({ pathname: PAGE_PATHNAME }),
-    type: "website",
-  },
+  title: { absolute: title }, description, alternates: { canonical },
+  robots: { index: true, follow: true },
+  openGraph: { title, description, url: canonical, type: "website", images: [image] },
+  twitter: { card: "summary_large_image", title, description, images: [image] },
 };
 
 const FAQ_SCHEMA = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: FAQS.map((f) => ({
-    "@type": "Question",
-    name: f.question,
-    acceptedAnswer: { "@type": "Answer", text: f.answer },
-  })),
+  "@context": "https://schema.org", "@graph": [
+    { "@type": "BreadcrumbList", itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: "https://www.laptopex.com/" },
+      { "@type": "ListItem", position: 2, name: "Buy Refurbished Laptops Online", item: canonical },
+    ] },
+    { "@type": "FAQPage", mainEntity: [
+  {
+    "name": "Is it worth buying a refurbished laptop?",
+    "text": "Yes. Refurbished laptops are as good as new ones but at a lesser price. Buy the best laptop online Laptopex by comparing the specs, conditions and warranty options and get the best deals easily."
+  },
+  {
+    "name": "Where can I buy refurbished laptops online?",
+    "text": "Get certified refurbished laptops online from sellers who provide the proper product specifications, condition, testing, warranty and return information clearly. Laptopex has the best collection of refurbished laptops available for you in all brands, configurations and price points."
+  },
+  {
+    "name": "Are refurbished laptops reliable?",
+    "text": "Certified refurbished laptops are reliable only if they are properly inspected and tested. At Laptopex, you can buy a quality refurbished laptop with more confidence because the devices are tested on core functions and components before they are listed."
+  },
+  {
+    "name": "What should I check before buying a refurbished laptop?",
+    "text": "Inspect every component of the laptop such as processor, RAM, SSD storage, battery health, display, keyboard, ports, webcam, charger and the physical condition. Check the warranty and the return policy, test the laptop’s ability to work for you."
+  },
+  {
+    "name": "Are refurbished laptops tested before sale?",
+    "text": "Yes. At Laptopex is the best site for refurbished laptops here every refurbished laptop is checked and tested before selling them. Some of the key checks are display, keyboard, battery, storage, ports, connectivity, webcam, speakers and charging to make sure the device is working fine."
+  },
+  {
+    "name": "Is a refurbished laptop good for office work?",
+    "text": "Yes. At Laptopex we sell refurbished laptops capable of handling everyday office work such as MS Office, e-mail, browsing, video meetings and business applications. If you are a casual multitasker then you can go for 8GB RAM with SSD Storage and a good processor."
+  },
+  {
+    "name": "How much can I save by buying a refurbished laptop?",
+    "text": "Savings depend on the refurbished laptop’s make, model, specification, age, and condition. Refurbished laptops are a great way to get capable hardware for a fraction of the price of comparable new models. Don’t just look only at price, look at specifications and overall value."
+  },
+  {
+    "name": "What is the difference between refurbished and used laptops?",
+    "text": "Used laptops are normally resold as is. A quality refurbished laptop, undergoes proper inspection, test, cleaned and repaired before it is resold. The exact process will vary, so check what the seller includes with each unit."
+  },
+  {
+    "name": "Do refurbished laptops come with a warranty?",
+    "text": "Warranty coverage is seller and product dependent. Please read the warranty period, coverage and terms on this individual product listing on Laptopex before purchase. This should give you an idea of the support you will get after purchase."
+  },
+  {
+    "name": "Which refurbished laptop is best for my requirements?",
+    "text": "Depending on your job and your budget, what’s right. 8GB RAM, SSD storage should be enough for day to day tasks If you do a lot of programming, content creation, or more demanding multitasking, go with the 16GB of RAM, faster processor and higher capacity SSD. Browse the Laptopex collection and choose the configuration that suits your needs best."
+  }
+].map(({name,text}) => ({
+      "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text }
+    })) }
+  ]
 };
 
 function SectionHeading({ children }) {
@@ -242,8 +231,7 @@ function WhyHero() {
     <section
       className="relative flex min-h-[560px] items-center overflow-hidden bg-[#0a0f19] px-4 pb-8 pt-[82px] md:py-[64px]"
       style={{
-        backgroundImage:
-          "linear-gradient(90deg, rgba(8,15,25,0.74) 0%, rgba(8,15,25,0.5) 48%, rgba(8,15,25,0.58) 100%), linear-gradient(180deg, rgba(6,12,22,0.1) 0%, rgba(6,12,22,0.34) 100%), url(/lp/second-hand-laptop-bangalore/hero-3-year-warranty-bg.png)",
+        backgroundImage: "radial-gradient(ellipse at 82% 50%, #1d4059, #0a0f19 65%)",
         backgroundSize: "cover",
         backgroundPosition: "center bottom",
         backgroundRepeat: "no-repeat",
@@ -255,12 +243,10 @@ function WhyHero() {
             LaptopEx Buyer&apos;s Guide
           </div>
           <h1 className="mt-5 max-w-[820px] text-[30px] font-extrabold leading-[36px] text-white [text-shadow:0_3px_18px_rgba(0,0,0,0.72)] md:text-[46px] md:leading-[52px]">
-            Why Buy a Refurbished Laptop from LaptopEx
+            Buy Refurbished Laptops Online
           </h1>
           <p className="mt-5 max-w-[740px] text-[16px] font-semibold leading-[1.75] text-[#e8edf4] [text-shadow:0_2px_12px_rgba(0,0,0,0.82)] md:text-[19px]">
-            A refurbished laptop should feel like a good decision, not a gamble. Here&apos;s exactly
-            what happens to every machine before it reaches you &mdash; and what protects you if
-            something still goes wrong.
+            Got work to finish, classes to attend, or a laptop that simply needs replacing? Start with what you need—not what costs the most. A refurbished laptop can give you the performance, features, and everyday reliability you’re looking for while helping you stay within your budget.
           </p>
 
           <div className="mt-7 grid grid-cols-2 items-center gap-2.5 sm:flex sm:flex-wrap sm:gap-3.5">
@@ -268,7 +254,7 @@ function WhyHero() {
               href="#why-products"
               className="inline-flex h-11 items-center justify-center gap-2 rounded-[8px] bg-[#25d366] px-3 text-[13px] font-bold text-white shadow-[0_6px_20px_rgba(37,211,102,0.35)] transition hover:brightness-105 sm:h-14 sm:gap-2.5 sm:rounded-[10px] sm:px-6 sm:text-base"
             >
-              Browse Laptops
+              Explore Refurbished Laptops
             </a>
             <a
               href={WHATSAPP_HREF}
@@ -280,7 +266,7 @@ function WhyHero() {
           </div>
         </div>
 
-        <div className="relative mx-auto h-[240px] w-full max-w-[520px] md:h-[340px] md:flex-[0_0_480px]">
+        <div className="relative mx-auto h-[240px] w-full max-w-[520px] md:h-[340px] md:flex-[0_0_37%]">
           <Image
             src="/lp/second-hand-laptop-bangalore/hero-hp-elitebook-windows-cutout.webp"
             alt="Refurbished commercial-series laptop tested and ready to buy"
@@ -711,46 +697,7 @@ function CorporateStrip() {
   );
 }
 
-function WhyFaqSection() {
-  return (
-    <section id="faq" className="bg-[#f3f5f8] px-4 py-10 md:py-14">
-      <div className="mx-auto max-w-[960px]">
-        <div className="mb-6 text-center">
-          <p className="mb-3.5 text-xs font-extrabold uppercase tracking-[2.2px] text-[#22b34e]">
-            Got Questions?
-          </p>
-          <h2 className="text-2xl font-bold text-[#070d25] md:text-[30px]">
-            About Buying a Refurbished Laptop
-          </h2>
-        </div>
-
-        <div className="grid gap-3.5">
-          {FAQS.map((item) => (
-            <details
-              key={item.question}
-              className="group overflow-hidden rounded-lg border border-[#d8dde6] bg-white"
-            >
-              <summary className="flex min-h-[64px] cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-[17px] font-bold text-[#070d25] md:px-7">
-                {item.question}
-                <span className="flex-none text-2xl font-normal leading-none text-[#22b34e] group-open:hidden">
-                  +
-                </span>
-                <span className="hidden flex-none text-2xl font-normal leading-none text-[#22b34e] group-open:inline">
-                  -
-                </span>
-              </summary>
-              <div className="border-t border-[#e5e7eb] px-5 pb-6 pt-4 text-[15px] leading-[1.75] text-[#4b5563] md:px-7">
-                {item.answer}
-              </div>
-            </details>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-export default function TempWhyLaptopExPage() {
+export default function RefurbishedLaptopGuidePage() {
   return (
     <>
       <script
@@ -759,7 +706,11 @@ export default function TempWhyLaptopExPage() {
       />
       <WebsiteHeader />
       <main className="bg-white">
+        <nav aria-label="Breadcrumb" className="mx-auto max-w-[1240px] px-4 py-3 text-sm"><a className="underline" href="/">Home</a> / <span aria-current="page">Buy Refurbished Laptops Online</span></nav>
         <WhyHero />
+        <BuyingGuide />
+        <details className="mx-auto max-w-[1240px]">
+          <summary className="cursor-pointer px-4 py-5 text-lg font-bold">LaptopEx inspection, grading and after-sales support</summary>
         <WorthItSection />
         <QualityCheckSection />
         <GradeProcessSection />
@@ -770,6 +721,7 @@ export default function TempWhyLaptopExPage() {
         <LowestPriceSection />
         <RemoteSupportSection />
         <ProtectionSection />
+        </details>
         <TrustBar variant="global" />
         <section id="why-products" className="bg-white px-4 pt-8">
           <ProductDataSetGridSection
@@ -779,7 +731,6 @@ export default function TempWhyLaptopExPage() {
           />
         </section>
         <CorporateStrip />
-        <WhyFaqSection />
       </main>
       <WebsiteFooter className="mt-0" />
     </>
