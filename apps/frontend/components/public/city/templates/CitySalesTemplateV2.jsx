@@ -1,5 +1,4 @@
 import CityBrandRowsSection from "@/components/public/city/CityBrandRowsSection";
-import CityChannelPartnersSection from "@/components/public/city/CityChannelPartnersSection";
 import CityHeroBannerSection from "@/components/public/city/CityHeroBannerSection";
 import CityIntroSection from "@/components/public/city/CityIntroSection";
 import CityPartnerLeadSection from "@/components/public/city/CityPartnerLeadSection";
@@ -29,7 +28,7 @@ export default async function CitySalesTemplateV2({ cityPage }) {
     enabled: ENABLE_PUBLIC_INLINE_EDIT && Boolean(cityPage?.id || cityPage?._id),
     cityPageId: cityPage?.id || cityPage?._id || "",
   };
-  const { trendingSlug, cityLinks } = await resolveCityTemplateRuntimeData({
+  const { trendingSlug } = await resolveCityTemplateRuntimeData({
     datasets: cityPage?.datasets || {},
     includePremiumDataSets: false,
   });
@@ -112,13 +111,6 @@ export default async function CitySalesTemplateV2({ cityPage }) {
 
       <HappyCustomersSection priorityCity={cityPage?.happyCustomersPriorityCity || ""} />
       <GoogleReviewsSection />
-
-      <CityChannelPartnersSection
-        heading={content.channelPartnersHeading}
-        description={content.channelPartnersDescription}
-        cityLinks={cityLinks}
-        inlineEdit={inlineEdit}
-      />
 
       <HomeBlogsSection />
 

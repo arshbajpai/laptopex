@@ -1,4 +1,5 @@
 import Link from "next/link";
+import SectionHeading from "@/components/public/common/SectionHeading";
 import WebsiteHeader from "@/components/public/layout/WebsiteHeader";
 import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import ContactFormClient from "@/components/public/contact/ContactFormClient";
@@ -144,14 +145,16 @@ export default async function ContactPage() {
           </div>
         </section>
 
-        <section className="bg-white px-4 py-16">
+        <section className="bg-[#f3f3f3] px-4 py-10">
           <div className="mx-auto max-w-[1200px]">
-            <h2 className="text-center text-[30px] font-bold leading-tight text-[#0B3C5D]">
-              Other City Pages
-            </h2>
-            <p className="mx-auto mt-4 max-w-[980px] text-center text-[16px] leading-[1.75] text-slate-600">
-              Browse refurbished and second hand laptop pages by city, as shown on other pages of
-              the website.
+            <SectionHeading
+              title="Our Refurbished Laptops Channel Partners In India"
+              titleClassName="text-[26px] font-bold leading-tight text-black md:text-[30px]"
+            />
+            <p className="mx-auto mt-4 max-w-[1000px] text-center text-[16px] leading-[1.75] text-[#555]">
+              LaptopEx lists more than 90 service partners across India. Contact support with your
+              invoice, model number, PIN code and a description of the issue so the team can direct
+              your request.
             </p>
 
             <div className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">

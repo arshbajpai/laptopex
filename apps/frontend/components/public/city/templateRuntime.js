@@ -28,20 +28,6 @@ function findByKeywords(dataSets, keywords = []) {
   );
 }
 
-function normalizeCityModuleLink(item) {
-  const cityName = String(item?.cityName || "").trim();
-  const href = String(item?.href || "").trim();
-
-  if (!cityName || !href) {
-    return null;
-  }
-
-  return {
-    label: cityName,
-    href,
-  };
-}
-
 export async function resolveCityTemplateRuntimeData({
   datasets = {},
   includePremiumDataSets = true,
@@ -51,16 +37,13 @@ export async function resolveCityTemplateRuntimeData({
   const defaultPremiumOneYearSlug = datasets.premiumOneYear || "1-year-warranty";
 
   if (!runtimeCatalogPromise) {
-    runtimeCatalogPromise = Promise.all([
-      fetchFromApi("/api/product-datasets"),
-      fetchFromApi("/api/modules/cities"),
-    ]).catch((error) => {
+    runtimeCatalogPromise = fetchFromApi("/api/product-datasets").catch((error) => {
       runtimeCatalogPromise = null;
       throw error;
     });
   }
 
-  const [dataSetsPayload, cityModulePayload] = await runtimeCatalogPromise;
+  const dataSetsPayload = await runtimeCatalogPromise;
 
   const allDataSets = Array.isArray(dataSetsPayload?.dataSets)
     ? dataSetsPayload.dataSets.map(normalizeDataSet)
@@ -93,14 +76,9 @@ export async function resolveCityTemplateRuntimeData({
       : defaultPremiumOneYearSlug;
   }
 
-  const moduleCityLinks = Array.isArray(cityModulePayload?.cities)
-    ? cityModulePayload.cities.map(normalizeCityModuleLink).filter(Boolean)
-    : [];
-
   return {
     trendingSlug,
     premiumThreeYearSlug,
     premiumOneYearSlug,
-    cityLinks: moduleCityLinks,
   };
 }

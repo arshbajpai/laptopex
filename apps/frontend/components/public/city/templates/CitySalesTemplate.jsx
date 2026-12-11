@@ -1,5 +1,4 @@
 import CityBrandRowsSection from "@/components/public/city/CityBrandRowsSection";
-import CityChannelPartnersSection from "@/components/public/city/CityChannelPartnersSection";
 import CityIntroSection from "@/components/public/city/CityIntroSection";
 import CityOfficeMapSection from "@/components/public/city/CityOfficeMapSection";
 import CityTopDealsSection from "@/components/public/city/CityTopDealsSection";
@@ -42,7 +41,7 @@ export default async function CitySalesTemplate({ cityPage }) {
     enabled: ENABLE_PUBLIC_INLINE_EDIT && Boolean(cityPage?.id || cityPage?._id),
     cityPageId: cityPage?.id || cityPage?._id || "",
   };
-  const { trendingSlug, premiumThreeYearSlug, premiumOneYearSlug, cityLinks } =
+  const { trendingSlug, premiumThreeYearSlug, premiumOneYearSlug } =
     await resolveCityTemplateRuntimeData({
       datasets: cityPage?.datasets || {},
       includePremiumDataSets: true,
@@ -168,12 +167,6 @@ export default async function CitySalesTemplate({ cityPage }) {
         heading={content.brandsHeading}
         introText={content.brandsIntro}
         rows={content.brandRows}
-        inlineEdit={inlineEdit}
-      />
-      <CityChannelPartnersSection
-        heading={content.channelPartnersHeading}
-        description={content.channelPartnersDescription}
-        cityLinks={cityLinks}
         inlineEdit={inlineEdit}
       />
 
