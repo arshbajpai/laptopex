@@ -213,6 +213,9 @@ export default async function CategoryPage({
   searchParams,
   titleOverride = "",
   descriptionOverride = "",
+  hero,
+  listingId,
+  children,
 }) {
   const normalizedTagSlug = toTagSlug(tagSlug);
   const tagLabel = normalizedTagSlug ? formatTagLabelFromSlug(normalizedTagSlug) : "";
@@ -389,7 +392,7 @@ export default async function CategoryPage({
   return (
     <main className="mx-auto max-w-[1200px] space-y-7 px-4 pb-12 pt-24 md:pt-28">
       {generateSchemaScript(pageSchema, isStorePage ? "laptopex-store-schema" : `laptopex-category-schema-${slug || "store"}`)}
-      <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+      {hero || <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
         <div className="grid items-stretch gap-0 md:grid-cols-[300px_1fr]">
           <div className="relative flex items-center justify-center border-b border-slate-200 bg-slate-50 p-6 md:border-b-0 md:border-r">
             {category?.image ? (
@@ -436,9 +439,16 @@ export default async function CategoryPage({
             </div>
           </div>
         </div>
-      </section>
+      </section>}
+      {hero && activeFilterChips.length > 0 && (
+        <ul aria-label="Active filters" className="flex flex-wrap gap-2">
+          {activeFilterChips.map((chip) => (
+            <li key={chip.key} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold">{chip.label}</li>
+          ))}
+        </ul>
+      )}
 
-      <section className="grid gap-6 lg:grid-cols-[300px_1fr]">
+      <section id={listingId} className="grid gap-6 lg:grid-cols-[300px_1fr]" style={listingId ? {scrollMarginTop: "7rem"} : undefined}>
         <MobileFilterDrawer
           basePath={basePath}
           filters={filters}
@@ -700,6 +710,7 @@ export default async function CategoryPage({
           </div>
         </div>
       </section>
+      {children}
     </main>
   );
 }

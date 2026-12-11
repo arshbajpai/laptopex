@@ -1,0 +1,27 @@
+.top,.guide{line-height:1.7;color:#263646}
+.top nav,.guide nav{font-size:.95rem}
+.top a,.guide a{text-decoration:underline;text-underline-offset:.2em}
+.hero{display:grid;grid-template-columns:3fr 2fr;align-items:center;gap:2rem;margin:1rem 0;padding:clamp(1.4rem,4vw,3.5rem);background:linear-gradient(115deg,#081c31,#124362);border-radius:1.25rem;color:white}
+.hero h1{font-size:clamp(2rem,4vw,3.6rem);font-weight:800;line-height:1.08}
+.hero img{width:100%;aspect-ratio:4/3;object-fit:contain}
+.top p,.guide p{margin:.9rem 0;max-width:84ch}
+.top .cta,.guide .cta{display:inline-flex;background:#ffac41;color:#17202a;font-weight:700;border-radius:.55rem;padding:.65rem 1.1rem;text-decoration:none}
+.guide{max-width:62rem;margin:2rem auto}
+.guide nav{border-radius:1rem;background:#f2f6f8;padding:1.25rem 1.75rem}
+.guide nav ul{columns:2}
+.guide li{break-inside:avoid}
+.guide ul{list-style:disc;padding-left:1.35rem}
+.guide section{padding:2rem 0;border-bottom:1px solid #d4dfe6;scroll-margin-top:7rem}
+.guide h2{font-size:clamp(1.5rem,3vw,2.2rem);line-height:1.2;font-weight:750}
+.guide h3{margin:1.15rem 0 .25rem;font-size:1.15rem;font-weight:700}
+.guide table{width:100%;table-layout:fixed;border-collapse:collapse}
+.guide td,.guide th{border:1px solid #d4dfe6;padding:.6rem;text-align:left;overflow-wrap:anywhere}
+.guide thead{background:#eaf1f4}
+.guide details{border-bottom:1px solid #d4dfe6;padding:.8rem 0}
+.guide summary{cursor:pointer}
+.guide summary h3{display:inline}
+.guide nav li,.guide section li{margin:.3rem 0}
+@media(max-width:700px){.hero{grid-template-columns:1fr;gap:.5rem}
+.hero img{max-width:18rem;margin:auto}
+.guide nav ul{columns:1}
+}

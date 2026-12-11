@@ -242,7 +242,7 @@ export async function generateStaticParams() {
     const seenSlugs = new Set();
     const addSlug = (value) => {
       const slug = normalizeSlugValue(value);
-      if (!slug || seenSlugs.has(slug)) {
+      if (!slug || slug === "lenovo-second-hand-laptop" || seenSlugs.has(slug)) {
         return;
       }
 
