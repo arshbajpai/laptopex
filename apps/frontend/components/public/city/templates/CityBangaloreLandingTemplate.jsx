@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { BangaloreContents, BangalorePriceChecks, BangaloreWorkloads } from "@/components/public/city/BangaloreBuyingGuide";
 import ProductDataSetGridSection from "@/components/public/home/ProductDataSetGridSection";
 import FaIcon from "@/components/shared/FaIcon";
 import BangaloreDeliveryZones from "@/components/public/lp/BangaloreDeliveryZones";
@@ -137,7 +138,7 @@ function HowItWorksSection({ content }) {
           <p className="mt-2.5 text-sm text-white/55">{how.subtitle}</p>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-4">
+        <div className={how.steps?.length === 6 ? "grid gap-4 lg:grid-cols-3" : "grid gap-4 lg:grid-cols-4"}>
           {(how.steps || []).map((step, index) => (
             <div key={step.title} className="contents">
               <article className="relative rounded-2xl border border-[#d4a129]/30 bg-white/[0.025] p-6 pb-7 text-center shadow-[inset_0_0_24px_rgba(255,255,255,0.015)]">
@@ -168,7 +169,7 @@ function HowItWorksSection({ content }) {
           ))}
         </div>
 
-        <div className="mt-8 grid gap-6 rounded-2xl border border-[#d4a129]/25 bg-[#d4a129]/[0.04] p-6 sm:grid-cols-[1fr_1px_1fr] sm:items-center md:p-8">
+        <div className="mt-8 grid gap-6 rounded-2xl border border-[#d4a129]/25 bg-[#d4a129]/[0.04] p-6 lg:grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)] sm:items-center md:p-8">
           <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
             <div className="relative h-[92px] w-[92px] flex-none drop-shadow-[0_16px_18px_rgba(0,0,0,0.42)] md:h-[100px] md:w-[100px]">
               <Image
@@ -189,7 +190,7 @@ function HowItWorksSection({ content }) {
             </div>
           </div>
 
-          <span className="hidden h-[106px] w-px bg-gradient-to-b from-transparent via-[#d4a129]/80 to-transparent sm:block" aria-hidden="true" />
+          <span className="hidden h-[106px] w-px bg-gradient-to-b from-transparent via-[#d4a129]/80 to-transparent lg:block" aria-hidden="true" />
 
           <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
             <div className="relative h-[104px] w-[142px] flex-none rounded-lg drop-shadow-[0_16px_18px_rgba(0,0,0,0.34)] md:h-[116px] md:w-[156px]">
@@ -234,7 +235,7 @@ function StoreSection({ content }) {
 
         <div className="grid gap-5 lg:grid-cols-[minmax(320px,2fr)_minmax(0,3fr)]">
           <article className="flex flex-col justify-center rounded-lg bg-[#f4f5f7] p-7">
-            <h2 className="text-lg font-extrabold text-[#111827]">{store.officeHeading}</h2>
+            <h3 className="text-lg font-extrabold text-[#111827]">{store.officeHeading}</h3>
             <div className="mt-5 grid gap-4">
               <div className="grid grid-cols-[22px_1fr] items-start gap-3.5 text-[15px] leading-[1.55] text-[#4b5563]">
                 <FaIcon iconClassName="fa-solid fa-location-dot" className="mt-0.5 text-[#2dbb4f]" aria-hidden="true" />
@@ -327,8 +328,8 @@ function PriceGuaranteeSection({ content }) {
         </div>
         <div className="relative mx-auto h-[190px] w-[190px] md:h-[240px] md:w-[240px]">
           <Image
-            src="/images/home/lowest-price-transparant.webp"
-            alt="Lowest prices on refurbished laptops"
+            src="/lp/second-hand-laptop-bangalore/hero-lenovo-thinkpad-windows-cutout.webp"
+            alt="Open Lenovo ThinkPad business laptop"
             fill
             loading="lazy"
             sizes="240px"
@@ -553,13 +554,12 @@ export default async function CityBangaloreLandingTemplate({ cityPage }) {
         <div className="relative z-10 mx-auto flex w-full max-w-[1240px] flex-col items-start gap-6 md:flex-row md:flex-wrap md:gap-8 lg:gap-11">
           <div className="order-2 min-w-0 flex-1 md:order-1 md:min-w-[300px]">
             <h1 className="max-w-[720px] text-[26px] font-extrabold leading-[32px] text-white [text-shadow:0_3px_18px_rgba(0,0,0,0.72)] md:text-[42px] md:leading-[44px] lg:text-[46px] lg:leading-[48px]">
-              {hero.titleLine1}
-              <br />
+              {hero.titleLine1}{" "}
               <span className="text-[#d4a129]">{hero.titleLine2}</span>
-              <span className="mt-1.5 block text-[18px] font-bold leading-[25px] text-white/90 md:text-[26px] md:leading-[32px]">
-                {hero.warrantyLine}
-              </span>
             </h1>
+              <p className="mt-1.5 text-[18px] font-bold leading-[25px] text-white/90 md:text-[26px] md:leading-[32px]">
+                {hero.warrantyLine}
+              </p>
             <p className="mt-4 max-w-[680px] text-[15px] font-bold leading-[1.55] text-white [text-shadow:0_2px_14px_rgba(0,0,0,0.68)] md:text-lg">
               {hero.subtitle}
             </p>
@@ -594,9 +594,10 @@ export default async function CityBangaloreLandingTemplate({ cityPage }) {
         </div>
       </section>
 
+      <BangaloreContents />
       <TrustSection content={content} />
 
-      <div className="mt-14 md:mt-20">
+      <div id="bangalore-stock" className="mt-14 scroll-mt-24 md:mt-20">
         <ProductDataSetGridSection
           dataSetSlug={trendingSlug}
           title={content.trendingHeading}
@@ -618,6 +619,7 @@ export default async function CityBangaloreLandingTemplate({ cityPage }) {
         </div>
       </div>
 
+      <BangaloreWorkloads />
       <HowItWorksSection content={content} />
 
       <div className="mt-2 md:mt-4">
@@ -645,6 +647,7 @@ export default async function CityBangaloreLandingTemplate({ cityPage }) {
       <StoreSection content={content} />
       <BangaloreHappyCustomersSection priorityCity={cityPage?.happyCustomersPriorityCity || ""} />
       <PriceGuaranteeSection content={content} />
+      <BangalorePriceChecks />
       <ChecklistSection content={content} />
       <LocalContextSection content={content} />
       <BrandsSection content={content} />

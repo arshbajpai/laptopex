@@ -337,12 +337,14 @@ export async function generateMetadata({ params }) {
     // It used to override the title and description from constants, which meant
     // editing them in the CRM silently did nothing.
     if (resolved.data.slug === "second-hand-laptop-in-bangalore") {
+      const images = [...new Set([resolved.data.seo?.ogImage, ...await getBangaloreOgImageUrls()].filter(Boolean))];
       return {
         ...metadata,
+        twitter: { card: "summary_large_image", title: metadata.openGraph.title, description: metadata.openGraph.description, images },
         openGraph: {
           ...(metadata.openGraph || {}),
           type: "website",
-          images: await getBangaloreOgImageUrls(),
+          images,
         },
       };
     }
