@@ -10,11 +10,13 @@ import HomeBlogsSection from "@/components/public/home/HomeBlogsSection";
 import HappyCustomersSection from "@/components/public/home/HappyCustomersSection";
 import GoogleReviewsSection from "@/components/public/home/GoogleReviewsSection";
 import ProductDataSetGridSection from "@/components/public/home/ProductDataSetGridSection";
+import DelhiBuyingGuide, { DelhiContents } from "@/components/public/city/DelhiBuyingGuide";
 
 const ENABLE_PUBLIC_INLINE_EDIT = process.env.NEXT_PUBLIC_ENABLE_PUBLIC_INLINE_EDIT !== "false";
 
 export default async function CitySalesTemplateV2({ cityPage }) {
   const cityName = cityPage?.cityName || "City";
+  const isDelhi = cityPage?.slug === "second-hand-laptop-in-delhi";
   const content = cityPage?.content || {};
   const trendingHeading =
     content?.trendingHeading || `Top Trending Second Hand Laptops In ${cityName}`;
@@ -46,6 +48,7 @@ export default async function CitySalesTemplateV2({ cityPage }) {
         inlineEdit={inlineEdit}
       />
 
+      {isDelhi && <nav aria-label="Breadcrumb" className="mx-auto max-w-6xl px-4 pt-4 text-sm"><a href="/" className="underline">Home</a> / <span aria-current="page">Second Hand Laptop in Delhi</span></nav>}
       <CityIntroSection
         cityName={cityName}
         heading={refurbishedHeading}
@@ -54,6 +57,7 @@ export default async function CitySalesTemplateV2({ cityPage }) {
         inlineEdit={inlineEdit}
       />
 
+      {isDelhi && <DelhiContents />}
       <CityBrandRowsSection
         cityName={cityName}
         heading={content.brandsHeading}
@@ -68,6 +72,7 @@ export default async function CitySalesTemplateV2({ cityPage }) {
         inlineEdit={inlineEdit}
       />
 
+      {isDelhi && <div id="delhi-stock" className="scroll-mt-24" />}
       <ProductDataSetGridSection
         dataSetSlug={trendingSlug}
         title={trendingHeading}
@@ -97,6 +102,7 @@ export default async function CitySalesTemplateV2({ cityPage }) {
         }}
       />
 
+      {isDelhi && <DelhiBuyingGuide faq={cityPage.faq} />}
       <CityTopDealsSection
         heading={content.topDealsHeading}
         description={content.topDealsDescription}

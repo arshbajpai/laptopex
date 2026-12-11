@@ -327,6 +327,10 @@ export async function generateMetadata({ params }) {
       globalDefaults,
     });
 
+    if (resolved.data.slug === "second-hand-laptop-in-delhi") {
+      return { ...metadata, twitter: { card: "summary_large_image", title: metadata.openGraph.title, description: metadata.openGraph.description, images: metadata.openGraph.images } };
+    }
+
     // Bangalore keeps a curated set of og:image files that no other city has;
     // everything else - title, description, canonical, og:url - comes from the
     // same seo fields as every other city page, so it is editable in the admin.
