@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { NoidaGuideIntro, NoidaUseCases } from "@/components/public/city/NoidaBuyingGuide";
 import Image from "next/image";
 import ProductDataSetGridSection from "@/components/public/home/ProductDataSetGridSection";
 import FaIcon from "@/components/shared/FaIcon";
@@ -509,7 +510,7 @@ function HowItWorks({ content }) {
           <p className="mt-2.5 text-sm text-white/55">{how.subtitle}</p>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-4">
+        <div className={how.steps.length === 6 ? "grid gap-4 lg:grid-cols-3" : "grid gap-4 lg:grid-cols-4"}>
           {how.steps.map((step, index) => (
             <div key={step.title} className="contents">
               <article className="relative rounded-2xl border border-[#d4a129]/30 bg-white/[0.025] p-6 pb-7 text-center">
@@ -848,6 +849,7 @@ function LocalContext({ content }) {
           <HeadingUnderline />
         </div>
         <div className="mx-auto max-w-[900px] space-y-4">
+          {local.comparisonHeading && <h3 className="text-lg font-bold text-slate-900">{local.comparisonHeading}</h3>}
           {local.paragraphs.map((para, index) => (
             <p key={index} className="text-[15px] leading-[1.78] text-[#2f3744] md:text-base">
               {para}
@@ -1119,9 +1121,13 @@ export default async function NcrCityLandingTemplate({ content }) {
         ) : (
           <Hero content={content} />
         )}
-        {listOrder.map((key) => (
-          <Fragment key={key}>{sections[key] ?? null}</Fragment>
-        ))}
+        {content.noidaBuyerIntro && <NoidaGuideIntro intro={content.noidaBuyerIntro} />}
+        {listOrder.map((key) => content.noidaBuyerIntro ? (
+          <Fragment key={key}>
+            <div id={`noida-${key}`} className="scroll-mt-24">{sections[key] ?? null}</div>
+            {key === "priceBands" && <NoidaUseCases />}
+          </Fragment>
+        ) : <Fragment key={key}>{sections[key] ?? null}</Fragment>)}
       </main>
 
       <LpStickyCtaBar

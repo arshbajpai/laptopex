@@ -1,0 +1,238 @@
+{
+  "content.hero.titleLine1": "2nd Hand Laptop in Noida",
+  "content.hero.cityLabel": "– Buy Quality Laptops Online",
+  "content.hero.warrantyLine": "Compare business laptops online or visit our Sector 3 workshop.",
+  "content.hero.badges": [
+    "On-site warranty options",
+    "20-day return and replacement policy",
+    "Doorstep inspection where available"
+  ],
+  "content.noidaBuyerIntro": "If you’re looking for a 2nd hand laptop in Noida, a useful first step is to decide what you want to try before you buy. Bring a spreadsheet you work with, check whether your course software will run, or plug in the monitor you use at home. At LaptopEx, you can compare refurbished business laptops from Dell, HP and Lenovo by processor generation, RAM, SSD capacity and screen size. The listings show the price of the available configuration. Ask about the condition of the individual unit, battery health and the warranty that comes with it. You can order online, contact the Sector 3 team about a doorstep demo, or arrange to see a shortlisted model at the workshop. Confirm stock and delivery options for your PIN code before making the trip or placing your order.",
+  "content.usp.heading": "Buy a 2nd Hand Laptop in Noida from LaptopEx",
+  "content.usp.intro": "Compare the listed configuration and written terms together. If you want to check the keyboard, screen and charger before payment, ask which demonstration and payment options are available for your address.",
+  "content.trending.title": "Explore 2nd Hand Laptops in Noida",
+  "content.trending.description": "Open a model to see its available configurations and current price. Check the selected RAM, SSD, condition and warranty before ordering.",
+  "content.priceBands.heading": "Second Hand Laptop Price in Noida",
+  "content.priceBands.intro": "Use the current product cards above to compare prices. Start with the full model number: two laptops sold as Core i5 can be several processor generations apart. Then check what is included in the price of the variant you selected.",
+  "content.priceBands.columns": [
+    "Compare",
+    "What to look for",
+    "Why it affects value"
+  ],
+  "content.priceBands.rows": [
+    {
+      "useCase": "Processor and model",
+      "config": "Generation, processor suffix and business range",
+      "price": "Application support"
+    },
+    {
+      "useCase": "RAM and SSD",
+      "config": "Installed capacity and upgrade options",
+      "price": "Upgrade cost"
+    },
+    {
+      "useCase": "Screen and condition",
+      "config": "Resolution, marks, hinges and battery health",
+      "price": "Everyday usability"
+    },
+    {
+      "useCase": "Warranty and accessories",
+      "config": "Written cover, supplied charger and final invoice",
+      "price": "Total cost"
+    }
+  ],
+  "content.priceBands.notes": [
+    "Ask for the total on the exact configuration you plan to buy. Stock and prices can change between shortlisting a laptop and visiting the store."
+  ],
+  "content.workshop.heading": "From the Sector 3 workbench to your shortlist",
+  "content.workshop.paragraphs": [
+    "The Noida head office and workshop share the D-29 address in Sector 3. If you are comparing two machines, call ahead with their model numbers. Ask which unit is ready to view and whether a technician can explain its condition and testing history.",
+    "At the demonstration, type on the keyboard, connect a USB device and inspect the screen on a light background. If you need to work away from a socket, ask to see the battery-health reading and briefly try the laptop on battery power."
+  ],
+  "content.configGuide.heading": "How to Choose the Best 2nd Hand Laptop in Noida",
+  "content.configGuide.intro": "Compare the hardware with the applications you use every week. Choose a configuration you can test against those tasks.",
+  "content.configGuide.blocks": [
+    {
+      "title": "Check the processor",
+      "text": "Read the complete Intel Core i3, i5 or i7 model number, or the AMD equivalent where available. Generation matters. Check it against the requirements of your office, accounting or course software."
+    },
+    {
+      "title": "Match RAM and SSD storage to your workload",
+      "text": "For classes, browser work and documents, start with 8 GB RAM and an SSD. Consider 16 GB for heavier multitasking. Check whether memory can be upgraded and whether 256 GB or 512 GB leaves enough space for your files."
+    },
+    {
+      "title": "Inspect the laptop’s condition",
+      "text": "Look for pressure marks on the screen and play in the hinges. Test charging, Wi-Fi, the touchpad, ports, webcam and keyboard. Ask about wear on the actual unit and the battery condition recorded during testing."
+    },
+    {
+      "title": "Review the warranty and return policy",
+      "text": "Check coverage, exclusions, return eligibility and the claim procedure before ordering. Keep the invoice and the support contact with the laptop’s serial number."
+    }
+  ],
+  "content.safety.heading": "Choosing a Second Hand Laptop Dealer in Noida",
+  "content.safety.intro": [
+    "A good comparison starts with questions every seller can answer about a specific unit. Use the same checks whether you visit a local shop or order online."
+  ],
+  "content.safety.columns": [
+    "Check",
+    "Ask before you order",
+    "Verify at inspection",
+    "Keep after purchase"
+  ],
+  "content.safety.rows": [
+    {
+      "label": "Configuration",
+      "us": "Full model and generation",
+      "classified": "Installed RAM and SSD",
+      "shop": "Itemised invoice"
+    },
+    {
+      "label": "Testing",
+      "us": "What was tested or repaired?",
+      "classified": "Display, keys, ports and charging",
+      "shop": "Condition notes"
+    },
+    {
+      "label": "Battery",
+      "us": "Battery-health reading",
+      "classified": "Brief test off the charger",
+      "shop": "Applicable coverage"
+    },
+    {
+      "label": "Support",
+      "us": "Warranty and return terms",
+      "classified": "Serial number matches",
+      "shop": "Support contact and written policy"
+    }
+  ],
+  "content.safety.closing": "Ask for clarification before payment if the description, demonstrated unit or invoice differs.",
+  "content.localContext.heading": "Why Buy a Refurbished Laptop in Noida from LaptopEx?",
+  "content.localContext.comparisonHeading": "Refurbished vs second hand: what was done to this laptop?",
+  "content.localContext.ctaLabel": "Buy Refurbished Laptop in Noida",
+  "content.localContext.ctaHref": "#noida-premiumGrid",
+  "content.localContext.paragraphs": [
+    "A second hand laptop has had a previous owner. A refurbished laptop has also been prepared for resale through inspection, cleaning, testing or repair. Ask what was done to the unit you are considering. Its condition, the written warranty and the available support are more useful than the label alone.",
+    "The Noida team can help you compare commercial-series models online and at the Sector 3 store. Ask for the configuration and price on your invoice, read the 20-day return and replacement policy, and confirm on-site service coverage for your address. LaptopEx also publishes its nationwide service network for support after purchase."
+  ],
+  "content.localContext.stats": [
+    {
+      "icon": "fa-building",
+      "color": "#0b5985",
+      "title": "Sector 3 workshop"
+    },
+    {
+      "icon": "fa-laptop",
+      "color": "#176c43",
+      "title": "Business-series laptops"
+    },
+    {
+      "icon": "fa-file-invoice",
+      "color": "#925e18",
+      "title": "Written purchase terms"
+    }
+  ],
+  "content.store.heading": "Buy Online or Visit Our Second Hand Laptop Shop in Noida",
+  "content.store.intro": "Shortlist your configuration online, then call the Sector 3 store to check stock or arrange a visit. For a doorstep demonstration, share your sector, PIN code and preferred model so the team can confirm timing and whether inspection before payment is available.",
+  "content.brands.heading": "Popular Brands for Second Hand Laptops in Noida",
+  "content.brands.intro": "Start with a business range, then check the exact model. Screen size, ports and memory can differ even when laptops share a family name.",
+  "content.brands.rows.0.title": "Dell Second Hand Laptops",
+  "content.brands.rows.0.text": "Dell Latitude models are worth comparing for office work. If you use a dock or second monitor, check the actual video outputs and USB-C capabilities on the model you choose.",
+  "content.brands.rows.1.title": "HP Second Hand Laptops",
+  "content.brands.rows.1.text": "For hybrid work, compare HP EliteBook and ProBook configurations. Test the webcam and microphone together, and choose the display size you would want for a full afternoon of spreadsheets.",
+  "content.brands.rows.2.title": "Lenovo Second Hand Laptops",
+  "content.brands.rows.2.text": "ThinkPad models are a practical shortlist for frequent typing and business travel. Try the keyboard and check the weight, battery health and memory upgrade options of the specific unit.",
+  "content.checklist.heading": "What to Check Before Buying a Used Laptop",
+  "content.checklist.closing": "Confirm that the delivered model and serial number match your invoice. Keep a copy of the applicable warranty and return terms.",
+  "content.howItWorks.heading": "How to Buy a Second Hand Laptop in Noida",
+  "content.howItWorks.subtitle": "From comparing a listing to checking the laptop in person.",
+  "content.faqHeading": "Frequently Asked Questions About 2nd Hand Laptops in Noida",
+  "seo.metaTitle": "2nd Hand Laptop in Noida | Shop or Visit Sector 3 | LaptopEx",
+  "seo.metaDescription": "Compare used Dell, HP and Lenovo laptops in Noida. Check current prices, warranty and return terms, visit our Sector 3 workshop or ask about a doorstep demo.",
+  "seo.ogImage": "https://www.laptopex.com/lp/second-hand-laptop-bangalore/hero-lenovo-thinkpad-windows-cutout.webp",
+  "faq": [
+    {
+      "question": "Where can I buy a 2nd hand laptop in Noida?",
+      "answer": "Browse the LaptopEx product listings on this page or visit the Sector 3 store at Office No. 1, D-29, Noida, Uttar Pradesh 201301. Call +91 73031 34098 with the model you want to see so the team can confirm availability before you travel."
+    },
+    {
+      "question": "What is the price of a second hand laptop in Noida?",
+      "answer": "The product cards show the currently listed prices. Open the model and select the RAM, SSD and warranty option you want before comparing totals. A newer processor, a brighter screen or a larger SSD can change the price even within the same laptop family."
+    },
+    {
+      "question": "Which is the best second hand laptop in Noida for my needs?",
+      "answer": "Start with your most demanding application. For documents and classes, shortlist an SSD-equipped laptop with 8 GB RAM. For virtual machines or several business applications used together, compare 16 GB options. Check weight and battery health if you carry the laptop daily."
+    },
+    {
+      "question": "Can I buy a second hand laptop online in Noida?",
+      "answer": "Yes. Select an available configuration online and check delivery options for your PIN code. If you want a doorstep demonstration or to inspect the unit before payment, confirm eligibility and an appointment with the Noida team."
+    },
+    {
+      "question": "Is buying a used laptop in Noida safe?",
+      "answer": "Ask for the exact model and configuration on the invoice, the unit’s condition and the warranty in writing. Test the display, keyboard, charging and network connection. Keep the invoice and the seller’s support details after purchase."
+    },
+    {
+      "question": "What should I check before buying a second hand laptop?",
+      "answer": "Check the processor generation, installed memory, SSD capacity, display, hinges, touchpad and ports. Ask about battery health and the supplied charger. Test the webcam and microphone together if you use video calls."
+    },
+    {
+      "question": "Are second hand laptops tested before sale?",
+      "answer": "LaptopEx inspects and tests refurbished laptops before listing them. At the Sector 3 workshop, ask which checks were carried out on the particular unit, whether any components were replaced and what wear you can expect."
+    },
+    {
+      "question": "Can I get a warranty on a second hand laptop?",
+      "answer": "LaptopEx offers an on-site warranty and publishes a three-year warranty policy. Check the warranty shown for your chosen product, including its duration, exclusions and how to raise a service request."
+    },
+    {
+      "question": "What is the difference between a refurbished and a second hand laptop?",
+      "answer": "Second hand describes a laptop that was previously owned. Refurbished describes preparation for resale, which can include inspection, cleaning, testing and repairs. Ask what work was completed on the unit and what support comes with it."
+    },
+    {
+      "question": "Where can I buy a refurbished laptop in Noida?",
+      "answer": "LaptopEx lists refurbished business laptops online and has a store and workshop in Sector 3. Compare live listings first, then ask the team to arrange a visit or confirm delivery to your sector."
+    },
+    {
+      "question": "Which laptop brand is best for office work?",
+      "answer": "Dell Latitude, HP EliteBook or ProBook, and Lenovo ThinkPad are business ranges to compare. For your shortlist, check keyboard layout, monitor connections, screen size and available RAM. A comfortable keyboard and the correct docking port can matter more than the logo."
+    }
+  ],
+  "seo.ogTitle": "2nd Hand Laptop in Noida | Shop or Visit Sector 3 | LaptopEx",
+  "seo.ogDescription": "Compare used Dell, HP and Lenovo laptops in Noida. Check current prices, warranty and return terms, visit our Sector 3 workshop or ask about a doorstep demo.",
+  "content.howItWorks.steps": [
+    {
+      "number": 1,
+      "title": "Browse available laptops",
+      "text": "Start with the current listings and shortlist models within your budget.",
+      "icon": "/lp/second-hand-laptop-bangalore/icon-choose-laptop-v2.webp"
+    },
+    {
+      "number": 2,
+      "title": "Select a brand and configuration",
+      "text": "Pick the screen size, processor generation, RAM and SSD that fit your daily work.",
+      "icon": "/lp/second-hand-laptop-bangalore/icon-choose-laptop-v2.webp"
+    },
+    {
+      "number": 3,
+      "title": "Check the specifications and condition",
+      "text": "Ask about battery health, cosmetic wear, testing and the supplied charger.",
+      "icon": "/lp/second-hand-laptop-bangalore/icon-home-trial-v2.webp"
+    },
+    {
+      "number": 4,
+      "title": "Review price and warranty",
+      "text": "Confirm the total price and read the warranty and return terms for that unit.",
+      "icon": "/lp/second-hand-laptop-bangalore/icon-warranty-badge.webp"
+    },
+    {
+      "number": 5,
+      "title": "Order or request a demo",
+      "text": "Order online or contact the Noida team with your PIN code to confirm demo availability.",
+      "icon": "/lp/second-hand-laptop-bangalore/icon-home-trial-v2.webp"
+    },
+    {
+      "number": 6,
+      "title": "Inspect and complete the purchase",
+      "text": "Check the device against the invoice. Use the payment option agreed for your order.",
+      "icon": "/lp/second-hand-laptop-bangalore/icon-pay-satisfaction-v2.webp"
+    }
+  ]
+}

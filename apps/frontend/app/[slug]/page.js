@@ -327,7 +327,7 @@ export async function generateMetadata({ params }) {
       globalDefaults,
     });
 
-    if (resolved.data.slug === "second-hand-laptop-in-delhi") {
+    if (["second-hand-laptop-in-delhi", "second-hand-laptop-in-noida"].includes(resolved.data.slug)) {
       return { ...metadata, twitter: { card: "summary_large_image", title: metadata.openGraph.title, description: metadata.openGraph.description, images: metadata.openGraph.images } };
     }
 
