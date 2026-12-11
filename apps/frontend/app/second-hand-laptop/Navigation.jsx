@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Icon, ids, track } from "./UI";
 import s from "./guide.module.css";
-const sections = [
+const defaultSections = [
   ["laptops", "Laptops"],
   ["budget", "Budget"],
   ["finder", "Laptop finder"],
@@ -20,7 +20,7 @@ const sections = [
   ["stores", "Stores"],
   [ids.faqs, "FAQs"],
 ];
-export default function Navigation({ count, compare, stock, reviews }) {
+export default function Navigation({ count, compare, stock, reviews, sections = defaultSections }) {
   const ref = useRef(),
     progress = useRef(),
     list = useRef();
@@ -33,7 +33,7 @@ export default function Navigation({ count, compare, stock, reviews }) {
           (reviews || id !== "reviews") &&
           (stock || !["laptops", "budget", "finder", "processors", "savings"].includes(id)),
       ),
-    [reviews, stock],
+    [reviews, stock, sections],
   );
   useEffect(() => {
     const anchors = available.map(([k]) => document.getElementById(k)).filter(Boolean);

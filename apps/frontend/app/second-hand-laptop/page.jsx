@@ -3,8 +3,7 @@ import WebsiteFooter from "@/components/public/layout/WebsiteFooter";
 import s from "./guide.module.css";
 import schema from "./schema.json";
 
-import { GBP_LISTINGS } from "@/config/gbp-listings";
-import { fetchFromApi } from "@/utils/serverApi";
+import { Stores, Support, reviews } from "./Services";
 import { catalogue } from "./catalogue";
 import { Photo, Icon, Heading, ids } from "./UI";
 import Shop from "./Shop";
@@ -24,15 +23,6 @@ export const metadata = {
   twitter: { card: "summary_large_image", title, description, images: [image] },
 };
 
-async function reviews() {
-  const source = await fetchFromApi("/api/google-reviews?limit=8&placement=home", {
-    next: { revalidate: 3600 },
-  }).catch(() => null);
-  return (source?.reviews || [])
-    .filter((r) => r.isApproved && r.text && r.rating > 0 && r.rating <= 5)
-    .map(({ id, name, text, rating }) => ({ id, name, text, rating }));
-}
-
 function Trust({ stock }) {
   return (
     <>
@@ -49,8 +39,8 @@ function Trust({ stock }) {
               <p>
                 A second-hand laptop doesn’t have to mean a compromise on quality or performance. At
                 Laptopex we check, test, and sell all our devices so you can buy the used laptop you want
-                with confidence. The best performance and peace of mind come from reliable brands like HP,
-                Dell and Lenovo.
+                with confidence. The best performance and peace of mind come from reliable brands like
+                HP, Dell and Lenovo.
               </p>
               <p>
                 Laptopex knows your investment objectives and provides detailed product specifications,
@@ -92,11 +82,11 @@ function Trust({ stock }) {
             <summary>More about buying from Laptopex</summary>
             <p>
               We stand by our laptops at Laptopex to be right for you at a fair price. Every laptop goes
-              through quality testing mostly before being listed on the website. Laptopex has a wide range
-              of used laptops online from many different manufacturers, each with their own individual
-              specifications and features. Laptopex is the most reliable and cost-effective shopping site.
-              Other second hand local vendors or random websites usually don’t have the complete
-              specifications, warranties and support.
+              through quality testing mostly before being listed on the website. Laptopex has a wide
+              range of used laptops online from many different manufacturers, each with their own
+              individual specifications and features. Laptopex is the most reliable and cost-effective
+              shopping site. Other second hand local vendors or random websites usually don’t have the
+              complete specifications, warranties and support.
             </p>
           </details>
           <div className={s.actions}>
@@ -123,9 +113,9 @@ function Trust({ stock }) {
               <h3>1. Check Laptop Condition</h3>
             </summary>
             <p>
-              Do not just believe only what you see. Do a proper physical inspection of the body, display,
-              screen, keyboard, touchpad, ports and the battery health to know how the laptop is faring.
-              Check the following:
+              Do not just believe only what you see. Do a proper physical inspection of the body,
+              display, screen, keyboard, touchpad, ports and the battery health to know how the laptop is
+              faring. Check the following:
             </p>
             <ul>
               <li>Physical condition</li>
@@ -178,8 +168,8 @@ function Trust({ stock }) {
           <div>
             <Heading label="Compare your options">2nd Hand Laptop vs New Laptop</Heading>
             <p>
-              Compare the specifications of laptops with your requirements at Laptopex and buy best second
-              hand laptops online
+              Compare the specifications of laptops with your requirements at Laptopex and buy best
+              second hand laptops online
             </p>
             <Photo
               name="studio"
@@ -231,54 +221,6 @@ function Trust({ stock }) {
   );
 }
 
-function Stores() {
-  return (
-    <section className={s.wrap} id="stores">
-      <Heading label="Prefer to check before you buy?">Visit Our Stores</Heading>
-      <div className={s.stores}>
-        {["noida", "gurgaon", "bangalore"].map((key) => {
-          const place = GBP_LISTINGS[key];
-          const city = key[0].toUpperCase() + key.slice(1);
-          const directions =
-            "https://www.google.com/maps/dir/?api=1&destination=" +
-            encodeURIComponent(place.name) +
-            "&destination_place_id=" +
-            place.placeId;
-          return (
-            <article key={key}>
-              <h3>
-                <Icon name="pin" size={22} />
-                {city}
-              </h3>
-              <address>
-                {place.streetAddress}, {place.addressLocality}, {place.addressRegion} {place.postalCode}
-              </address>
-              <p>
-                {place.openingHours === "Mo-Sa 11:00-19:30"
-                  ? "Mon–Sat · 11 am – 7:30 pm"
-                  : place.openingHours}
-              </p>
-              <a className={s.link} href={"tel:" + place.telephone.replace(/-/g, "")}>
-                <Icon name="phone" size={17} />
-                Call store · {place.telephone}
-              </a>
-              <a
-                className={s.secondary}
-                href={directions}
-                data-directions={city}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Get directions <Icon name="arrow" size={17} />
-              </a>
-            </article>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
 function More({ stock, feedback }) {
   return (
     <>
@@ -288,11 +230,11 @@ function More({ stock, feedback }) {
             <Heading label="Value for money">Why a 2nd Hand Laptop Can Be a Smart Investment</Heading>
             <p>
               Get the best-value laptop without being hard on your pocket. If you&apos;re on a tight
-              budget, but still want a high-quality laptop with powerful specs and a reasonable price tag,
-              try buying a used model. Whether you&apos;re a student or run a business, you&apos;ll need
-              to choose the finest solution to meet your specific needs. Shop online for the best value in
-              second-hand laptops that have constant performance, useful features and enduring value for
-              your budget while having a lower rate of depreciation than new laptops.
+              budget, but still want a high-quality laptop with powerful specs and a reasonable price
+              tag, try buying a used model. Whether you&apos;re a student or run a business, you&apos;ll
+              need to choose the finest solution to meet your specific needs. Shop online for the best
+              value in second-hand laptops that have constant performance, useful features and enduring
+              value for your budget while having a lower rate of depreciation than new laptops.
             </p>
             <div className={s.actions}>
               <a href={stock ? "#laptops" : "/store/"} className={s.primary}>
@@ -339,8 +281,9 @@ function More({ stock, feedback }) {
               <p>
                 Buy 2nd hand laptops online at Laptopex with confidence. Detailed product information and
                 specifications, get access to our wide range of laptops and select the most appropriate
-                device of your choice. With additional applicable <a href="/3-year-warranty/">warranty</a>{" "}
-                coverage and return policy, buy a 2nd hand laptop without any doubt.
+                device of your choice. With additional applicable{" "}
+                <a href="/3-year-warranty/">warranty</a> coverage and return policy, buy a 2nd hand
+                laptop without any doubt.
               </p>
             </details>
             <details>
@@ -421,36 +364,15 @@ function More({ stock, feedback }) {
                 <h3>What is the difference between refurbished and 2nd hand laptops?</h3>
               </summary>
               <p>
-                A 2nd hand laptop can be any previously owned device, while a refurbished laptop typically
-                undergoes proper testing, cleaning, servicing, or repairs before putting up for resale.
-                Check Laptopex to get the best laptop you need.
+                A 2nd hand laptop can be any previously owned device, while a refurbished laptop
+                typically undergoes proper testing, cleaning, servicing, or repairs before putting up for
+                resale. Check Laptopex to get the best laptop you need.
               </p>
             </details>
           </div>
         </div>
       </section>
-      <section className={s.support}>
-        <div className={s.wrap}>
-          <div>
-            <Heading label="Still have questions?">Talk to Our Laptop Expert</Heading>
-            <div className={s.actions}>
-              <a className={s.primary} data-laptopex-enquiry-trigger="1" href="/contact/">
-                Get expert assistance <Icon name="arrow" />
-              </a>
-              <a
-                href="https://wa.me/918826297962?text=Hi%20LaptopEx%2C%20I%20need%20help%20choosing%20a%20laptop"
-                className={s.link}
-                data-laptopex-whatsapp-link="1"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Chat on WhatsApp <Icon name="arrow" size={16} />
-              </a>
-            </div>
-          </div>
-          <Photo name="expert" alt="A shopper discussing laptop options by phone" />
-        </div>
-      </section>
+      <Support />
     </>
   );
 }

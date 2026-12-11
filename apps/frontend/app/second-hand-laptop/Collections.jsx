@@ -23,8 +23,8 @@ const uses = [
     <>
       For smooth processing of various business applications, and day-to-day tasks such as MS Office, web
       browsing, emails and video conferencing, opt for a laptop with 8GB RAM, an Intel Core i5 or
-      equivalent processor and SSD storage. Buy a second-hand laptop to stay productive. Look for a snappy
-      performer that can multitask.
+      equivalent processor and SSD storage. Buy a second-hand laptop to stay productive. Look for a
+      snappy performer that can multitask.
     </>,
     "Find office laptops",
   ],
@@ -34,8 +34,8 @@ const uses = [
     "Core i5 or similar · 16GB+ RAM · SSD",
     <>
       Your <a href="/corporates/">work laptop</a> needs to perform as you do. For common functional uses
-      such as business software, multitasking, building presentations, and working remotely, you will need
-      a laptop with an Intel Core i5/i7 or comparable CPU, 8-16GB RAM, and SSD storage for both high
+      such as business software, multitasking, building presentations, and working remotely, you will
+      need a laptop with an Intel Core i5/i7 or comparable CPU, 8-16GB RAM, and SSD storage for both high
       performance and portability.
     </>,
     "Shop business laptops",
@@ -45,9 +45,9 @@ const uses = [
     "Everyday Use",
     "8GB+ RAM · SSD storage",
     <>
-      For web browsing, emailing, entertainment and basic productivity, customers should look for a laptop
-      with an Intel Core i3/i5 or equivalent processor, 8GB RAM and SSD storage. The best performance for
-      the budget will be given by the most balanced device.
+      For web browsing, emailing, entertainment and basic productivity, customers should look for a
+      laptop with an Intel Core i3/i5 or equivalent processor, 8GB RAM and SSD storage. The best
+      performance for the budget will be given by the most balanced device.
     </>,
     "Explore everyday laptops",
   ],
@@ -138,16 +138,23 @@ export function Budget({ items, shop }) {
     </section>
   );
 }
-export function Requirements({ items, shop }) {
+export function Requirements({ items, shop, content }) {
   const [active, set] = useState("student");
   const available = uses.filter(([key], i) => i < 4 || items.some((p) => suitable(p, key)));
   return (
-    <section id={ids.needs} className={s.wrap}>
-      <Heading label="Shop by requirement">Best 2nd Hand Laptop for Different Requirements</Heading>
+    <section id={content?.id ?? ids.needs} className={s.wrap}>
+      <Heading label="Shop by requirement">
+        {content?.title ?? "Best 2nd Hand Laptop for Different Requirements"}
+      </Heading>
       <p className={s.intro}>
-        Different tasks call for different laptops. The best second-hand laptop is the one that matches
-        how you work, study, or spend your day with it. Picking a laptop based on what you actually do
-        helps you get the best performance without paying for features that will not be of your use.
+        {content?.intro ?? (
+          <>
+            Different tasks call for different laptops. The best second-hand laptop is the one that
+            matches how you work, study, or spend your day with it. Picking a laptop based on what you
+            actually do helps you get the best performance without paying for features that will not be
+            of your use.
+          </>
+        )}
       </p>
       <div className={s.tabs}>
         {available.map(([key, name]) => (
@@ -162,8 +169,11 @@ export function Requirements({ items, shop }) {
           <article hidden={key !== active} key={key} className={s.story} data-flip={i % 2 === 1}>
             <Photo name={key} alt={"Laptop for " + name.toLowerCase()} />
             <div>
-              <h3>2nd Hand Laptops for {name}</h3>
-              <p>{description}</p>
+              <h3>
+                {content?.users[key]?.title ??
+                  (content ? "Refurbished Laptops for " : "2nd Hand Laptops for ") + name}
+              </h3>
+              <p>{content?.users[key]?.description ?? description}</p>
               <b>{specs}</b>
               {picks.length > 0 ? (
                 <>
@@ -187,17 +197,23 @@ export function Requirements({ items, shop }) {
     </section>
   );
 }
-export function Brands({ items, shop }) {
+export function Brands({ items, shop, content }) {
   const names = unique(items, "brand");
   return (
-    <section id={ids.brands} className={s.tinted}>
+    <section id={content?.id ?? ids.brands} className={s.tinted}>
       <div className={s.wrap}>
-        <Heading label="Shop by brand">Popular Brands for 2nd Hand Laptops</Heading>
+        <Heading label="Shop by brand">
+          {content?.title ?? "Popular Brands for 2nd Hand Laptops"}
+        </Heading>
         <p className={s.intro}>
-          Choosing a trusted brand can make your search for a 2nd hand laptop easier. Laptopex has a range
-          of quality laptops online from popular brands like HP, Dell and Lenovo. With wide variety of
-          models and configurations, you find a laptop that fits your work, study, business and everyday
-          computing needs.
+          {content?.intro ?? (
+            <>
+              Choosing a trusted brand can make your search for a 2nd hand laptop easier. Laptopex has a
+              range of quality laptops online from popular brands like HP, Dell and Lenovo. With wide
+              variety of models and configurations, you find a laptop that fits your work, study,
+              business and everyday computing needs.
+            </>
+          )}
         </p>
         <div className={s.brands}>
           {(names.length ? names : Object.keys(brands)).map((brand) => {
@@ -222,7 +238,12 @@ export function Brands({ items, shop }) {
                   {group.length > 0 && <ProductPhoto p={group[0]} size={155} />}
                 </div>
                 <h3>
-                  {brand} 2nd Hand Laptop{brand === "Dell" ? "" : "s"}
+                  {brand}{" "}
+                  {content
+                    ? "Refurbished Laptops"
+                    : brand === "Dell"
+                      ? "2nd Hand Laptop"
+                      : "2nd Hand Laptops"}
                 </h3>
                 {copy && <p>{copy}</p>}
                 {group.length > 0 && (

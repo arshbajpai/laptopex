@@ -27,90 +27,97 @@ const tabs = [
   ["value", "Best value"],
 ];
 const wishlistKey = "laptopex_preowned_saved";
-function Hero({ minimum, compare }) {
+function Hero({ minimum, compare, header, needs = ids.needs, brands = ids.brands }) {
   return (
     <>
-      <header className={s.hero}>
-        <picture>
-          <source
-            media="(max-width:700px)"
-            srcSet="/lp/preowned/mobile-sm.webp 540w, /lp/preowned/mobile.webp 840w"
-            sizes="100vw"
-          />
-          <source
-            media="(max-width:1100px)"
-            srcSet="/lp/preowned/tablet-sm.webp 540w, /lp/preowned/tablet.webp 960w"
-            sizes="51vw"
-          />
-          <img
-            src="/lp/preowned/hero.webp"
-            srcSet="/lp/preowned/hero-sm.webp 900w, /lp/preowned/hero.webp 1440w"
-            sizes="58vw"
-            alt="Silver and graphite business laptops on a warm orange studio plinth"
-            width="1440"
-            height="960"
-            fetchPriority="high"
-            loading="eager"
-          />
-        </picture>
-        <div className={s.wrap}>
-          <nav aria-label="Breadcrumb" className={s.crumb}>
-            <a href="/">Home</a>
-            <span>/</span>
-            <span aria-current="page">2nd Hand Laptop</span>
-          </nav>
-          <div className={s.lead}>
-            <div className={s.eyebrow}>Tested pre-owned laptops</div>
-            <h1>
-              2nd Hand Laptop <span className={s.dash}>– </span>
-              <span>
-                <em>Buy Quality Pre-Owned</em> Laptops Online
-              </span>
-            </h1>
-            <p>
-              Are you looking for a good 2nd hand laptop model online but want it under a certain budget?
-              Laptopex brings you the top-quality laptops that are carefully handpicked for you at
-              pocket-friendly prices. You can find the best pre-owned laptops online that work well for
-              business, work, study, gaming, or even everyday use.
-            </p>
-            <div className={s.actions}>
-              <a className={s.primary} data-hero="shop" href={minimum ? "#laptops" : "/store/"}>
-                Shop 2nd Hand Laptops <Icon name="arrow" size={18} />
-              </a>
-              <a className={s.secondary} data-hero="finder" href={minimum ? "#finder" : "/contact/"}>
-                <Icon name="spark" size={18} />
-                Find My Perfect Laptop
-              </a>
-            </div>
-            {minimum > 0 && (
-              <div className={s.start}>
-                From <b>{money(minimum)}</b>
-                <a href="#budget" data-hero="budget">
-                  Explore by budget <Icon name="down" size={15} />
+      {header ?? (
+        <header className={s.hero}>
+          <picture>
+            <source
+              media="(max-width:700px)"
+              srcSet="/lp/preowned/mobile-sm.webp 540w, /lp/preowned/mobile.webp 840w"
+              sizes="100vw"
+            />
+            <source
+              media="(max-width:1100px)"
+              srcSet="/lp/preowned/tablet-sm.webp 540w, /lp/preowned/tablet.webp 960w"
+              sizes="51vw"
+            />
+            <img
+              src="/lp/preowned/hero.webp"
+              srcSet="/lp/preowned/hero-sm.webp 900w, /lp/preowned/hero.webp 1440w"
+              sizes="58vw"
+              alt="Silver and graphite business laptops on a warm orange studio plinth"
+              width="1440"
+              height="960"
+              fetchPriority="high"
+              loading="eager"
+            />
+          </picture>
+          <div className={s.wrap}>
+            <nav aria-label="Breadcrumb" className={s.crumb}>
+              <a href="/">Home</a>
+              <span>/</span>
+              <span aria-current="page">2nd Hand Laptop</span>
+            </nav>
+            <div className={s.lead}>
+              <div className={s.eyebrow}>Tested pre-owned laptops</div>
+              <h1>
+                2nd Hand Laptop <span className={s.dash}>– </span>
+                <span>
+                  <em>Buy Quality Pre-Owned</em> Laptops Online
+                </span>
+              </h1>
+              <p>
+                Are you looking for a good 2nd hand laptop model online but want it under a certain
+                budget? Laptopex brings you the top-quality laptops that are carefully handpicked for you
+                at pocket-friendly prices. You can find the best pre-owned laptops online that work well
+                for business, work, study, gaming, or even everyday use.
+              </p>
+              <div className={s.actions}>
+                <a className={s.primary} data-hero="shop" href={minimum ? "#laptops" : "/store/"}>
+                  Shop 2nd Hand Laptops <Icon name="arrow" size={18} />
+                </a>
+                <a className={s.secondary} data-hero="finder" href={minimum ? "#finder" : "/contact/"}>
+                  <Icon name="spark" size={18} />
+                  Find My Perfect Laptop
                 </a>
               </div>
-            )}
+              {minimum > 0 && (
+                <div className={s.start}>
+                  From <b>{money(minimum)}</b>
+                  <a href="#budget" data-hero="budget">
+                    Explore by budget <Icon name="down" size={15} />
+                  </a>
+                </div>
+              )}
+            </div>
+            <div className={s.trustLine}>
+              <span>
+                <Icon name="checkCircle" />
+                Quality tested
+              </span>
+              <a href="/3-year-warranty/">
+                <Icon name="shield" />
+                Warranty options
+              </a>
+              <a href="/20-day-return-policy/">
+                <Icon name="truck" />
+                Return policy
+              </a>
+            </div>
           </div>
-          <div className={s.trustLine}>
-            <span>
-              <Icon name="checkCircle" />
-              Quality tested
-            </span>
-            <a href="/3-year-warranty/">
-              <Icon name="shield" />
-              Warranty options
-            </a>
-            <a href="/20-day-return-policy/">
-              <Icon name="truck" />
-              Return policy
-            </a>
-          </div>
-        </div>
-      </header>
+        </header>
+      )}
       <nav id="shortcuts" className={s.shortcuts} aria-label="Shopping shortcuts">
         <div className={s.wrap}>
           {shortcuts
-            .filter(([id]) => minimum || [ids.brands, ids.needs, "stores"].includes(id))
+            .map(([id, icon, label]) => [
+              id === ids.needs ? needs : id === ids.brands ? brands : id,
+              icon,
+              label,
+            ])
+            .filter(([id]) => minimum || [brands, needs, "stores"].includes(id))
             .map(([id, icon, label]) =>
               id === "compare" ? (
                 <button key={id} onClick={compare}>
@@ -129,7 +136,7 @@ function Hero({ minimum, compare }) {
     </>
   );
 }
-export default function Shop({ products, hasReviews, children }) {
+export default function Shop({ products, hasReviews, children, header, guide, introduction }) {
   const items = useMemo(() => configurations(products), [products]);
   const stock = !!items.length;
   const [selected, choose] = useState([]),
@@ -225,13 +232,26 @@ export default function Shop({ products, hasReviews, children }) {
   }
   return (
     <main id="top" className={s.root} onClick={click}>
-      <Hero minimum={stock ? Math.min(...items.map((p) => p.price)) : 0} compare={compare} />
-      <Navigation count={selected.length} compare={compare} stock={stock} reviews={hasReviews} />
+      <Hero
+        header={header}
+        needs={guide?.needs.id}
+        brands={guide?.brands.id}
+        minimum={stock ? Math.min(...items.map((p) => p.price)) : 0}
+        compare={compare}
+      />
+      <Navigation
+        sections={guide?.sections}
+        count={selected.length}
+        compare={compare}
+        stock={stock}
+        reviews={hasReviews}
+      />
       {stock ? (
         <>
           <section id="laptops" className={s.wrap}>
+            {guide?.legacyAnchor && <div id={guide.legacyAnchor} />}
             <div className={s.between}>
-              <Heading label="In stock now">Explore 2nd Hand Laptops</Heading>
+              <Heading label="In stock now">{guide?.shopTitle ?? "Explore 2nd Hand Laptops"}</Heading>
               <div className={s.actions}>
                 <button className={s.secondary} aria-expanded={filters} onClick={() => reveal(!filters)}>
                   <Icon name="tune" size={16} />
@@ -311,21 +331,23 @@ export default function Shop({ products, hasReviews, children }) {
               </a>
             </div>
           </section>
+          {introduction}
           <Budget items={items} shop={shop} />
           <Finder items={items} tools={tools} />
         </>
       ) : (
-        <div className={s.wrap}>
-          <p>
+        <>
+          <p className={s.wrap}>
             Live availability is temporarily unavailable.{" "}
             <a className={s.link} href="/store/">
               Browse the store
             </a>
           </p>
-        </div>
+          {introduction}
+        </>
       )}
-      <Requirements items={items} shop={shop} />
-      <Brands items={items} shop={shop} />
+      <Requirements content={guide?.needs} items={items} shop={shop} />
+      <Brands content={guide?.brands} items={items} shop={shop} />
       {stock && <Processors items={items} shop={shop} />}
       {children[0]}
       {stock && (

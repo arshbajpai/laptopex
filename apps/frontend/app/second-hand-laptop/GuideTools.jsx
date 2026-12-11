@@ -134,7 +134,7 @@ export function Inspection() {
     </div>
   );
 }
-const checklist = [
+const defaultChecks = [
   [
     "Physical condition",
     "Build Quality: Check hinges, body, keyboard, and ports. Check the corners in good light and make sure the case sits flat.",
@@ -178,17 +178,28 @@ const checklist = [
     "Price: Compare specifications against the price. Include any upgrades and warranty options.",
   ],
 ];
-export function Checklist({ shop }) {
+export function Checklist({
+  shop,
+  id = ids.guide,
+  title = "How to Choose the Best 2nd Hand Laptop",
+  intro,
+  checklist = defaultChecks,
+}) {
   const [done, update] = useState([]);
   return (
-    <section id={ids.guide} className={s.tinted}>
+    <section id={id} className={s.tinted}>
       <div className={s.wrap}>
         <div className={s.split}>
           <div>
-            <Heading label="Your buying checklist">How to Choose the Best 2nd Hand Laptop</Heading>
+            <Heading label="Your buying checklist">{title}</Heading>
             <p>
-              The ideal laptop is not necessarily the one with the most attractive features but the one
-              that fits both your budget and lifestyle. Consider these key factors before selection.
+              {intro ?? (
+                <>
+                  The ideal laptop is not necessarily the one with the most attractive features but the
+                  one that fits both your budget and lifestyle. Consider these key factors before
+                  selection.
+                </>
+              )}
             </p>
             <Photo
               name="guide"
@@ -201,7 +212,11 @@ export function Checklist({ shop }) {
               </b>
               <button onClick={() => update([])}>Reset checklist</button>
             </div>
-            <progress aria-label="Buying checklist progress" value={done.length} max={checklist.length} />
+            <progress
+              aria-label="Buying checklist progress"
+              value={done.length}
+              max={checklist.length}
+            />
             <a className={s.primary} href={shop ? "#finder" : "/store/"}>
               Explore matching laptops <Icon name="arrow" />
             </a>
@@ -218,8 +233,13 @@ export function Checklist({ shop }) {
                 <details>
                   <summary>{label}</summary>
                   <p>
-                    {tip} {i === 8 && <a href="/3-year-warranty/">Read warranty terms</a>}
-                    {i === 9 && <a href="/20-day-return-policy/">Read return terms</a>}
+                    {tip}{" "}
+                    {checklist === defaultChecks && i === 8 && (
+                      <a href="/3-year-warranty/">Read warranty terms</a>
+                    )}
+                    {checklist === defaultChecks && i === 9 && (
+                      <a href="/20-day-return-policy/">Read return terms</a>
+                    )}
                   </p>
                 </details>
               </div>
@@ -230,7 +250,7 @@ export function Checklist({ shop }) {
     </section>
   );
 }
-const steps = [
+const defaultSteps = [
   "Step 1: Search only for options as per your needs and estimated budget.",
   "Step 2: Select the best second-hand laptop online, depending on your needs, location, brand and usage.",
   "Step 3. Look at every product information and technical specifications available and also the physical condition of the devices.",
@@ -238,7 +258,7 @@ const steps = [
   "Step 5. Add the chosen laptop of yours to shopping cart and securely order.",
   "Step 6: Get your laptop delivered to your doorstep and start using it for your daily needs.",
 ];
-const names = [
+const defaultNames = [
   "Set a budget",
   "Choose a model",
   "Inspect the details",
@@ -246,22 +266,34 @@ const names = [
   "Place your order",
   "Receive delivery",
 ];
-export function Journey({ shop }) {
+export function Journey({
+  shop,
+  id = ids.steps,
+  title = "How to Buy a 2nd Hand Laptop Online from Laptopex",
+  intro,
+  steps = defaultSteps,
+  names = defaultNames,
+  icons = ["budget", "laptop", "search", "shield", "bag", "truck"],
+  cta = "Shop 2nd Hand Laptops Online",
+  stepsClass = "",
+}) {
   const [current, select] = useState(0);
   return (
-    <section className={s.wrap} id={ids.steps}>
-      <Heading label="From shortlist to delivery">
-        How to Buy a 2nd Hand Laptop Online from Laptopex
-      </Heading>
+    <section className={s.wrap} id={id}>
+      <Heading label="From shortlist to delivery">{title}</Heading>
       <p>
-        Make your online laptop search simple with the easiest buying process designed for your maximum
-        convenience.
+        {intro ?? (
+          <>
+            Make your online laptop search simple with the easiest buying process designed for your
+            maximum convenience.
+          </>
+        )}
       </p>
-      <div className={s.steps}>
+      <div className={`${s.steps} ${stepsClass}`}>
         {steps.map((text, i) => (
           <button aria-pressed={current === i} onClick={() => select(i)} key={i}>
             <span>
-              <Icon name={["budget", "laptop", "search", "shield", "bag", "truck"][i]} size={22} />
+              <Icon name={icons[i]} size={22} />
             </span>
             {i + 1}. {names[i]}
           </button>
@@ -269,17 +301,17 @@ export function Journey({ shop }) {
       </div>
       <div className={s.stepText} aria-live="polite">
         {steps.map((text, i) => (
-          <p hidden={current !== i} key={text}>
+          <p hidden={current !== i} key={i}>
             {text}
           </p>
         ))}
-        {current < 5 ? (
+        {current < steps.length - 1 ? (
           <button className={s.link} onClick={() => select(current + 1)}>
             Next step <Icon name="arrow" />
           </button>
         ) : (
           <a className={s.link} href={shop ? "#laptops" : "/store/"}>
-            Shop 2nd Hand Laptops Online <Icon name="arrow" />
+            {cta} <Icon name="arrow" />
           </a>
         )}
       </div>

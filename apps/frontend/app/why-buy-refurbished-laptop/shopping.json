@@ -1,0 +1,58 @@
+{
+  "legacyAnchor": "why-products",
+  "shopTitle": "Explore Refurbished Laptops",
+  "needs": {
+    "id": "refurbished-laptops-for-different-users",
+    "title": "Refurbished Laptops for Different Users",
+    "intro": "Your laptop should reflect how you work, study or use it every day. You can select the best mix of processor, RAM, SSD storage, display and connectivity based on your real requirements when you buy refurbished laptops online.",
+    "users": {
+      "office": {
+        "title": "Refurbished Laptops for Office Use",
+        "description": "Daily work with documents, emails, meetings? A refurbished laptop with a decent Intel Core or AMD Ryzen processor, 8GB of RAM and SSD storage can run MS Office, browse the web, host video conferences and use business software without any issues."
+      },
+      "student": {
+        "title": "Refurbished Laptops for Students",
+        "description": "Whether it’s online classes or finishing assignments, students require a laptop that doesn’t lag with day-to-day tasks. 8GB RAM, SSD storage, integrated graphics, Wi-Fi, and a Full HD display are more than enough for research, presentations, online learning, and browsing. Cheap refurbished laptops can easily handle all of these tasks."
+      },
+      "business": {
+        "title": "Refurbished Laptops for Business Professionals",
+        "description": "If your job involves juggling a ton of applications and browser tabs, you need processing power. A high-quality refurbished laptop with a multi-core processor and 8GB or 16GB RAM plus SSD storage can handle multitasking, productivity tools, business applications, video meetings and remote employment."
+      },
+      "everyday": {
+        "title": "Refurbished Laptops for Everyday Use",
+        "description": "You can have a balanced setup, not high-end hardware. Browsing, emails, streaming and general productivity. You can get a decent everyday computing experience with an online refurbished laptop that has an SSD, 8GB of RAM, integrated graphics, Wi-Fi and a decent processor."
+      }
+    }
+  },
+  "brands": {
+    "id": "popular-refurbished-brands",
+    "title": "Refurbished Laptops by Brand",
+    "intro": "Choose a brand to see available models, configurations and current prices."
+  },
+  "sections": [
+    ["laptops", "Laptops"],
+    ["what-is-a-refurbished-laptop", "Refurbishing"],
+    ["budget", "Budget"],
+    ["finder", "Laptop finder"],
+    ["refurbished-laptops-for-different-users", "By use"],
+    ["popular-refurbished-brands", "Brands"],
+    ["processors", "Processors"],
+    ["why-buy-refurbished-laptops-online", "Why refurbished"],
+    ["inspection", "Quality checks"],
+    ["grading", "Grading"],
+    ["certification", "ISO certificate"],
+    ["commercial", "Build quality"],
+    ["how-to-choose-the-best-refurbished-laptop", "Choosing a laptop"],
+    ["what-should-you-check-before-buying-a-refurbished-laptop", "Checklist"],
+    ["refurbished-laptop-vs-new-laptop", "Refurbished vs new"],
+    ["savings", "Savings"],
+    ["benefits-of-buying-refurbished-laptops-online-from-laptopex", "Benefits"],
+    ["why-laptopex-is-a-good-place-to-buy-refurbished-laptops", "Why Laptopex"],
+    ["protection", "After-sales support"],
+    ["how-to-buy-refurbished-laptops-online-from-laptopex", "How to buy"],
+    ["reviews", "Reviews"],
+    ["stores", "Stores"],
+    ["faq", "FAQs"],
+    ["buy-refurbished-laptops-online-from-laptopex", "Shop online"]
+  ]
+}

@@ -80,5 +80,11 @@ export const ids = {
 };
 export function track(event, details = {}) {
   if (typeof window !== "undefined")
-    (window.dataLayer ||= []).push({ event, page_type: "second_hand_laptop", ...details });
+    (window.dataLayer ||= []).push({
+      event,
+      page_type: /^\/why-buy-refurbished-laptop\/?$/.test(window.location.pathname)
+        ? "refurbished_laptop"
+        : "second_hand_laptop",
+      ...details,
+    });
 }
