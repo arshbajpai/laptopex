@@ -321,6 +321,34 @@ export function Quick({ start, items, tools, close }) {
   );
 }
 export function Comparison({ items, tools, close }) {
+  const tableRef = useRef(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const element = tableRef.current;
+    if (!element) return;
+    const measure = () =>
+      setEdges({
+        left: element.scrollLeft > 1,
+        right: element.scrollLeft + element.clientWidth < element.scrollWidth - 1,
+      });
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    observer.observe(element.firstElementChild);
+    element.addEventListener("scroll", measure, { passive: true });
+    measure();
+    return () => {
+      observer.disconnect();
+      element.removeEventListener("scroll", measure);
+    };
+  }, [tools.selected.length]);
+  function slide(direction) {
+    const element = tableRef.current;
+    const column = element.querySelector("thead th:nth-child(2)");
+    element.scrollBy({
+      left: direction * column.offsetWidth,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
+  }
   const group = tools.selected.map((key) => items.find((p) => p.key === key)).filter(Boolean);
   return (
     <Modal title="Compare laptops" close={close}>
@@ -345,12 +373,33 @@ export function Comparison({ items, tools, close }) {
           </select>
         </label>
       )}
+      {group.length > 1 && (edges.left || edges.right) && (
+        <div className={s.compareScroll}>
+          <span>Swipe to compare</span>
+          <button
+            className={s.round}
+            aria-label="Previous laptop"
+            disabled={!edges.left}
+            onClick={() => slide(-1)}
+          >
+            <Icon name="back" size={17} />
+          </button>
+          <button
+            className={s.round}
+            aria-label="Next laptop"
+            disabled={!edges.right}
+            onClick={() => slide(1)}
+          >
+            <Icon name="arrow" size={17} />
+          </button>
+        </div>
+      )}
       {group.length > 0 && (
-        <div className={s.tableBox} tabIndex={0} aria-label="Laptop comparison">
+        <div className={s.tableBox} ref={tableRef} tabIndex={0} aria-label="Laptop comparison">
           <table className={s.comparison}>
             <thead>
               <tr>
-                <th scope="col">Specification</th>
+                <th scope="col">Specs</th>
                 {group.map((p) => (
                   <th key={p.key} scope="col">
                     <ProductPhoto p={p} size={145} />

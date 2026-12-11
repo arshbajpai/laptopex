@@ -2587,3 +2587,36 @@
     font-size: 20px;
   }
 }
+
+.compareScroll {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0;
+}
+.compareScroll span {
+  font-size: 14px;
+  margin-right: auto;
+  font-weight: 700;
+}
+.root .comparison th:first-child {
+  overflow-wrap: normal;
+}
+.root .comparison td {
+  overflow-wrap: break-word;
+}
+.root .comparison img {
+  max-width: 100%;
+}
+@media (max-width: 700px) {
+  .root .comparison th:first-child {
+    min-width: 88px;
+  }
+  .root .comparison th:not(:first-child),
+  .root .comparison td {
+    min-width: 140px;
+  }
+  .root .comparison .link {
+    min-height: 42px;
+  }
+}
