@@ -1,0 +1,1002 @@
+.root {
+  --ink: #18191b;
+  --text: #51545a;
+  --border: #dedfe2;
+  --orange: #ff951a;
+  --page: min(1272px, 90%);
+  --gap: clamp(14px, 1.5vw, 22px);
+  color: var(--ink);
+  background: #fff;
+  padding: 64px 0 48px;
+  font:
+    400 16px/1.55 var(--font-lato),
+    Arial,
+    sans-serif;
+  color-scheme: light;
+}
+.root * {
+  min-width: 0;
+}
+.root svg {
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+.root :is(a, button, summary, input, select):focus-visible {
+  outline: 3px solid #b64c00;
+  outline-offset: 3px;
+}
+.root :is(a, button, summary) {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    border-color 0.2s,
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+.root button,
+.root summary,
+.root select {
+  cursor: pointer;
+}
+.root :is(a, button, summary, select, input) {
+  touch-action: manipulation;
+}
+.root :is(h1, h2, h3) {
+  font-weight: 900;
+  line-height: 1.16;
+  letter-spacing: -0.032em;
+}
+.root :is(h1, h2, h3, p) {
+  margin: 0;
+}
+.inner,
+.listing {
+  width: var(--page);
+  margin-inline: auto;
+}
+.hero {
+  --tint: #dceaf8;
+  --paper: #f6f9fc;
+  --line: #abc6e1;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(106deg, var(--paper) 38%, var(--tint));
+}
+.hero[data-brand="hp"] {
+  --paper: #f3f8f8;
+  --tint: #d2e9ec;
+  --line: #9ac7cf;
+}
+.hero[data-brand="lenovo"] {
+  --paper: #fdf8f2;
+  --tint: #f7dfc9;
+  --line: #e8b890;
+}
+.inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  column-gap: 4%;
+  padding-block: 18px clamp(27px, 2.4vw, 40px);
+}
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #5b6066;
+  line-height: 20px;
+}
+.breadcrumb a:hover {
+  text-decoration: underline;
+}
+.breadcrumb span:first-of-type {
+  color: #85898d;
+}
+.heading {
+  align-self: end;
+  padding-top: clamp(21px, 2.1vw, 32px);
+}
+.heading .label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 11px;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+  font-weight: 900;
+  color: #874004;
+  margin-bottom: 10px;
+}
+.label:before,
+.hero[data-brand="lenovo"] h1:before {
+  content: "";
+  display: block;
+  width: 30px;
+  height: 3px;
+  background: #f88410;
+}
+.hero[data-brand="lenovo"] h1:before {
+  margin-bottom: 13px;
+}
+.hero h1 {
+  font-size: clamp(38px, 3.9vw, 60px);
+  line-height: 1.04;
+  letter-spacing: -0.046em;
+  text-wrap: balance;
+}
+.hero[data-brand="lenovo"] h1 {
+  font-size: clamp(33px, 3.2vw, 50px);
+}
+.description p {
+  font-size: clamp(15px, 1.15vw, 17px);
+  color: #40454b;
+  line-height: 1.55;
+  max-width: 79ch;
+  margin-top: 15px;
+}
+.primary,
+.whatsapp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 10px 13px;
+  line-height: 1.25;
+  min-height: 43px;
+  font-size: 15px;
+  font-weight: 900;
+  background: var(--orange);
+  color: #171717;
+  text-align: center;
+}
+.description .primary {
+  margin-top: 18px;
+  padding-inline: 18px;
+}
+.primary:hover {
+  background: #ffad45;
+  box-shadow: 0 4px 12px #9d4d051c;
+  transform: translateY(-1px);
+}
+.visual {
+  grid-column: 2;
+  grid-row: 1/4;
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  position: relative;
+  height: 100%;
+  min-height: 218px;
+}
+.visual:before,
+.visual:after {
+  content: "";
+  z-index: -1;
+  position: absolute;
+  border-radius: 50%;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 98%;
+  aspect-ratio: 1;
+  border: 1px solid #ffffffb0;
+  background: linear-gradient(132deg, #ffffffb0, #ffffff05 62%);
+}
+.visual:after {
+  width: 128%;
+  background: none;
+  border-color: var(--line);
+  opacity: 0.44;
+}
+.visual img {
+  position: absolute;
+  object-fit: contain;
+  width: 100%;
+  height: 132%;
+  max-height: 450px;
+  filter: drop-shadow(0 17px 10px #24314824);
+  transform: translateY(1%);
+}
+.hero[data-brand="lenovo"] .visual img {
+  height: 105%;
+  max-height: 395px;
+}
+.listing {
+  scroll-margin-top: 75px;
+}
+.tools {
+  position: relative;
+  padding-top: 24px;
+  background: #fff;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-left: 154px;
+}
+.tools input,
+.tools select {
+  height: 44px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  border: 1px solid #d7d9dd;
+  border-radius: 9px;
+  background: #fff;
+  padding: 0 12px;
+  width: 100%;
+}
+.tools select {
+  padding-right: 26px;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23373a3f' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  appearance: none;
+}
+.tools select:disabled {
+  cursor: default;
+  background-color: #f4f5f6;
+  color: #60656a;
+  background-image: none;
+}
+.visuallyHidden {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.search {
+  position: relative;
+  width: min(40%, 385px);
+  display: flex;
+  align-items: center;
+  margin-right: auto;
+}
+.search input {
+  padding-right: 46px;
+  background: #f8f9fa;
+}
+.search input::placeholder {
+  color: #676c72;
+}
+.search button,
+.panelTitle button {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+}
+.search button {
+  position: absolute;
+  right: 1px;
+}
+.search button:hover,
+.panelTitle button:hover {
+  background: #efefef;
+}
+.sort {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.sort select {
+  width: 178px;
+  font-weight: 700;
+}
+.filterPanel summary {
+  position: absolute;
+  left: 0;
+  top: 24px;
+  background: #191a1c;
+  color: white;
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 140px;
+  height: 44px;
+  border-radius: 9px;
+  list-style: none;
+}
+.filterPanel summary::-webkit-details-marker {
+  display: none;
+}
+.filterPanel summary b {
+  border-radius: 20px;
+  background: var(--orange);
+  color: #111;
+  min-width: 20px;
+  text-align: center;
+  font-size: 12px;
+}
+.filterPanel summary:hover,
+.filterPanel[open] summary {
+  background: #393a3d;
+}
+.filterPanel[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.panelContents {
+  margin-top: 16px;
+  background: #f7f8f9;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 15px 22px 18px;
+}
+.panelTitle,
+.apply,
+.status,
+.status > div,
+.status a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.panelTitle,
+.status {
+  justify-content: space-between;
+}
+.panelTitle h2 {
+  font-size: 21px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+  padding-top: 10px;
+  align-items: start;
+}
+.fields label,
+.fields legend {
+  color: #484c51;
+  font-size: 13px;
+  font-weight: 700;
+  display: block;
+}
+.fields label select,
+.range > div {
+  margin-top: 6px;
+}
+.range > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.range input {
+  padding: 0 7px;
+  appearance: textfield;
+}
+.range input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.range small {
+  display: block;
+  font-size: 12px;
+  color: #595e63;
+  margin-top: 5px;
+}
+.apply {
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+.apply a {
+  font-weight: 700;
+  font-size: 14px;
+  padding: 10px 18px;
+}
+.apply a:hover {
+  text-decoration: underline;
+}
+.apply button {
+  min-width: 130px;
+}
+.apply button span:nth-child(2) {
+  display: none;
+}
+.status {
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 12px 0 15px;
+  color: #666a70;
+}
+.status > div {
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.status > span {
+  white-space: nowrap;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.status a {
+  padding: 6px 9px;
+  border-radius: 7px;
+  font-size: 13px;
+  background: #fff2de;
+  color: #713600;
+  font-weight: 700;
+}
+.status a:hover {
+  background: #ffe1ad;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 17px;
+  transition:
+    box-shadow 0.2s,
+    border-color 0.2s;
+}
+.card:focus-within,
+.card:hover {
+  box-shadow: 0 9px 24px #2228310d;
+  border-color: #c0c3c8;
+}
+.gallery {
+  background: #f6f7f8;
+  position: relative;
+  padding: 6px 9px 0;
+}
+.gallery > a {
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.48;
+}
+.gallery img {
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  transition: transform 0.26s;
+}
+.gallery > a:hover img {
+  transform: scale(1.035);
+}
+.photos {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 29px;
+}
+.photos button {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  width: 25px;
+}
+.photos button:before {
+  content: "";
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 6px;
+  background: #b7bbc0;
+}
+.photos button[aria-pressed="true"]:before {
+  width: 17px;
+  background: #e77905;
+}
+.cardBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 16px;
+}
+.warranty {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: #874307;
+  font-weight: 700;
+}
+.warranty svg {
+  color: #bc5804;
+}
+.cardBody h2 {
+  font-size: clamp(17px, 1.31vw, 20px);
+  line-height: 1.27;
+  letter-spacing: -0.022em;
+  margin: 10px 0 16px;
+  overflow-wrap: anywhere;
+}
+.cardBody h2 a:hover {
+  color: #9f4600;
+}
+.cardBody h2 span {
+  display: block;
+  color: #565b61;
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.42;
+  letter-spacing: 0;
+}
+.price {
+  margin-top: auto;
+  display: flex;
+  gap: 9px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  line-height: 1.16;
+  font-variant-numeric: tabular-nums;
+}
+.price strong {
+  letter-spacing: -0.03em;
+  font-size: clamp(20px, 1.6vw, 24px);
+  font-weight: 900;
+}
+.price del {
+  font-size: 13px;
+  color: #63676c;
+  order: 2;
+}
+.actions {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+.actions a {
+  padding-inline: 5px;
+  font-size: 14px;
+  gap: 5px;
+}
+.whatsapp {
+  background: white;
+  color: #076637;
+  border: 1px solid #aed6c1;
+  font-weight: 700;
+}
+.whatsapp:hover {
+  background: #edf9f2;
+  border-color: #37885d;
+}
+.whatsapp i {
+  font-size: 17px;
+}
+.pagination,
+.pagination > div,
+.pageNumber {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.pagination {
+  font-size: 14px;
+  font-weight: 700;
+  justify-content: space-between;
+  margin-top: 32px;
+  padding: 21px 0 7px;
+  border-top: 1px solid var(--border);
+}
+.pagination > span {
+  color: var(--text);
+}
+.pagination :is(a, span[aria-current], span[aria-disabled]) {
+  display: grid;
+  place-items: center;
+  min-width: 41px;
+  height: 41px;
+  padding-inline: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.pagination a:hover {
+  background: #fff4e6;
+  border-color: #f8ba7d;
+}
+.pagination span[aria-current] {
+  background: var(--ink);
+  color: white;
+  border-color: var(--ink);
+}
+.pagination span[aria-disabled] {
+  color: #83868b;
+}
+.empty {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  padding: 48px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  text-align: center;
+}
+.empty p:first-of-type {
+  font-size: 21px;
+  font-weight: 900;
+}
+@media (max-width: 1170px) {
+  .root {
+    --page: 93%;
+  }
+  .actions a {
+    font-size: 13px;
+  }
+  .cardBody {
+    padding: 14px;
+  }
+  .fields {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1079px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .inner {
+    grid-template-columns: 1.7fr 1fr;
+  }
+  .visual img {
+    height: auto;
+    max-width: 115%;
+    width: 115%;
+  }
+  .hero[data-brand="lenovo"] .visual img {
+    width: 108%;
+    height: auto;
+  }
+  .actions a {
+    font-size: 14px;
+  }
+  .fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 850px) {
+  .actions a {
+    font-size: 13px;
+  }
+  .cardBody {
+    padding: 12px;
+  }
+  .actions svg {
+    display: none;
+  }
+  .sort span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .search {
+    width: 100%;
+  }
+  .sort {
+    flex: none;
+  }
+  .tools {
+    padding-top: 18px;
+  }
+  .filterPanel summary {
+    top: 18px;
+  }
+  .root {
+    --gap: 12px;
+  }
+  .hero h1 {
+    font-size: 36px;
+  }
+  .hero[data-brand="lenovo"] h1 {
+    font-size: 31px;
+  }
+}
+@media (max-width: 719px) {
+  .root {
+    --page: calc(100% - 32px);
+    padding-bottom: 38px;
+    font-size: 15px;
+  }
+  .inner {
+    grid-template-columns: minmax(0, 1fr) 36%;
+    gap: 0 5px;
+    grid-template-rows: auto auto auto;
+    padding: 13px 0 19px;
+  }
+  .breadcrumb,
+  .description {
+    grid-column: 1/-1;
+  }
+  .breadcrumb {
+    font-size: 12px;
+    gap: 8px;
+  }
+  .heading {
+    padding: 14px 0 6px;
+    align-self: center;
+    z-index: 1;
+  }
+  .heading .label {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    gap: 5px;
+    margin-bottom: 6px;
+  }
+  .label:before,
+  .hero[data-brand="lenovo"] h1:before {
+    width: 20px;
+    height: 2px;
+  }
+  .hero[data-brand="lenovo"] h1:before {
+    margin-bottom: 8px;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 7.1vw, 37px);
+    line-height: 1.07;
+  }
+  .hero[data-brand="lenovo"] h1 {
+    font-size: clamp(23px, 5.8vw, 32px);
+    line-height: 1.08;
+  }
+  .visual {
+    grid-row: 2;
+    min-height: 110px;
+  }
+  .visual:before {
+    width: 110%;
+  }
+  .visual:after {
+    width: 133%;
+  }
+  .visual img,
+  .hero[data-brand="lenovo"] .visual img {
+    width: 119%;
+    max-width: 119%;
+    max-height: 174px;
+    height: 125%;
+  }
+  .description {
+    position: relative;
+  }
+  .description p {
+    margin-top: 10px;
+    font-size: 14px;
+    line-height: 1.48;
+  }
+  .description .primary {
+    margin-top: 14px;
+    font-size: 14px;
+    min-height: 42px;
+  }
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 10px;
+  }
+  .tools {
+    padding-top: 14px;
+  }
+  .toolbar {
+    display: grid;
+    grid-template-columns: 1fr 1.3fr;
+    padding: 0;
+    gap: 9px;
+  }
+  .search {
+    grid-column: 1/-1;
+  }
+  .sort {
+    grid-column: 2;
+  }
+  .sort select {
+    width: 100%;
+    font-size: 14px;
+  }
+  .search input {
+    font-size: 16px;
+  }
+  .filterPanel summary {
+    top: 67px;
+    width: calc((100% - 9px) / 2.3);
+    font-size: 14px;
+    gap: 7px;
+  }
+  .panelContents {
+    padding: 8px 12px 12px;
+    margin: 10px 0 0;
+    border-radius: 12px;
+  }
+  .fields {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 9px;
+  }
+  .fields label:first-child {
+    grid-column: 1 / -1;
+  }
+  .fields select {
+    padding-left: 7px;
+    padding-right: 21px;
+    background-position: right 5px center;
+    font-size: 13px;
+  }
+  .range {
+    grid-column: 1/-1;
+  }
+  .apply button span:first-child {
+    display: none;
+  }
+  .apply button span:nth-child(2) {
+    display: inline;
+  }
+  .status {
+    font-size: 12px;
+    padding: 10px 0 12px;
+  }
+  .card {
+    border-radius: 12px;
+  }
+  .gallery {
+    padding: 5px 5px 0;
+  }
+  .gallery > a {
+    aspect-ratio: 1.38;
+  }
+  .photos {
+    height: 26px;
+  }
+  .photos button {
+    height: 26px;
+    width: 24px;
+  }
+  .cardBody {
+    padding: 11px;
+  }
+  .warranty {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .warranty svg {
+    width: 14px;
+  }
+  .cardBody h2 {
+    margin: 7px 0 12px;
+    font-size: 16px;
+    line-height: 1.22;
+  }
+  .cardBody h2 span {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .price {
+    gap: 5px;
+  }
+  .price strong {
+    font-size: 19px;
+  }
+  .actions {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .actions a {
+    font-size: 14px;
+    min-height: 40px;
+    padding: 7px 2px;
+  }
+  .actions svg {
+    display: inline-block;
+  }
+  .pagination {
+    flex-direction: column;
+    gap: 13px;
+    margin-top: 22px;
+    font-size: 13px;
+  }
+  .pagination > div,
+  .pageNumber {
+    gap: 4px;
+  }
+  .pagination :is(a, span[aria-current], span[aria-disabled]) {
+    padding: 0 7px;
+    min-width: 33px;
+    height: 40px;
+  }
+}
+@media (max-width: 425px) {
+  .pageNumber:has(span[aria-hidden="true"]) span[aria-hidden="true"] {
+    display: none;
+  }
+  .pagination > div {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+@media (max-width: 365px) {
+  .root {
+    --page: calc(100% - 24px);
+  }
+  .hero h1 {
+    font-size: 26px;
+  }
+  .hero[data-brand="lenovo"] h1 {
+    font-size: 22px;
+  }
+  .cardBody {
+    padding: 9px;
+  }
+  .warranty {
+    font-size: 11px;
+  }
+  .cardBody h2 {
+    font-size: 15px;
+  }
+  .price strong {
+    font-size: 17px;
+  }
+  .pagination :is(a, span[aria-current], span[aria-disabled]) {
+    min-width: 29px;
+    padding: 0 5px;
+  }
+  .pagination > div {
+    gap: 3px;
+  }
+  .heading .label {
+    font-size: 9px;
+  }
+}
+@media (min-width: 550px) and (max-width: 719px) {
+  .actions {
+    grid-template-columns: 1fr 1fr;
+  }
+  .actions svg {
+    display: none;
+  }
+  .visual {
+    min-height: 142px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .root * {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (min-width: 768px) and (max-width: 1170px) {
+  .root {
+    --page: calc(100% - 98px);
+  }
+}
+@media (min-width: 768px) and (max-width: 1540px) {
+  .root ~ :global(div.fixed):has(> :global(a[data-laptopex-whatsapp-link])):not(:global(.inset-x-0)) {
+    right: 5px;
+  }
+  .root ~ :global(div.fixed):not(:global(.inset-x-0)) > :global(a[data-laptopex-whatsapp-link]),
+  .root ~ :global(div.fixed):not(:global(.inset-x-0)) > :global(a[data-laptopex-enquiry-trigger]) {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    overflow: hidden;
+    padding: 0;
+    justify-content: center;
+    font-size: 0;
+    gap: 0;
+  }
+  .root ~ :global(div.fixed):not(:global(.inset-x-0)) > :global(a[data-laptopex-whatsapp-link]) svg,
+  .root ~ :global(div.fixed):not(:global(.inset-x-0)) > :global(a[data-laptopex-enquiry-trigger]) svg {
+    font-size: 19px;
+    margin: 0;
+  }
+}

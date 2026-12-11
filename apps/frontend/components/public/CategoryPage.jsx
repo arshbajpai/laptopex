@@ -11,6 +11,9 @@ import {
 import MobileFilterDrawer from "@/components/public/category/MobileFilterDrawer";
 import FaIcon from "@/components/shared/FaIcon";
 
+import BrandCollection from "./category/BrandCollection";
+import { listingBrand } from "./category/brandListing";
+
 const PAGE_SIZE = 12;
 
 const SORT_OPTIONS = [
@@ -214,6 +217,8 @@ export default async function CategoryPage({
   titleOverride = "",
   descriptionOverride = "",
   hero,
+  brandIntro,
+  brandAction,
   listingId,
   children,
 }) {
@@ -368,6 +373,32 @@ export default async function CategoryPage({
     (normalizedTagSlug
       ? `Browse refurbished laptops tagged with ${tagLabel || "selected tag"} from LaptopEx.`
       : getCategoryHeroDescription({ category, descriptionOverride }));
+  const brandPage = listingBrand(slug);
+  if (brandPage && category) {
+    return (
+      <BrandCollection
+        category={category}
+        slug={slug}
+        brand={brandPage}
+        title={heroTitle}
+        intro={brandIntro || heroDescription}
+        action={brandAction}
+        listingId={listingId || brandPage.key + "-stock"}
+        searchParams={searchParams}
+        products={products}
+        totalCount={response?.totalCount || 0}
+        pageSize={PAGE_SIZE}
+        page={currentPage}
+        pages={totalPages}
+        filterProps={{
+          filters, sortOptions: SORT_OPTIONS, facets: facetAttributeFilters,
+          fixedBrand, dynamicSelections, priceRange, activeFilterChips,
+        }}
+      >
+        {children}
+      </BrandCollection>
+    );
+  }
   const visibleProductUrls = products
     .map((item) => (item?.slug ? `/product/${item.slug}` : ""))
     .filter(Boolean);

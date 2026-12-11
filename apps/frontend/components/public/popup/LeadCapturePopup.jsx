@@ -102,8 +102,8 @@ function isCategoryPage(pathname) {
 
 function matchesPageTarget(pathname, settings) {
   const path = String(pathname || "/").toLowerCase();
-  // Keep the guide's manual enquiry buttons active without interrupting the finder.
-  if (/^\/(?:second-hand-laptop|why-buy-refurbished-laptop)\/?$/.test(path)) return false;
+  // Keep manual enquiries available without interrupting the guides or product browsing.
+  if (/^\/(?:second-hand-laptop|why-buy-refurbished-laptop|(?:lenovo|dell|hp)-second-hand-laptop)\/?$/.test(path)) return false;
   const urlContainsRules = Array.isArray(settings?.urlContainsRules) ? settings.urlContainsRules : [];
   const excludeUrlContainsRules = Array.isArray(settings?.excludeUrlContainsRules)
     ? settings.excludeUrlContainsRules

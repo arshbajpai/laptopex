@@ -4,6 +4,7 @@ import { cache } from "react";
 import SectionRenderer from "@/components/SectionRenderer";
 import FaqSection from "@/components/sections/FaqSection";
 import CategoryPage from "@/components/public/CategoryPage";
+import { brandMetadata, listingBrand } from "@/components/public/category/brandListing";
 import CityTemplateRenderer from "@/components/public/city/CityTemplateRenderer";
 import LegalPageLayout from "@/components/public/legal/LegalPageLayout";
 import BlogDetailRenderer, {
@@ -299,7 +300,7 @@ function buildMetadataFromSeo({
   });
 }
 
-export async function generateMetadata({ params }) {
+export async function generateMetadata({ params, searchParams }) {
   const resolved = await resolveSlug(params.slug);
   const globalDefaults = await getGlobalSeoDefaults();
 
@@ -310,13 +311,14 @@ export async function generateMetadata({ params }) {
   }
 
   if (resolved.type === "category") {
-    return buildMetadataFromSeo({
+    const metadata = buildMetadataFromSeo({
       titleFallback: resolved.data.name || "LaptopEx",
       descriptionFallback: resolved.data.description || "",
       seo: resolved.data.seo || {},
       canonicalPath: `/${resolved.data.slug || params.slug}`,
       globalDefaults,
     });
+    return listingBrand(params.slug) ? brandMetadata(metadata, params.slug, searchParams) : metadata;
   }
 
   if (resolved.type === "city-page") {

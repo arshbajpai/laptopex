@@ -1,27 +1,362 @@
-.top,.guide{line-height:1.7;color:#263646}
-.top nav,.guide nav{font-size:.95rem}
-.top a,.guide a{text-decoration:underline;text-underline-offset:.2em}
-.hero{display:grid;grid-template-columns:3fr 2fr;align-items:center;gap:2rem;margin:1rem 0;padding:clamp(1.4rem,4vw,3.5rem);background:linear-gradient(115deg,#081c31,#124362);border-radius:1.25rem;color:white}
-.hero h1{font-size:clamp(2rem,4vw,3.6rem);font-weight:800;line-height:1.08}
-.hero img{width:100%;aspect-ratio:4/3;object-fit:contain}
-.top p,.guide p{margin:.9rem 0;max-width:84ch}
-.top .cta,.guide .cta{display:inline-flex;background:#ffac41;color:#17202a;font-weight:700;border-radius:.55rem;padding:.65rem 1.1rem;text-decoration:none}
-.guide{max-width:62rem;margin:2rem auto}
-.guide nav{border-radius:1rem;background:#f2f6f8;padding:1.25rem 1.75rem}
-.guide nav ul{columns:2}
-.guide li{break-inside:avoid}
-.guide ul{list-style:disc;padding-left:1.35rem}
-.guide section{padding:2rem 0;border-bottom:1px solid #d4dfe6;scroll-margin-top:7rem}
-.guide h2{font-size:clamp(1.5rem,3vw,2.2rem);line-height:1.2;font-weight:750}
-.guide h3{margin:1.15rem 0 .25rem;font-size:1.15rem;font-weight:700}
-.guide table{width:100%;table-layout:fixed;border-collapse:collapse}
-.guide td,.guide th{border:1px solid #d4dfe6;padding:.6rem;text-align:left;overflow-wrap:anywhere}
-.guide thead{background:#eaf1f4}
-.guide details{border-bottom:1px solid #d4dfe6;padding:.8rem 0}
-.guide summary{cursor:pointer}
-.guide summary h3{display:inline}
-.guide nav li,.guide section li{margin:.3rem 0}
-@media(max-width:700px){.hero{grid-template-columns:1fr;gap:.5rem}
-.hero img{max-width:18rem;margin:auto}
-.guide nav ul{columns:1}
+.guide {
+  width: var(--page);
+  margin: 30px auto 0;
+  color: var(--ink);
+  line-height: 1.65;
+  --space: clamp(28px, 4.4vw, 66px);
+}
+.guide p,
+.guide li {
+  color: #4d5155;
+}
+.guide p + p {
+  margin-top: 14px;
+}
+.guide a:not(.cta) {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: #e49342;
+  text-underline-offset: 3px;
+}
+.guide a:hover:not(.cta) {
+  color: #a34500;
+}
+.guide .lead {
+  padding: 23px clamp(18px, 3vw, 42px);
+  background: #fff6e9;
+  border-radius: 14px;
+  line-height: 1.68;
+  color: #37332f;
+}
+.guide .contents {
+  margin-top: 18px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding-inline: clamp(15px, 2.2vw, 30px);
+}
+.contents ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 28px;
+  counter-reset: chapters;
+  padding: 0 0 16px;
+}
+.contents li {
+  list-style: none;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  counter-increment: chapters;
+  font-size: 15px;
+  padding: 7px 0;
+}
+.contents li:before {
+  content: counter(chapters, decimal-leading-zero);
+  font-size: 13px;
+  font-weight: 900;
+  color: #a74e04;
+}
+.contents li a:not(.cta) {
+  text-decoration: none;
+}
+.guide section {
+  padding-block: var(--space);
+  scroll-margin-top: 72px;
+}
+.guide section + section {
+  border-top: 1px solid var(--border);
+}
+.guide section h2 {
+  font-size: clamp(28px, 2.7vw, 40px);
+  letter-spacing: -0.04em;
+  line-height: 1.12;
+  text-wrap: balance;
+  margin-bottom: 18px;
+  max-width: 37ch;
+}
+.guide section h2:before {
+  content: "";
+  display: block;
+  width: 35px;
+  height: 3px;
+  background: #ff911a;
+  margin-bottom: 15px;
+}
+.guide h3 {
+  font-size: clamp(18px, 1.45vw, 22px);
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+.guide h3 + p {
+  margin-top: 9px;
+}
+.guide section > p {
+  max-width: 95ch;
+}
+.guide .groups + p {
+  margin-top: 22px;
+}
+.guide summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 58px;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1.28;
+  font-weight: 900;
+  padding: 16px 0;
+  list-style: none;
+}
+.guide summary h3 {
+  font-size: clamp(17px, 1.35vw, 20px);
+  font-weight: 700;
+}
+.guide summary::-webkit-details-marker {
+  display: none;
+}
+.guide summary:after {
+  content: "";
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background:
+    linear-gradient(currentColor, currentColor) center/15px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) center/2px 15px no-repeat;
+}
+.guide details[open] > summary:after {
+  background-size:
+    15px 2px,
+    0 0;
+}
+.guide details[open] > summary,
+.guide summary:hover {
+  color: #914100;
+}
+.guide section details {
+  border-bottom: 1px solid var(--border);
+}
+.guide details > p:last-child,
+.guide details > ul:last-child {
+  margin-bottom: 18px;
+}
+.guide details > ul {
+  list-style: disc;
+  padding-left: 22px;
+  margin: 10px 0;
+}
+.overview,
+.trust,
+.faq,
+.reasons,
+.choose {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.3fr);
+  column-gap: clamp(32px, 6vw, 88px);
+  align-content: start;
+  align-items: start;
+}
+.reasons,
+.choose {
+  grid-template-rows: auto 1fr;
+}
+.reasons .groups,
+.choose .groups {
+  grid-column: 2;
+  grid-row: 1/3;
+}
+.reasons .groups + p {
+  grid-column: 1/-1;
+}
+.series .groups,
+.uses .groups,
+.steps .groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 26px;
+}
+.series .groups > div {
+  padding: clamp(17px, 2.2vw, 30px);
+  background: #f5f6f7;
+  border-radius: 14px;
+}
+.uses .groups > div {
+  display: grid;
+  grid-template-columns: 32% 1fr;
+  grid-template-rows: auto 1fr;
+  gap: 0 20px;
+}
+.uses .groups img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 13px;
+  grid-row: 1/3;
+}
+.uses .groups p,
+.series .groups p,
+.steps .groups p {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.versus table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  overflow: hidden;
+  text-align: left;
+  margin: 22px 0;
+}
+.versus th,
+.versus td {
+  padding: 14px 18px;
+  line-height: 1.5;
+  vertical-align: top;
+}
+.versus th {
+  font-weight: 900;
+}
+.versus thead {
+  background: #1c1d1f;
+  color: white;
+}
+.versus tbody td:nth-child(2) {
+  background: #fff5e8;
+}
+.versus tbody tr + tr > * {
+  border-top: 1px solid var(--border);
+}
+.checks ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 32px;
+  margin-top: 20px;
+}
+.checks li {
+  border-bottom: 1px solid var(--border);
+}
+.checks label {
+  cursor: pointer;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 1.55;
+  padding: 14px 0;
+}
+.checks input {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  margin-top: 3px;
+  accent-color: #bd5000;
+}
+.checks input:checked + span {
+  color: #146542;
+}
+.steps .groups {
+  gap: 26px 34px;
+}
+.steps .groups > div {
+  border-left: 3px solid #f9a13b;
+  padding-left: 17px;
+}
+.guide .cta {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  background: var(--orange);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.3;
+  padding: 13px 18px;
+  text-align: center;
+  color: #191817;
+  margin-top: 20px;
+}
+.guide .cta:hover {
+  background: #ffac42;
+  transform: translateY(-1px);
+}
+.guide .closing {
+  border-top: 0;
+  background: #fff3e3;
+  padding: clamp(25px, 3.2vw, 48px);
+  border-radius: 18px;
+}
+@media (max-width: 1000px) {
+  .uses .groups > div {
+    display: block;
+  }
+  .uses .groups img {
+    height: auto;
+    aspect-ratio: 1.8;
+    margin-bottom: 15px;
+  }
+}
+@media (max-width: 760px) {
+  .guide {
+    margin-top: 21px;
+    --space: 34px;
+  }
+  .overview,
+  .trust,
+  .faq,
+  .reasons,
+  .choose {
+    display: block;
+  }
+  .contents ul,
+  .checks ul,
+  .steps .groups,
+  .series .groups {
+    grid-template-columns: 1fr;
+  }
+  .contents li {
+    font-size: 14px;
+  }
+  .groups {
+    margin-top: 15px;
+  }
+  .guide section h2 {
+    font-size: 27px;
+  }
+  .guide .lead {
+    font-size: 15px;
+    padding: 18px;
+  }
+  .guide summary {
+    min-height: 52px;
+    font-size: 16px;
+  }
+  .guide summary h3 {
+    font-size: 17px;
+  }
+  .versus table {
+    table-layout: fixed;
+    font-size: 13px;
+    border-radius: 10px;
+  }
+  .versus th,
+  .versus td {
+    padding: 11px 7px;
+    overflow-wrap: anywhere;
+  }
+  .versus th:first-child {
+    width: 28%;
+  }
+  .guide .closing {
+    padding: 20px 16px;
+  }
+}
+@media (max-width: 560px) {
+  .uses .groups {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
 }
