@@ -450,6 +450,9 @@ export async function recordVisitorEvent({
         : "duplicate_click_within_24h";
   }
 
+  const storageVisitor = { ...normalized.visitor };
+  delete storageVisitor.userAgent;
+
   const eventDoc = await VisitorEvent.create({
     rfid: normalized.rfid,
     sessionId: normalized.sessionId,
@@ -463,7 +466,7 @@ export async function recordVisitorEvent({
     attribution: normalized.attribution,
     carried: normalized.carried,
     location: normalized.location,
-    visitor: normalized.visitor,
+    visitor: storageVisitor,
     metadata: sanitizeMetadataForStorage(eventMetadata),
   });
 

@@ -104,7 +104,9 @@ const visitorDeviceSchema = new mongoose.Schema(
     deviceType: { type: String, trim: true, default: "" },
     browser: { type: String, trim: true, default: "" },
     os: { type: String, trim: true, default: "" },
-    userAgent: { type: String, trim: true, default: "" },
+    // User agent is parsed into device/browser/OS before persistence. Keeping
+    // the full raw string on every event duplicates large, low-value data.
+    userAgent: { type: String, trim: true, default: undefined },
   },
   { _id: false, strict: true },
 );

@@ -2,7 +2,6 @@ import { Pool } from "pg";
 import mongoose from "mongoose";
 import connectToDatabase from "@/lib/mongodb";
 import TrackingIpExclusion from "@/models/TrackingIpExclusion";
-import VisitorSession from "@/models/VisitorSession";
 import VisitorEvent from "@/models/VisitorEvent";
 
 const CACHE_TTL_MS = 60_000;
@@ -156,10 +155,9 @@ export async function purgeVisitorTrackingByIp(ipAddress) {
   }
 
   await connectToDatabase();
-  const [sessionResult, eventResult] = await Promise.all([
-    VisitorSession.deleteMany({ "visitor.ipAddress": { $in: candidates } }),
-    VisitorEvent.deleteMany({ "visitor.ipAddress": { $in: candidates } }),
-  ]);
+  const eventResult = await VisitorEvent.deleteMany({
+    "visitor.ipAddress": { $in: candidates },
+  });
 
   let trackingEventDeleted = 0;
   const pool = getTrackingPool();
@@ -176,7 +174,9 @@ export async function purgeVisitorTrackingByIp(ipAddress) {
   }
 
   return {
-    sessionDeleted: Number(sessionResult?.deletedCount) || 0,
+    // VisitorSession is a retired legacy collection; retained for API
+    // response compatibility with older admin clients.
+    sessionDeleted: 0,
     eventDeleted: Number(eventResult?.deletedCount) || 0,
     trackingEventDeleted,
   };

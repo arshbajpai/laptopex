@@ -189,7 +189,6 @@ function normalizeVisitor(metadata = {}) {
     deviceType: normalizeText(metadata.deviceType || visitor.deviceType).toLowerCase(),
     browser: normalizeText(metadata.browser || visitor.browser).toLowerCase(),
     os: normalizeText(metadata.os || visitor.os).toLowerCase(),
-    userAgent: normalizeText(metadata.userAgent || visitor.userAgent),
   };
 }
 

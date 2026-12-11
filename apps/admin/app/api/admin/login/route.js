@@ -215,7 +215,15 @@ export async function POST(request) {
       }
     }
 
-    await User.updateOne({ _id: user._id }, { $set: updatePayload });
+    // Session creation must not depend on this audit/role-sync write. For
+    // example, Atlas can temporarily reject writes when a storage quota is
+    // reached even though credential reads still work. Failing the entire
+    // login here would prevent an otherwise valid admin from signing in.
+    try {
+      await User.updateOne({ _id: user._id }, { $set: updatePayload });
+    } catch (error) {
+      console.error("[admin-login] Failed to update login metadata:", error);
+    }
 
     try {
       await ensureAdminIpExclusion({
