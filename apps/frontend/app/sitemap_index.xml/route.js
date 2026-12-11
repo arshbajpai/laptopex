@@ -17,6 +17,7 @@ import { buildCustomerFeedAltText } from "@/utils/customerFeeds";
 export const dynamic = "force-dynamic";
 
 const USP_STATIC_PAGE_SLUGS = [
+  "second-hand-laptop",
   "3-year-warranty",
   "20-day-return-policy",
   "pay-after-delivery",
